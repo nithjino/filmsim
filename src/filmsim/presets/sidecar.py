@@ -165,7 +165,7 @@ def freeze(data: dict, lib: Library) -> dict:
 def use_file_lens(data: dict, image: Path) -> None:
     """Correct the lens with the profile in the file, if it has one and no correction is chosen.
 
-    The same as the button on the Input tab, but without a usable profile nothing changes.
+    The same as the button on the Basic tab, but without a usable profile nothing changes.
     """
     from ..io.raf import focal_length, lens_distortion
     from ..sim.lens import usable
@@ -209,7 +209,7 @@ def rebase(data: dict, preset_id: str, lib: Library, image: Path) -> dict:
 
 
 def with_look_of(data: dict, source: dict) -> dict:
-    """The sidecar ``data`` with all settings of the sidecar ``source``, apart from those of the Input tab."""
+    """The sidecar ``data`` with all settings of the sidecar ``source``, apart from ``input``: exposure, tone, white balance, lens and what else is set on the Basic tab."""
     out = {k: v for k, v in copy.deepcopy(source).items() if k not in KEPT}
     out.update({k: copy.deepcopy(data[k]) for k in (*KEPT, "input") if k in data})
     if isinstance(data.get("start"), str) and data["start"] == fingerprint(data):  # not adjusted, and another lens is no adjustment

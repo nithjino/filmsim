@@ -25,7 +25,7 @@ from test_gui import ev, no_dialogs, set_spin, win  # noqa: F401 - fixtures
 
 @pytest.fixture
 def raws(tmp_path, monkeypatch):
-    """Files named like RAWs.  They hold TIFFs, so the preview shows the test chart instead."""
+    """Files named like RAWs.  They hold TIFFs, so the preview can't show them."""
     d = tmp_path / "raws"
     d.mkdir()
     for n in ("c.raf", "a.raf", "b.raf"):
@@ -71,6 +71,19 @@ def test_a_folder_shows_its_raw_files_and_opens_none(w, raws, qtbot):
         return c.red() > 200 and c.green() < 50
 
     qtbot.waitUntil(red, timeout=5000)
+    qtbot.waitUntil(lambda: w.docks["images"].windowTitle() == "Images", timeout=5000)
+
+
+def test_the_strip_says_how_far_the_thumbnails_are(w, raws, monkeypatch, qtbot):
+    def damaged(path):
+        raise RuntimeError("not a picture")
+
+    monkeypatch.setattr(image_strip, "thumbnail", damaged)
+    told = []
+    w.strip.reading.connect(told.append)
+    w.open_folder(raws)
+    qtbot.waitUntil(lambda: bool(told) and told[-1] == "", timeout=5000)
+    assert told[0] == "Reading thumbnails, 0 of 3" and w.docks["images"].toggleViewAction().text() == "Images"
 
 
 def test_click_and_step_through_the_images(w, raws):
@@ -211,7 +224,7 @@ def test_each_mode_shows_its_own_panels_and_keeps_them(w, qtbot):
     w.mode_acts["shoot"].trigger()
     assert shown() == set() and w.batch.isVisible() and not w.act_export.isEnabled()
     w.mode_acts["photo"].trigger()
-    assert shown() == {"presets", "histogram", "inspector", "images"} and w.input_panel.isVisible() and w.act_export.isEnabled()
+    assert shown() == {"presets", "histogram", "inspector", "images"} and w.input_panel.isVisible()
     w.mode_acts["stock"].trigger()
     assert shown() == {"inspector"} and w.doc.edit_mode == edits
     w.close()
@@ -303,10 +316,10 @@ def test_view_shortcuts_drive_the_preview(w):
 
 
 def test_labels_leave_out_the_unit():
-    assert field_label("exposure_offset_ev", "EV") == "exposure offset"
-    assert field_label("thickness_um", "µm") == "thickness"
-    assert field_label("hits_to_develop") == "hits to develop"
-    assert field_label("r") == "red"
+    assert field_label("exposure_offset_ev", "EV") == "Exposure offset"
+    assert field_label("thickness_um", "µm") == "Thickness"
+    assert field_label("hits_to_develop") == "Hits to develop"
+    assert field_label("r") == "Red"
 
 
 def test_inherited_values_do_not_look_disabled(w):
@@ -495,7 +508,7 @@ def test_new_and_renamed_presets_are_named_as_typed(w, monkeypatch):
     assert w.browser.derive().name == "my-derived-film"
 
 
-def test_copy_settings_except_the_input_tab(w, raws, qtbot, monkeypatch):
+def test_copy_settings_except_exposure_and_tone(w, raws, qtbot, monkeypatch):
     a, b, c = (raws / f"{n}.raf" for n in "abc")
     read = lambda p: json.loads(sidecar.sidecar_path(p).read_text(encoding="utf-8"))  # noqa: E731
     w.open_image(str(b))
@@ -515,7 +528,7 @@ def test_copy_settings_except_the_input_tab(w, raws, qtbot, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *x: asked.append(x[2]) or QMessageBox.StandardButton.No))
     before = read(b)
     act.trigger()
-    assert asked[0].startswith("2 images will get the settings of a.raf") and "1 adjusted" in asked[0] and read(b) == before and not sidecar.sidecar_path(c).exists()
+    assert asked[0].startswith("2 images will get the film, development and output of a.raf") and "1 adjusted" in asked[0] and read(b) == before and not sidecar.sidecar_path(c).exists()
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *_: QMessageBox.StandardButton.Yes))
     act.trigger()
     src = read(a)

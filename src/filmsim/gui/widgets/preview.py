@@ -333,9 +333,6 @@ class Caption(QWidget):
         lay.addLayout(texts, 1)
         self.work = QWidget()
         self.work.setFixedWidth(200)
-        keep = self.work.sizePolicy()
-        keep.setRetainSizeWhenHidden(True)
-        self.work.setSizePolicy(keep)
         self.step, self.bar = QLabel(), QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setAccessibleName("Preview progress")
@@ -344,6 +341,7 @@ class Caption(QWidget):
         work.setSpacing(2)
         work.addWidget(self.step)
         work.addWidget(self.bar)
+        self.setMinimumHeight(self.work.sizeHint().height() + 8)  # the picture must not move when it appears
         self.work.hide()
         lay.addWidget(self.work)
         self._delay = QTimer(self)

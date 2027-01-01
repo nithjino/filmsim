@@ -248,7 +248,8 @@ class RawSource(Source):
                     cam *= np.float32(max(daylight) / 65535.0)
                     self._camera = cam
         except Exception as e:  # rawpy raises several LibRaw error types
-            raise ImageLoadError(f"cannot decode RAW {self.path.name}: {e}") from e
+            why = e.args[0].decode(errors="replace") if e.args and isinstance(e.args[0], bytes) else e  # LibRaw's are bytes
+            raise ImageLoadError(f"cannot decode RAW {self.path.name}: {why}") from e
 
     def _metadata(self, raw, daylight: list[float]) -> None:
         self.focal, self.lens_name = _lens_info(raw)

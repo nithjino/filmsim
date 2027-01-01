@@ -49,6 +49,9 @@ QPushButton:disabled, QToolButton:disabled { color: %(off)s; }
 QPushButton:focus, QToolButton:focus { border-color: %(key)s; }
 QToolButton[popupMode="2"] { padding-right: 20px; }
 QToolButton::menu-indicator { subcontrol-position: right center; right: 6px; }
+QToolButton#fold { background: transparent; border: 0; border-top: 1px solid %(line)s; border-radius: 0; padding: 8px 2px; font-weight: bold; }
+QToolButton#fold:hover { background: %(paper)s; }
+QToolButton#fold:focus { border: 1px solid %(key)s; }
 QToolButton#mode { background: transparent; padding: 4px 16px; border-radius: 4px; }
 QToolButton#mode:hover { background: %(panel)s; }
 QToolButton#mode:checked { background: %(selection)s; }

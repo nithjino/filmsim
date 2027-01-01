@@ -7,6 +7,7 @@ from PySide6.QtGui import QNativeGestureEvent, QPointingDevice, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from filmsim.gui.widgets.preview import PreviewCanvas
+from filmsim.io.raw import chart_source
 from test_gui import no_dialogs, win  # noqa: F401 - fixtures
 from test_window import raws, w  # noqa: F401 - fixtures
 
@@ -67,7 +68,8 @@ def test_label_follows_the_picture_size_at_fit(canvas):
     assert seen == [0.5]
 
 
-def test_changing_the_image_goes_back_to_fit(w, raws, qtbot):  # noqa: F811
+def test_changing_the_image_goes_back_to_fit(w, raws, qtbot, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("filmsim.gui.render_controller.open_source", lambda *_: chart_source(40, 60))
     c = w.preview.canvas
     w.open_image(str(raws / "a.raf"))
     qtbot.waitUntil(lambda: c.after is not None and not w.renderer._busy, timeout=20000)

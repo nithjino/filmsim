@@ -47,7 +47,7 @@ from .widgets.preview import clip_overlay, to_qimage
 LOG = logging.getLogger(__name__)
 
 DEBOUNCE_MS = 150
-CHART_INSTEAD = ", showing the test chart"
+UNREADABLE = "This photo can't be read: "
 
 
 class _Signals(QObject):
@@ -120,7 +120,7 @@ class ImageCache:
             if d is None:
                 continue
             with d.lock:
-                src = d.source if not d.message else None  # with a message it is the test chart
+                src = d.source if path is not None else None
             if src is not None and (size == half or not size or not src.is_raw):  # only RAWs have a half size
                 return src
         return None
@@ -141,23 +141,14 @@ class ImageCache:
             except (ImageLoadError, OSError, ValueError, MemoryError):
                 d.source, d.failed = None, True
 
-    def _use_chart(self, path: str | None, half: bool, msg: str) -> Source:
-        d = self._place(path, half)
-        with d.lock:
-            d.source, d.message = chart_source(), msg
-            return d.source
-
     def get(self, key: tuple) -> tuple[LinearImage, str]:
+        """Raises ImageLoadError where the file can't be read.  The next call tries again."""
         path, wb, highlights, half = key
-        try:
-            src, msg = self.source(path, half)
-            if key != self.key or self.image is None:
-                self.image = None  # frees it before the next one is made
-                self.image = src.develop(wb, highlights)
-                self.key = key
-        except ImageLoadError as e:
-            msg = f"{e}{CHART_INSTEAD}"
-            self.image, self.key = self._use_chart(path, half, msg).develop(wb, highlights), key
+        if key != self.key or self.image is None:
+            self.key = self.image = None  # frees it before the next one is made
+            self.image = self.source(path, half)[0].develop(wb, highlights)
+            self.key = key
+        msg = self.source(path, half)[1]
         if not msg:
             fh, fw = self.image.full_hw
             msg = f"{Path(path).name}: {fw}×{fh}, decoded at {'half' if half else 'full'} size"
@@ -195,6 +186,8 @@ class RenderJob(QRunnable):
             self.signals.done.emit(self.gen, out, msg)
         except Cancelled:
             return
+        except ImageLoadError as e:
+            self.signals.done.emit(self.gen, None, f"{UNREADABLE}{e}")
         except Exception as e:  # noqa: BLE001 - report renderer bugs in the UI
             LOG.exception("background job failed")
             self.signals.done.emit(self.gen, None, f"render failed: {e}")
@@ -339,6 +332,7 @@ class RenderController(QObject):
     opening = Signal(str)  # another image, by its file name, "" for the test chart: what is on screen belongs to the last one
     state = Signal(str, str, str)  # "busy", "done", "blocked" or "failed"; two lines for below the picture
     progress = Signal(str, float)  # what the preview is doing, share done, 0 while that can't be told
+    settled = Signal()  # the preview is done and nothing else is due
 
     def __init__(self, doc: Document, neighbours: Callable[[], list[Path]] = list, start_preset: Callable[[], str] | None = None):
         """``neighbours``: the images that may be opened next, likeliest first.
@@ -397,6 +391,10 @@ class RenderController(QObject):
         self._stop_reading_ahead()
         self._say_busy()
         self.timer.start()
+
+    @property
+    def idle(self) -> bool:
+        return not self._busy and not self._stopped
 
     def _drop_running(self) -> None:
         if self.token is not None:
@@ -539,15 +537,14 @@ class RenderController(QObject):
         if self.timer.isActive():
             self._say_busy()  # changed again meanwhile: still updating
         elif out is None:
-            self.state.emit("failed", "Preview failed, refresh to try again", self._showing())
-        elif msg.endswith(CHART_INSTEAD):
-            self.state.emit("failed", "The image can't be read, this is the test chart", self._recipe)
+            self.state.emit("failed", "The photo can't be read" if msg.startswith(UNREADABLE) else "Preview failed, refresh to try again", self._showing())
         else:
             self.state.emit("done", f"Preview up to date ({time.monotonic() - self._began:.1f} s)", self._recipe)
         self.rendered.emit(out, msg)
         if not self.timer.isActive():
             self._busy = False
             self.read_ahead()
+            self.settled.emit()
 
     def stop(self, ms: int = 3000) -> None:
         """The window closes: end what runs, and start nothing more.  The program can't quit before its threads do."""

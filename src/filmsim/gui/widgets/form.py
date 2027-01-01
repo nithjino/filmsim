@@ -42,7 +42,8 @@ NO_PREVIEW_TIP = "Not used by the preview"
 BIG = 1e9
 
 # where the name in the files would mislead; they keep it
-CHOICE_LABELS = {"analytic_preview": "Analytic", "monte_carlo": "Monte Carlo"}
+CHOICE_LABELS = {"analytic_preview": "Analytic", "monte_carlo": "Monte Carlo", "jakob_hanika": "Jakob and Hanika", "camera_ssf": "Camera SSF",
+                 "c41": "C-41", "poly3": "poly3", "poly5": "poly5", "sRGB": "sRGB"}
 
 
 # labels, where the name in the files doesn't read well
@@ -57,9 +58,17 @@ UNIT_SUFFIX = {"EV": "_ev", "µm": "_um", "mm": "_mm", "nm": "_nm", "K": "_k", "
 
 def field_label(key: str, unit: str | None = None) -> str:
     """The unit is shown behind the value, so the label leaves it out."""
-    if key in FIELD_LABELS:
-        return FIELD_LABELS[key]
-    return key.removesuffix(UNIT_SUFFIX.get(unit or "", "\0")).replace("_", " ")
+    return sentence(FIELD_LABELS.get(key) or key.removesuffix(UNIT_SUFFIX.get(unit or "", "\0")))
+
+
+def sentence(name: str) -> str:
+    """A name from the files as text: "as_shot" is "As shot"."""
+    name = name.replace("_", " ")
+    return name[:1].upper() + name[1:]
+
+
+def choice_label(value: Any) -> str:
+    return CHOICE_LABELS.get(value) or sentence(str(value))
 
 
 class SpaceThrough:
@@ -274,7 +283,7 @@ class FieldEditor(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 1, 0, 1)
         lay.setSpacing(5)
-        self.name = QLabel(label or field_label(key, self.meta.unit))
+        self.name = QLabel(sentence(label) if label else field_label(key, self.meta.unit))
         self.name.setFixedWidth(self.LABEL_WIDTH)
         self.name.setWordWrap(True)
         self.name.setToolTip(self.meta.description)
@@ -321,7 +330,7 @@ class FieldEditor(QWidget):
         if get_origin(ann) is Literal:
             w = QComboBox()
             for v in get_args(ann):
-                w.addItem(CHOICE_LABELS.get(v, str(v)), v)
+                w.addItem(choice_label(v), v)
             w.currentIndexChanged.connect(lambda i: self._commit(w.itemData(i), merge=False))
             return w
         if get_origin(ann) is tuple:
@@ -407,6 +416,11 @@ class FieldEditor(QWidget):
         self.setToolTip(tip)
         self.name.setToolTip(tip)
         self.reset_btn.setVisible(local)
+
+    def in_use(self) -> bool:
+        """Whether the value is another than a new session's."""
+        t = self.target
+        return t is not None and t.get(self.path, self.default) != self.default
 
     def _fallback_value(self) -> Any:
         if self.suggested is not None:
@@ -502,6 +516,50 @@ class ModelForm(QWidget):
     def refresh(self) -> None:
         for ed in self.findChildren(FieldEditor):
             ed.refresh()
+
+
+class Fold(QWidget):
+    """A heading that opens and closes what is below it.  Closed, it says if something in there is in use."""
+
+    def __init__(self, title: str, *content: QWidget):
+        super().__init__()
+        self.title = title
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.head = QToolButton()
+        self.head.setObjectName("fold")
+        self.head.setText(title)
+        self.head.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.head.setCheckable(True)
+        self.head.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.head.toggled.connect(self._show)
+        row = QHBoxLayout(self.head)
+        row.addStretch(1)
+        self.note = QLabel()
+        self.note.setStyleSheet(theme.QUIET)
+        self.note.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        row.addWidget(self.note)
+        lay.addWidget(self.head)
+        self.body = QWidget()
+        col = QVBoxLayout(self.body)
+        col.setContentsMargins(0, 2, 0, 10)
+        for w in content:
+            col.addWidget(w)
+        lay.addWidget(self.body)
+        self._show(False)
+
+    def _show(self, on: bool) -> None:
+        self.body.setVisible(on)
+        self.head.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+
+    def set_open(self, on: bool) -> None:
+        self.head.setChecked(on)
+
+    def refresh(self) -> None:
+        used = any(ed.in_use() for ed in self.body.findChildren(FieldEditor))
+        self.note.setText("In use" if used else "")
+        self.head.setAccessibleName(f"{self.title}, in use" if used else self.title)
 
 
 def section_label(text: str, no_preview: bool = False) -> QWidget:

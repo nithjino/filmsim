@@ -1,4 +1,4 @@
-"""Input inspector: exposure, white balance, noise, highlights, spectral upsampling."""
+"""Basic inspector: film process, exposure and tone, and folded away white balance, lens, noise, highlights, spectral upsampling."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import math
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -23,43 +22,54 @@ from ...sim.tone import BLACK_STOPS, WHITE_STOPS, exposure_for_mid_grey, side_fo
 from ...sim.white_balance import LIGHT_SOURCES, MAX_K, MIN_K, light_of
 from .. import theme
 from ..document import Document
-from ..widgets.form import FieldEditor, ModelForm
+from ..widgets.form import FieldEditor, Fold, ModelForm, section_label
 from ..widgets.lens_picker import LensPicker
-from .common import refresh_tree
+from .common import RefCombo, refresh_tree
 
 WB_FIELDS = ("white_balance", "custom_wb", "wb_temperature_k", "wb_tint", "wb_red_ev", "wb_blue_ev", "daylight_filter")
 
 
 class InputPanel(QWidget):
+    """The Basic tab: what most photos need is always in view, the rest is folded away."""
+
     def __init__(self, doc: Document):
         super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        self.wb = WhiteBalanceEditor(doc)
-        lay.addWidget(self.wb)
+        lay.addWidget(section_label("Film process"))
+        lay.addWidget(RefCombo(doc, "session", ("film", "development"), "development", "Development"))
+        lay.addWidget(RefCombo(doc, "session", ("output",), "output", "Output"))
+        lay.addSpacing(8)
+        lay.addWidget(section_label("Exposure and tone"))
+        main = ("contrast", "highlights", "shadows", "saturation")
+        lay.addWidget(ModelForm(doc, "session", Input, ("input",), include=("exposure_offset_ev",), labels={"exposure_offset_ev": "Exposure"}))
+        lay.addWidget(ModelForm(doc, "session", Tone, ("input", "tone"), include=main))
         self.exposure = ExposurePickers(doc)
-        lay.addWidget(self.exposure.buttons["middle"])
-        lay.addWidget(ModelForm(doc, "session", Input, ("input",),
-                                exclude=("path", *WB_FIELDS, "camera_spectral_sensitivity", "camera_ssf_curves", "lens", "tone", "spectral_upsampling")))
-        self.lens = LensEditor(doc)
-        lay.addWidget(self.lens)
-        tone = QGroupBox("tone")
-        tl = QVBoxLayout(tone)
-        tl.setContentsMargins(6, 4, 6, 4)
         row = QHBoxLayout()
-        for what in ("darkest", "brightest"):
-            row.addWidget(self.exposure.buttons[what])
-        tl.addLayout(row)
-        tl.addWidget(ModelForm(doc, "session", Tone, ("input", "tone")))
-        lay.addWidget(tone)
-        lay.addWidget(ModelForm(doc, "session", Input, ("input",), include=("spectral_upsampling",)))
-        ss = QHBoxLayout()
+        for b in self.exposure.buttons.values():
+            row.addWidget(b)
+        lay.addLayout(row)
+        lay.addSpacing(8)
+        self.wb = WhiteBalanceEditor(doc)
+        self.lens = LensEditor(doc)
+        ssf = QWidget()
+        ss = QHBoxLayout(ssf)
+        ss.setContentsMargins(0, 0, 0, 0)
         ss.addWidget(FieldEditor(doc, "session", ("input", "camera_spectral_sensitivity"), Input,
                                  "camera_spectral_sensitivity", "camera SSF file"), 1)
         pick = QPushButton("Browse…")
         pick.clicked.connect(self._pick_ssf)
         ss.addWidget(pick)
-        lay.addLayout(ss)
+        self.folds = [
+            Fold("More tone", ModelForm(doc, "session", Tone, ("input", "tone"), exclude=main)),
+            Fold("White balance", self.wb),
+            Fold("Lens", self.lens),
+            Fold("Noise, highlights and infrared", ModelForm(doc, "session", Input, ("input",), include=("noise", "highlights", "infrared"))),
+            Fold("Colour to spectrum", ModelForm(doc, "session", Input, ("input",), include=("spectral_upsampling",)), ssf),
+        ]
+        lay.setSpacing(4)
+        for f in self.folds:
+            lay.addWidget(f)
         lay.addStretch(1)
 
     def _pick_ssf(self) -> None:
@@ -91,7 +101,7 @@ class ExposurePickers:
     TIPS = {"darkest": "Click the darkest part of the picture, sets shadows so that it becomes nearly black",
             "middle": "Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",
             "brightest": "Click the brightest part of the picture, sets highlights so that it becomes white"}
-    LABELS = {"darkest": "Pick darkest…", "middle": "Pick middle exposure…", "brightest": "Pick brightest…"}
+    LABELS = {"darkest": "Pick darkest", "middle": "Pick middle", "brightest": "Pick brightest"}
     SIDES = {"darkest": ("shadows", BLACK_STOPS), "brightest": ("highlights", WHITE_STOPS)}
 
     def __init__(self, doc: Document):
@@ -126,8 +136,8 @@ class ExposurePickers:
             want = side_for(lv, target, tone, ev)
             if want is None:
                 if k == what:
-                    return ("That spot is darker than mid-grey, pick a brighter one or pick middle exposure first" if k == "brightest"
-                            else "That spot is brighter than mid-grey, pick a darker one or pick middle exposure first")
+                    return ("That spot is darker than mid-grey, pick a brighter one or pick the middle first" if k == "brightest"
+                            else "That spot is brighter than mid-grey, pick a darker one or pick the middle first")
                 continue
             n = values["input", "tone", key] = _limited(Tone, key, want)
             self._levels[k] = lv, n
@@ -148,7 +158,7 @@ def _limited(model, key: str, v: float) -> float:
     return round(min(max(v, m.hard_min), m.hard_max), 2) + 0.0
 
 
-class LensEditor(QGroupBox):
+class LensEditor(QWidget):
     """Lens correction, with the focal length recorded in the opened file on offer.
 
     The k1 and k2 sliders follow the focal length and sensor width, so that their
@@ -158,10 +168,10 @@ class LensEditor(QGroupBox):
     PATH = ("input", "lens")
 
     def __init__(self, doc: Document):
-        super().__init__("lens")
+        super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 4, 6, 4)
+        lay.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         self.chosen = QLabel()
         self.chosen.setWordWrap(True)
@@ -285,17 +295,17 @@ class LensEditor(QGroupBox):
         self.doc.edit(self.doc.session_entry, f"Lens {profile['name']}", fn)
 
 
-class WhiteBalanceEditor(QGroupBox):
+class WhiteBalanceEditor(QWidget):
     """The filter in front of the film: mode, light-source presets, neutral picker and sliders."""
 
     def __init__(self, doc: Document):
-        super().__init__("white balance (filter in front of the film)")
+        super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 4, 6, 4)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
         row = QHBoxLayout()
-        self.pick_btn = QPushButton("Pick neutral…")
+        self.pick_btn = QPushButton("Pick neutral")
         self.pick_btn.setCheckable(True)
         self.pick_btn.setToolTip("Click something in the picture that should be grey, pressing Escape or right clicking to cancel")
         row.addWidget(self.pick_btn)

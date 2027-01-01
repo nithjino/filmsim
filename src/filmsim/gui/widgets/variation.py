@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBox
 from ...schema.models import Film, Variation
 from .. import theme
 from ..document import Document
-from .form import IntSpinBox
+from .form import IntSpinBox, sentence
 
 MAX_SEED = 2**31 - 1
 
@@ -25,11 +25,11 @@ class VariationRow(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
         row = QHBoxLayout()
-        self.on = QCheckBox(label)
+        self.on = QCheckBox(sentence(label))
         self.on.setToolTip(Film.model_fields[key].description or "")
         self.on.toggled.connect(lambda v: self._set("on", bool(v), False))
         lay.addWidget(self.on)
-        row.addWidget(QLabel("seed"))
+        row.addWidget(QLabel("Seed"))
         self.seed = IntSpinBox()
         self.seed.setRange(0, MAX_SEED)
         self.seed.setMinimumWidth(110)

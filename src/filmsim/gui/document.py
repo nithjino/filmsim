@@ -27,7 +27,7 @@ from ..presets.groups import inherited
 from ..presets.library import Library, PresetEntry
 from ..presets.paths import IdPath
 from ..presets.resolve import Resolution, merge_chain
-from ..presets.session import SessionResolution, merged_overrides, resolve_session
+from ..presets.session import ResolvedSession, SessionResolution, merged_overrides, resolve_session
 from ..schema.models import FILM_FORMATS, FilmFormat
 
 MERGE_WINDOW_S = 2.0
@@ -208,31 +208,52 @@ class Document(QObject):
         dropped = bool((session.data.get("overrides") or {}).get(kind))
 
         stale = same and kind in self.sres.copies and self.library.get(preset_id) is not None and not self.copy_is_current(kind)
-        film_format = self._format_for(preset_id) if kind == "stock" and not same else None
-
-        def fn(d: dict) -> None:
-            if isinstance(d.get("presets"), dict) and (stale or not same):
-                d["presets"].pop(kind, None)
-            if dropped:
-                d["overrides"][kind] = {}
-            if not same:
-                paths.set_(d, path, preset_id)
-            if film_format is not None:
-                paths.set_(d, ("film", "format"), film_format)
-
         if not same:
-            self.edit(session, text or f"Use {preset_id}", fn)
+            self.edit(session, text or f"Use {preset_id}", self._loader(path, preset_id))
             if dropped:
                 self.message.emit(f"Loaded {preset_id}, edits to the previous {kind} preset were dropped; can be undone")
             return
         entry = self.library.get(preset_id)
         if not dropped and not stale and (entry is None or not entry.dirty):
             return
+
+        def fn(d: dict) -> None:
+            if stale and isinstance(d.get("presets"), dict):
+                d["presets"].pop(kind, None)
+            if dropped:
+                d["overrides"][kind] = {}
+
         self.undo_stack.beginMacro(f"Reset {preset_id}")  # one undo step for both
         self.edit(session, f"Reset {preset_id}", fn)
         self.revert_preset(preset_id)
         self.undo_stack.endMacro()
         self.message.emit(f"Reset {preset_id}, can be undone")
+
+    def _loader(self, path: IdPath, preset_id: str) -> Callable[[dict], None]:
+        """Changes a session's data to another preset for one part."""
+        kind = path[-1]
+        film_format = self._format_for(preset_id) if kind == "stock" else None
+
+        def fn(d: dict) -> None:
+            if isinstance(d.get("presets"), dict):
+                d["presets"].pop(kind, None)
+            if (d.get("overrides") or {}).get(kind):
+                d["overrides"][kind] = {}
+            paths.set_(d, path, preset_id)
+            if film_format is not None:
+                paths.set_(d, ("film", "format"), film_format)
+
+        return fn
+
+    def with_film(self, preset_id: str) -> ResolvedSession | None:
+        """The settings as choosing this film would leave them, None if they have errors.  Nothing changes."""
+        if paths.get(self.sres.session.data, ("film", "stock")) == preset_id:
+            return self.sres.resolved
+        s = self.session_entry
+        data = copy.deepcopy(s.data)
+        self._loader(("film", "stock"), preset_id)(data)
+        found = resolve_session(self.library.view([replace(s, data=data)]), s.id)
+        return found.resolved if found.ok else None
 
     def _format_for(self, stock: str) -> dict | None:
         """The film format to change to for a new stock, None = keep the present one.

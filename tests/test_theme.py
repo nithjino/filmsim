@@ -92,12 +92,12 @@ def test_a_file_that_cannot_be_saved_is_reported(asked, window):
     assert asked == [Qt.ColorScheme.Dark] and "Could not save" in w.statusBar().currentMessage()
 
 
-def test_the_preset_list_follows_new_colours(window, qtbot):
+def test_the_window_follows_new_colours(window, qtbot):
     w = window()
     w.show()
     calls = []
-    real = w.browser.refresh
-    w.browser.refresh = lambda: (calls.append(1), real())
+    real = w.strip.restyle
+    w.strip.restyle = lambda: (calls.append(1), real())
     old = QGuiApplication.palette()
     new = QPalette(old)
     new.setColor(QPalette.ColorRole.Window, Qt.GlobalColor.black)
@@ -105,7 +105,7 @@ def test_the_preset_list_follows_new_colours(window, qtbot):
         QGuiApplication.setPalette(new)
         qtbot.waitUntil(lambda: bool(calls), timeout=3000)
         qtbot.wait(100)
-        assert len(calls) < 5  # refreshing doesn't set it off again
+        assert len(calls) < 5  # it doesn't set itself off again
     finally:
         QGuiApplication.setPalette(old)
 

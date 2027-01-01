@@ -55,7 +55,7 @@ class OutputPanel(QWidget):
         g.addButton(self.print_rb)
         self.scan_rb.toggled.connect(lambda on: on and self._set_mode("scan"))
         self.print_rb.toggled.connect(lambda on: on and self._set_mode("print"))
-        row.addWidget(QLabel("mode"))
+        row.addWidget(QLabel("Mode"))
         row.addWidget(self.scan_rb)
         row.addWidget(self.print_rb)
         row.addStretch(1)

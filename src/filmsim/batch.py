@@ -145,9 +145,9 @@ def apply_preset(lib: Library, images: list[Path], preset_id: str, overwrite: bo
 
 
 def copy_settings(lib: Library, source: dict, images: list[Path]) -> Report:
-    """Give each image the settings of the sidecar data ``source``, apart from those of the Input tab.
+    """Give each image the settings of the sidecar data ``source``, apart from ``input``: exposure, tone, white balance, lens and what else is set on the Basic tab.
 
-    An image without a sidecar gets the Input settings of the preset that ``source`` started from.
+    An image without a sidecar gets the ``input`` of the preset that ``source`` started from.
     """
     origin = source.get("based_on") or ""
     if preset_problem(lib, origin):

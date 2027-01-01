@@ -288,6 +288,7 @@ def modes(monkeypatch):
 
 
 def test_render_tab_exports_and_names_the_grain(win, qtbot, modes, monkeypatch, tmp_path):
+    win.start.chart_btn.click()
     p = win.render_panel
     win.inspector.setCurrentIndex(main_window.TAB_RENDER)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a: (str(tmp_path / "x.png"), "")))

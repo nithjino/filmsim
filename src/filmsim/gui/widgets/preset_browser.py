@@ -1,6 +1,8 @@
-"""Preset browser: a search over all presets, tabs per type, and file actions in a right-click menu.
+"""Preset browser: a search over all presets, tabs per type, what is known of the chosen one, and file actions in a right-click menu.
 
-Built-ins carry a lock and are read-only; a user preset that shadows a
+Films can carry a small picture each: the open photo on that film, see ``film_pictures.py``.
+
+Built-ins are read-only; a user preset that shadows a
 built-in id carries a warning.  New / Duplicate / Derive / Import write a
 file to the user preset directory straight away (file operations are not on
 the undo stack); edits to preset contents are.
@@ -15,33 +17,43 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QFont, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QFileDialog,
+    QHBoxLayout,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMenu,
     QMessageBox,
+    QPushButton,
+    QStyle,
     QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ...presets import jsonio, paths, sidecar
-from ...presets.groups import grouped, is_paper
+from ...presets.groups import group_of, grouped, inherited, is_paper
 from ...presets.library import PresetEntry, entry_from_data, load_file, new_entry, write_atomic
 from ...presets.tags import SECTIONS, clean, tags_of
 from ...presets.templates import derived_preset, new_preset
 from ...schema.models import PRESET_ID_PATTERN, TYPE_DIRS
+from .. import theme
 from ..document import Document
+from .image_strip import EnterList
 from .tag_filter import TagFilter, TagMenu
 
 PAPER = "paper"  # a tab of its own: stocks that are printed on, not exposed in a camera
 TABS = (("stock", "Film"), ("development", "Development"), ("output", "Output"), (PAPER, "Paper"), ("session", "Sessions"))
+PID, SPEED, PROCESS, USED = (Qt.ItemDataRole.UserRole + i for i in range(4))  # what a row holds besides its text
+PICTURE = QSize(72, 48)
 
 
 def ask_id(parent, title: str, default: str, lib) -> str | None:
@@ -80,17 +92,74 @@ def developers(lib, preset_id: str) -> list[str]:
     return []
 
 
-class LowRows(QStyledItemDelegate):
-    """Rows as high as their text.  Qt 6.10 and newer make them almost twice as high on Windows 11, and the list is long."""
+def speed(lib, e: PresetEntry) -> str:
+    """"ISO 100" for a film, "" for other presets and where it isn't known."""
+    iso = inherited(lib, e.id, "box_iso") if e.type == "stock" and not is_paper(lib, e.id) else None
+    return f"ISO {iso:g}" if isinstance(iso, (int, float)) else ""
+
+
+class Rows(QStyledItemDelegate):
+    """A check mark for what is in use, the film's picture, the name, and the speed at the right."""
+
+    def __init__(self, view: QListWidget, pictures: dict[str, QImage] | None = None):
+        super().__init__(view)
+        self.pictures = pictures  # by preset id, None while the rows have none
 
     def sizeHint(self, option, index):  # noqa: N802
-        size = super().sizeHint(option, index)
-        size.setHeight(option.fontMetrics.height() + 2)
-        return size
+        """Given here, because Qt's own rows are almost twice as high on Windows 11."""
+        text = option.fontMetrics.height()
+        return QSize(0, PICTURE.height() + 6 if self.pictures is not None and index.data(PID) is not None else text + 8)
+
+    def paint(self, p: QPainter, option, index) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        name, opt.text = opt.text, ""
+        opt.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, p, opt.widget)
+        pid, pal, r = index.data(PID), opt.palette, opt.rect.adjusted(4, 0, -8, 0)
+        p.save()
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        font = QFont(opt.font)
+        font.setBold(pid is None or bool(index.data(USED)))
+        p.setFont(font)
+        quiet = pal.color(QPalette.ColorRole.PlaceholderText)
+        p.setPen(quiet)
+        if speed := index.data(SPEED):
+            p.drawText(r, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, speed)
+            r.setRight(r.right() - p.fontMetrics().horizontalAdvance(speed) - 8)
+        if pid is not None:
+            if index.data(USED):
+                x, y = r.left() + 2.0, r.center().y() + 1.0
+                p.setPen(QPen(pal.accent().color(), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPolyline([QPointF(x, y), QPointF(x + 3.5, y + 3.5), QPointF(x + 10, y - 4)])
+            r.setLeft(r.left() + 18)
+            if self.pictures is not None:
+                place = QRect(r.left(), r.top() + 3, PICTURE.width(), PICTURE.height())
+                pic = self.pictures.get(pid)
+                if pic is None:
+                    p.fillRect(place, pal.alternateBase())
+                else:
+                    size = pic.size().scaled(PICTURE, Qt.AspectRatioMode.KeepAspectRatio)
+                    p.drawImage(QRectF(place.x() + (place.width() - size.width()) / 2, place.y() + (place.height() - size.height()) / 2,
+                                       size.width(), size.height()), pic)
+                r.setLeft(place.right() + 10)
+            p.setPen(pal.color(QPalette.ColorRole.Text))
+        line = p.fontMetrics().height()
+        process = index.data(PROCESS) if pid is not None and self.pictures is not None else None
+        if process:
+            r = QRect(r.left(), r.center().y() - line, r.width(), line)
+        p.drawText(r, Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, r.width()))
+        if process:
+            p.setFont(opt.font)
+            p.setPen(quiet)
+            r.translate(0, line)
+            p.drawText(r, Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(process, Qt.TextElideMode.ElideRight, r.width()))
+        p.restore()
 
 
 class PresetBrowser(QWidget):
-    activated = Signal(str, str)  # tab (a preset type, or "paper"), id
+    activated = Signal(str, str)  # tab (a preset type, or "paper"), id.  One that is in use already is reset
+    edit_requested = Signal(str)  # a film's id: change it in the Stock mode
+    looked = Signal()  # other films may be in view
 
     def __init__(self, doc: Document):
         super().__init__()
@@ -100,16 +169,23 @@ class PresetBrowser(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search presets")
         self.search.setClearButtonEnabled(True)
-        self.search.setToolTip("Searches all tabs by id, name, group and developer")
+        self.search.setToolTip("Searches all tabs by name, id, group and developer")
         self.search.textChanged.connect(self._searched)
         lay.addWidget(self.search)
         self.tabs = QTabWidget()
         self.lists: dict[str, QListWidget] = {}
+        self.pictures: dict[str, QImage] = {}  # of the films, for the open photo
+        self._has_photo = False
+        self._look = QTimer(self)
+        self._look.setSingleShot(True)
+        self._look.setInterval(150)  # not for every film that is scrolled past
+        self._look.timeout.connect(self.looked)
         for t, title in TABS:
-            lw = QListWidget()
-            lw.setItemDelegate(LowRows(lw))
+            lw = EnterList()
+            lw.setItemDelegate(Rows(lw))
             lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # long names are cut off, and whole in the tooltip
-            lw.itemDoubleClicked.connect(lambda item, tt=t: self._use(item, tt))
+            lw.itemActivated.connect(lambda item, tt=t: self._use(item, tt))  # a double click or Enter
+            lw.currentItemChanged.connect(lambda *_: self._show_details())
             lw.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             lw.customContextMenuRequested.connect(lambda pos, w=lw: self._show_menu(w, pos))
             self.lists[t] = lw
@@ -121,12 +197,28 @@ class PresetBrowser(QWidget):
                 pl = QVBoxLayout(page)
                 pl.setContentsMargins(0, 0, 0, 0)
                 pl.setSpacing(0)
-                pl.addWidget(self.tags)
+                row = QHBoxLayout()
+                row.addWidget(self.tags, 1)
+                self.pictures_btn = QToolButton()
+                self.pictures_btn.setText("Previews")
+                self.pictures_btn.setCheckable(True)
+                self.pictures_btn.setChecked(True)
+                self.pictures_btn.setToolTip("Show the open photo on each film, small. They show colour and tone, not grain")
+                self.pictures_btn.toggled.connect(self._show_pictures)
+                row.addWidget(self.pictures_btn)
+                pl.addLayout(row)
+                self.pictures_note = QLabel("Previews show colour and tone, not grain")
+                self.pictures_note.setStyleSheet(theme.QUIET)
+                self.pictures_note.setContentsMargins(4, 0, 0, 4)
+                pl.addWidget(self.pictures_note)
                 pl.addWidget(lw)
+                lw.verticalScrollBar().valueChanged.connect(lambda _: self._look.start())
             self.tabs.addTab(page, title)
-        lay.addWidget(self.tabs)
-        hint = "Double-click to use. Double-click again to reset. Right-click for more. 🔒 built-in · ⚠ replaces a built-in · ● unsaved"
-        self.setToolTip(hint)
+        lay.addWidget(self.tabs, 1)
+        lay.addWidget(self._details())
+        self.tabs.currentChanged.connect(lambda _: (self._show_details(), self._look.start()))
+        self.setToolTip("Double-click or press Enter to use. Right-click for more. ✓ in use · ⚠ replaces a built-in · ● unsaved")
+        self._show_pictures()
         self.refresh()
 
     # ------------------------------------------------------------ state
@@ -134,6 +226,103 @@ class PresetBrowser(QWidget):
     @property
     def lib(self):
         return self.doc.library
+
+    # ------------------------------------------------------------ the chosen preset
+
+    def _details(self) -> QWidget:
+        """Below the lists: what is known of the chosen preset, and what can be done with it."""
+        box = QWidget()
+        col = QVBoxLayout(box)
+        col.setContentsMargins(8, 8, 8, 8)
+        self.name_label, self.facts, self.tags_label = QLabel(), QLabel(), QLabel()
+        font = self.name_label.font()
+        font.setBold(True)
+        self.name_label.setFont(font)
+        for lab in (self.name_label, self.facts, self.tags_label):
+            lab.setWordWrap(True)
+            lab.setTextFormat(Qt.TextFormat.PlainText)
+            col.addWidget(lab)
+        for lab in (self.facts, self.tags_label):
+            lab.setStyleSheet(theme.QUIET)
+        row = QHBoxLayout()
+        self.use_btn, self.edit_btn = QPushButton(), QPushButton("Edit in Stock")
+        self.use_btn.clicked.connect(self._use_or_reset)
+        self.edit_btn.setToolTip("Use this film and change its layers")
+        self.edit_btn.clicked.connect(lambda: (e := self._chosen()) is not None and self.edit_requested.emit(e.id))
+        row.addWidget(self.use_btn, 1)
+        row.addWidget(self.edit_btn, 1)
+        col.addLayout(row)
+        return box
+
+    def _chosen(self) -> PresetEntry | None:
+        """The selected preset of this tab, or else the one in use."""
+        e = self.current_entry()
+        if e is None:
+            lw = self.lists[self.current_tab()]
+            e = next((self.lib.get(it.data(PID)) for it in map(lw.item, range(lw.count())) if it.data(USED)), None)
+        return e
+
+    def _show_details(self) -> None:
+        e, tab = self._chosen(), self.current_tab()
+        for w in (self.name_label, self.facts, self.tags_label, self.use_btn):
+            w.setVisible(e is not None)
+        self.edit_btn.setVisible(e is not None and tab == "stock")
+        if e is None:
+            return
+        self.name_label.setText(e.name)
+        facts = [group_of(self.lib, e), speed(self.lib, e), " / ".join(developers(self.lib, e.id)) if e.type == "stock" else "",
+                 "Built-in, read-only" if e.builtin else f"Based on {e.inherits}" if e.inherits else "", "Not saved" if e.dirty else ""]
+        self.facts.setText(" · ".join(f for f in facts if f))
+        self.tags_label.setText(", ".join(tags_of(self.lib, e.id)) if tab == "stock" else "")
+        self.tags_label.setVisible(bool(self.tags_label.text()))
+        used = e.id in self.in_use()
+        self.use_btn.setText("Reset" if used else "Use")
+        self.use_btn.setToolTip("Put back this preset's saved values, can be undone" if used else "Double-click or Enter does the same")
+
+    def _use_or_reset(self) -> None:
+        if (e := self._chosen()) is not None:
+            self.activated.emit(self.current_tab(), e.id)
+
+    # ------------------------------------------------------------ pictures of the films
+
+    def set_photo(self, there: bool) -> None:
+        """Another photo is being opened, or none."""
+        self.pictures.clear()
+        self._has_photo = there
+        self._show_pictures()
+
+    def set_picture(self, preset_id: str, pic: QImage) -> None:
+        self.pictures[preset_id] = pic
+        self.lists["stock"].viewport().update()
+
+    def _show_pictures(self) -> None:
+        on, lw = self.pictures_btn.isChecked() and self._has_photo, self.lists["stock"]
+        self.pictures_note.setVisible(on)
+        rows = lw.itemDelegate()
+        if on != (rows.pictures is not None):
+            rows.pictures = self.pictures if on else None
+            lw.doItemsLayout()
+            if lw.currentItem() is not None:
+                lw.scrollToItem(lw.currentItem())
+        self._look.start()
+
+    def films_in_view(self) -> list[str]:
+        """Those that need a picture, from the top."""
+        lw = self.lists["stock"]
+        if not lw.isVisible() or lw.itemDelegate().pictures is None:
+            return []
+        area = lw.viewport().rect()
+        return [it.data(PID) for it in map(lw.item, range(lw.count())) if it.data(PID) is not None and lw.visualItemRect(it).intersects(area)]
+
+    def resizeEvent(self, ev) -> None:  # noqa: N802
+        super().resizeEvent(ev)
+        self._look.start()
+
+    def showEvent(self, ev) -> None:  # noqa: N802
+        super().showEvent(ev)
+        self._look.start()
+
+    # ------------------------------------------------------------ the lists
 
     def current_tab(self) -> str:
         return TABS[self.tabs.currentIndex()][0]
@@ -146,13 +335,14 @@ class PresetBrowser(QWidget):
         return PAPER if entry.type == "stock" and is_paper(self.lib, entry.id) else entry.type or "stock"
 
     def _use(self, item: QListWidgetItem, tab: str) -> None:
-        pid = item.data(Qt.ItemDataRole.UserRole)
-        if pid is not None:  # not a heading
+        """What is in use already stays as it is: an extra click must not drop any edits.  The button resets it."""
+        pid = item.data(PID)
+        if pid is not None and not item.data(USED):  # None: a heading
             self.activated.emit(tab, pid)
 
     def current_entry(self) -> PresetEntry | None:
         item = self.lists[self.current_tab()].currentItem()
-        return self.lib.get(item.data(Qt.ItemDataRole.UserRole)) if item else None
+        return self.lib.get(item.data(PID)) if item else None
 
     def in_use(self) -> set[str]:
         s = self.doc.sres.session.data
@@ -174,7 +364,7 @@ class PresetBrowser(QWidget):
 
     def _found(self, tab: str) -> bool:
         lw = self.lists[tab]
-        return any(lw.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lw.count()))
+        return any(lw.item(i).data(PID) for i in range(lw.count()))
 
     def _matches(self, e: PresetEntry, heading: str, devs: list[str]) -> bool:
         text = " ".join([e.id, e.name, heading, *devs]).lower()
@@ -183,7 +373,8 @@ class PresetBrowser(QWidget):
     def refresh(self) -> None:
         used = self.in_use()
         for t, lw in self.lists.items():
-            cur = lw.currentItem().data(Qt.ItemDataRole.UserRole) if lw.currentItem() else None
+            cur = lw.currentItem().data(PID) if lw.currentItem() else None
+            top = lw.verticalScrollBar().value()
             lw.blockSignals(True)
             lw.clear()
             rows: list[PresetEntry | str] = []
@@ -208,21 +399,20 @@ class PresetBrowser(QWidget):
                 if isinstance(e, str):
                     it = QListWidgetItem(e)
                     it.setFlags(Qt.ItemFlag.ItemIsEnabled)  # can't be selected
-                    it.setForeground(self.palette().placeholderText())
+                    if t == "stock" and len(rows) > 1:
+                        it.setData(SPEED, "ISO")
                     lw.addItem(it)
                     continue
-                text = ("🔒 " if e.builtin else "") + e.id + (" ⚠" if e.shadows else "") + (" ●" if e.dirty else "")
-                devs = devs_of(e)
-                named = e.name != e.id
-                if named and not (devs and e.builtin):  # a built-in stock's name only repeats its id
-                    text += f"  |  {e.name}"
-                if devs:
-                    text += f"  |  {' / '.join(devs)}"
+                it = QListWidgetItem(e.name + (" ⚠" if e.shadows else "") + (" ●" if e.dirty else ""))
+                it.setData(PID, e.id)
+                it.setData(USED, e.id in used)
+                if t == "stock":
+                    it.setData(SPEED, speed(self.lib, e).removeprefix("ISO "))
+                process = " / ".join(devs_of(e))
+                it.setData(PROCESS, process)
+                tip = [e.name, *([e.id] if e.id != e.name else []), *([process] if process else [])]
                 if e.inherits and not e.builtin:  # what a built-in preset is made from is in its description
-                    text += f"   ⟵ {e.inherits}"
-                it = QListWidgetItem(text)
-                it.setData(Qt.ItemDataRole.UserRole, e.id)
-                tip = [e.name] if named else []
+                    tip.append(f"Based on {e.inherits}")
                 if e.data.get("notes"):
                     tip.append(str(e.data["notes"]))
                 if tags.get(e.id):
@@ -232,36 +422,40 @@ class PresetBrowser(QWidget):
                     tip.append(f"Shadows built-in {e.shadows.path}")
                 it.setToolTip("\n".join(tip))
                 if e.id in used:
-                    f = QFont(it.font())
-                    f.setBold(True)
-                    it.setFont(f)
+                    it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{it.text()}, in use")
                 lw.addItem(it)
                 if e.id == cur:
                     lw.setCurrentItem(it)
+            lw.doItemsLayout()  # or there is nothing to scroll yet
+            lw.verticalScrollBar().setValue(top)
             lw.blockSignals(False)
+        self._show_details()
+        self._look.start()
 
     def select(self, type_name: str, preset_id: str) -> None:
         e = self.lib.get(preset_id)
         tab = self.tab_of(e) if e is not None else type_name
         self.tabs.setCurrentIndex([t for t, _ in TABS].index(tab))
         lw = self.lists[tab]
-        if not any(lw.item(i).data(Qt.ItemDataRole.UserRole) == preset_id for i in range(lw.count())):
+        if not any(lw.item(i).data(PID) == preset_id for i in range(lw.count())):
             self.search.clear()  # it may be hiding the preset
             if tab == "stock":
                 self.tags.clear()
         for i in range(lw.count()):
-            if lw.item(i).data(Qt.ItemDataRole.UserRole) == preset_id:
+            if lw.item(i).data(PID) == preset_id:
                 lw.setCurrentRow(i)
 
     def menu(self, item: QListWidgetItem | None) -> QMenu:
         """The right-click menu for a row.  A heading or empty space has only what needs no preset."""
         m = QMenu(self)
         tab = self.current_tab()
-        if item is not None and item.data(Qt.ItemDataRole.UserRole) is not None:
+        if item is not None and item.data(PID) is not None:
             self.lists[tab].setCurrentItem(item)
             e = self.current_entry()
             own = e is not None and not e.builtin
-            m.addAction("Use", lambda: self._use(item, tab))
+            m.addAction("Reset" if item.data(USED) else "Use", self._use_or_reset)
+            if tab == "stock" and e is not None:
+                m.addAction("Edit in Stock", lambda: self.edit_requested.emit(e.id))
             m.addSeparator()
             m.addAction("Duplicate", self.duplicate)
             m.addAction("Derive", lambda: self.derive()).setToolTip("New preset based on this one")

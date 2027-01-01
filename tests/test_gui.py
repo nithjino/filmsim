@@ -358,12 +358,11 @@ def test_open_tiff_shows_preview(win, qtbot, tmp_path):
     c = win.preview.canvas
     assert (c.after.width(), c.after.height()) == (150, 100)  # 300×200 TIFF at the default preview_scale 0.5
     assert not c.placeholder
-    # a missing file falls back to the test chart with a message
+    # a missing file shows a message, and no picture that could pass for it
     win.doc.set_session_value(("input", "path"), str(tmp_path / "missing.arw"), "Open image", merge=False)
     start = win.renderer.renders
     qtbot.waitUntil(lambda: win.renderer.renders > start, timeout=15000)
-    assert "not found" in win.preview_label.toolTip()
-    assert "not found" in win.preview.canvas.message  # on the picture
+    assert "not found" in win.preview.canvas.message and win.preview.canvas.after is None
     win.doc.set_session_value(("input", "path"), str(p), "Open image", merge=False)
     qtbot.waitUntil(lambda: "frame.tif" in win.preview_label.toolTip(), timeout=15000)
     assert not win.preview.canvas.message
@@ -799,7 +798,11 @@ def test_choosing_the_same_stock_resets_it(win, via, mode):
         if via == "sidebar":
             lw = win.browser.lists["stock"]
             win.browser.select("stock", sid)
-            lw.itemDoubleClicked.emit(lw.currentItem())
+            before = copy.deepcopy(overrides(win, "stock"))
+            lw.itemActivated.emit(lw.currentItem())  # an extra double click must not drop the edits
+            assert overrides(win, "stock") == before
+            assert win.browser.use_btn.text() == "Reset"
+            win.browser.use_btn.click()
         else:
             _pick(sp.film_ref.combo, sid)
 
@@ -865,7 +868,7 @@ def test_using_the_files_focal_length_turns_correction_on(win):
     assert now().get("correction", "none") == "none"
     lens.use_btn.click()
     assert now()["correction"] == "manual" and now()["focal_length_mm"] == 33
-    assert field(win, "session", ("input", "lens", "correction")).editor.currentText() == "manual"
+    assert field(win, "session", ("input", "lens", "correction")).editor.currentData() == "manual"
     win.doc.undo_stack.undo()  # one step for both
     assert now().get("correction", "none") == "none" and now().get("focal_length_mm") is None
     r = np.array([0.5, 1.0])
@@ -1134,7 +1137,7 @@ def test_lists_are_grouped_and_papers_have_their_own_tab(win, ids):
     b.select("stock", "portra-400-style")
     b.derive()
     film, paper = _rows(b.lists["stock"]), _rows(b.lists["paper"])
-    assert b.lists["stock"].sizeHintForRow(1) == b.lists["stock"].fontMetrics().height() + 2  # low rows, the list is long
+    assert b.lists["stock"].sizeHintForRow(1) == b.lists["stock"].fontMetrics().height() + 8  # low rows, the list is long
     headings = [t for t, pid in film if pid is None]
     assert headings == ["My presets", "No simulation", "Generic", "Experimental", "Agfa", "CineStill", "Ferrania", "Foma", "Fujifilm", "Harman", "Ilford", "Kentmere", "Kodak", "Lomography", "Polaroid", "Rollei", "Wolfen", "Vintage"]
     assert film[1][1] == "my-film"
@@ -1150,21 +1153,25 @@ def test_stocks_are_listed_with_their_developers(win, ids):
     ids.append("my-tri-x")
     b.select("stock", "tri-x-400-style")
     b.derive()
-    rows = {pid: t for t, pid in _rows(b.lists["stock"]) + _rows(b.lists["paper"]) if pid}
-    assert rows["tri-x-400-style"].endswith("tri-x-400-style  |  D-76 / T-MAX")  # the name would only repeat the id
-    assert rows["velvia-50-style"].endswith("|  E-6")
-    assert rows["endura-premier-style"].endswith("|  RA-4")
-    assert rows["cinestill-800t-style"].endswith("|  C-41")  # a built-in preset doesn't name its parent
-    assert rows["polaroid-600-style"].endswith("|  Colour print")
-    assert rows["polaroid-55-style"].endswith("|  B&W print") and rows["polaroid-55-negative-style"].endswith("|  B&W negative")
-    assert "no film" in rows["passthrough"]  # it has no developer
-    assert "|  D-76 / T-MAX   ⟵" in rows["my-tri-x"]  # its parent's
+    items = {it.data(pb_mod.PID): it for lw in (b.lists["stock"], b.lists["paper"]) for it in map(lw.item, range(lw.count()))}
+    process = {pid: it.data(pb_mod.PROCESS) for pid, it in items.items()}
+    assert items["tri-x-400-style"].text() == "Tri-X 400 style (35 mm)" and items["tri-x-400-style"].data(pb_mod.SPEED) == "400"
+    assert process["tri-x-400-style"] == "D-76 / T-MAX" and process["velvia-50-style"] == "E-6" and process["endura-premier-style"] == "RA-4"
+    assert process["polaroid-600-style"] == "Colour print"
+    assert process["polaroid-55-style"] == "B&W print" and process["polaroid-55-negative-style"] == "B&W negative"
+    assert process["passthrough"] == ""  # no film, so no developer
+    assert process["my-tri-x"] == "D-76 / T-MAX" and items["my-tri-x"].data(pb_mod.SPEED) == "400"  # its parent's
+    assert "Based on" not in items["cinestill-800t-style"].toolTip() and "Based on tri-x-400-style" in items["my-tri-x"].toolTip()
+    b.select("stock", "velvia-50-style")
+    assert b.name_label.text() == "Velvia 50 style" and b.facts.text() == "Fujifilm · ISO 50 · E-6 · Built-in, read-only"
+    b.edit_btn.click()
+    assert win.mode == "stock" and win.doc.sres.session.data["film"]["stock"] == "velvia-50-style"
 
 
 def _pick_paper(win, pid):
     win.browser.select("stock", pid)
     lw = win.browser.lists[win.browser.current_tab()]
-    lw.itemDoubleClicked.emit(lw.currentItem())
+    lw.itemActivated.emit(lw.currentItem())
 
 
 @pytest.mark.parametrize("tab,pid", [("stock", "portra-400-style"), ("development", "c41-push-1"), ("output", "print-ra4-neutral"),

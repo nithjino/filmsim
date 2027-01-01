@@ -312,7 +312,9 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert not b.apply_box.isEnabled()
     b.add(names(photos)[:2])
     b.add(names(photos)[1:])  # no duplicates
-    assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3
+    assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3 and b.counts.text() == "3 photos"
+    picture = lambda i: b.list.topLevelItem(i).icon(0).pixmap(72, 48).toImage().pixelColor(36, 24).alpha()  # noqa: E731
+    qtbot.waitUntil(lambda: all(picture(i) for i in range(3)), timeout=10000)
     b.preset.setCurrentIndex(b.preset.findData(BW))
     b.apply_btn.click()
     assert column(b, 1) == ["not adjusted"] * 3 and column(b, 2) == ["done"] * 3
@@ -321,6 +323,7 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert w.doc.session_entry.image == photos / "b.tif"
     ev(w, TAB_INPUT)
     w.doc.set_session_value(("input", "exposure_offset_ev"), 2.0)
+    w.set_mode("shoot")
     b.folder.setText(str(tmp_path / "out"))
     b.format.setCurrentIndex(b.format.findData(".png"))
     b.export_btn.click()
@@ -330,7 +333,7 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert not b.apply_box.isEnabled() and b.cancel_btn.isVisibleTo(b)
     qtbot.waitUntil(lambda: b.token is None, timeout=60000)
     assert any(t.startswith("Exporting image ") and t.endswith(" left") for t in texts)
-    assert "3 done" in b.status.text() and b.export_box.isEnabled()
+    assert "3 done" in b.status.text() and b.export_box.isEnabled() and b.counts.text() == "3 photos, 1 adjusted, 3 done"
     means = [np.asarray(Image.open(p)).mean() for p in sorted((tmp_path / "out").iterdir())]
     assert means[1] > means[0] + 40 and abs(means[2] - means[0]) < 5
 

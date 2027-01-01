@@ -10,7 +10,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -37,13 +38,15 @@ from . import theme
 from .panels.common import fill_combo, narrow
 from .preferences import grain_box, size_box
 from .render_controller import STEPS, about_left, time_left
-from .widgets.image_strip import IMAGE_FILTER
+from .widgets.image_strip import IMAGE_FILTER, THREADS, StripSignals, ThumbJob
 
 LOG = logging.getLogger(__name__)
 
 EMPTY = "Add images or a folder, or drop them here"
 FORMATS = (("JPEG", ".jpg"), ("PNG", ".png"), ("TIFF 16-bit", ".tif"))
-PATH = Qt.ItemDataRole.UserRole
+HINT = "Double-click a photo to open it in Photo"
+PATH, STATE, RESULT = (Qt.ItemDataRole.UserRole + i for i in range(3))  # of the first column
+THUMB = QSize(72, 48)
 SIDE = 300  # pixels for the settings beside the list
 
 
@@ -139,6 +142,8 @@ class BatchPage(QWidget):
         for b in (self.add_btn, self.folder_btn, self.remove_btn):
             row.addWidget(b)
         row.addStretch(1)
+        self.counts = QLabel()
+        row.addWidget(self.counts)
         lay.addLayout(row)
 
         row = QHBoxLayout()
@@ -163,6 +168,7 @@ class BatchPage(QWidget):
         self.list = QTreeWidget()
         self.list.setHeaderLabels(["Image", "Settings", "Result"])
         self.list.setRootIsDecorated(False)
+        self.list.setIconSize(THUMB)
         self.list.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.list.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.list.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -217,6 +223,13 @@ class BatchPage(QWidget):
         for box in (self.apply_box, self.export_box):
             box.setFixedWidth(SIDE)
 
+        self._blank = QPixmap(2 * THUMB)  # keeps the place of a thumbnail; twice the size for high-resolution screens
+        self._blank.fill(Qt.GlobalColor.transparent)
+        self.thumb_pool = QThreadPool(self)
+        self.thumb_pool.setMaxThreadCount(THREADS)
+        self.thumb_token = CancelToken()
+        self.thumb_signals = StripSignals()
+        self.thumb_signals.done.connect(self._thumb)
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         self.token: CancelToken | None = None
@@ -254,16 +267,40 @@ class BatchPage(QWidget):
                 it = QTreeWidgetItem([p.name, "", ""])
                 it.setData(0, PATH, p)
                 it.setToolTip(0, str(p))
+                it.setIcon(0, QIcon(self._blank))
                 self.list.addTopLevelItem(it)
-        self.status.setText("" if found else "No RAW files in that folder, add other images with “Add images…”")
+                self.thumb_pool.start(ThumbJob(p, self.thumb_token, self.thumb_signals))
+        self.status.setText(HINT if found else "No RAW files in that folder, add other images with “Add images…”")
         self.refresh()
+
+    def _thumb(self, _token: CancelToken, path: Path, img: QImage | None) -> None:
+        it = next((it for it in map(self.list.topLevelItem, range(self.list.topLevelItemCount())) if it.data(0, PATH) == path), None)
+        if it is not None and img is not None:
+            pic = QPixmap(self._blank)
+            small = QPixmap.fromImage(img).scaled(pic.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            p = QPainter(pic)
+            p.drawPixmap((pic.width() - small.width()) // 2, (pic.height() - small.height()) // 2, small)
+            p.end()
+            it.setIcon(0, QIcon(pic))
+
+    def _count(self) -> None:
+        """How many there are, by state and result."""
+        found = [(it.data(0, STATE), it.data(0, RESULT)) for it in map(self.list.topLevelItem, range(self.list.topLevelItemCount()))]
+        parts = [f"{len(found)} photo{'' if len(found) == 1 else 's'}"]
+        for column, names in ((0, {sidecar.ADJUSTED: "adjusted", sidecar.UNREADABLE: "with unreadable settings"}),
+                              (1, {batch.DONE: "done", batch.SKIPPED: "skipped", batch.FAILED: "failed"})):
+            parts += [f"{n} {text}" for key, text in names.items() if (n := sum(f[column] == key for f in found))]
+        self.counts.setText(", ".join(parts) if found else "")
 
     def refresh(self) -> None:
         """Which images have settings, and which presets there are."""
         looks: dict[str, str | None] = {}
         for i in range(self.list.topLevelItemCount()):
             it = self.list.topLevelItem(i)
-            it.setText(1, SETTINGS_TEXT[sidecar.state_in(self.main.library, it.data(0, PATH), looks)])
+            state = sidecar.state_in(self.main.library, it.data(0, PATH), looks)
+            it.setData(0, STATE, state)
+            it.setText(1, SETTINGS_TEXT[state])
+        self._count()
         self.main.strip.refresh_marks()
         cur = self.preset.currentData() or self.main.doc.session_entry.data.get("based_on") or sidecar.DEFAULT_SESSION
         self.preset.clear()
@@ -287,16 +324,21 @@ class BatchPage(QWidget):
             if it.data(0, PATH) == item.image:
                 it.setText(2, f"{item.status}: {item.message}" if item.message else item.status)
                 it.setToolTip(2, item.message)
+                it.setData(0, RESULT, item.status)
+        self._count()
 
     def _clear_results(self) -> None:
         for i in range(self.list.topLevelItemCount()):
             self.list.topLevelItem(i).setText(2, "")
+            self.list.topLevelItem(i).setData(0, RESULT, None)
+        self._count()
 
     def _remove(self) -> None:
         for it in self.list.selectedItems():
             self.list.takeTopLevelItem(self.list.indexOfTopLevelItem(it))
         if not self.images():
             self.status.setText(EMPTY)
+        self._count()
         self._set_enabled()
 
     def _ask_images(self) -> None:
@@ -410,6 +452,9 @@ class BatchPage(QWidget):
 
     def stop(self, ms: int = 10000) -> None:
         self.cancel()
+        self.thumb_token.cancel()
+        self.thumb_pool.clear()
+        self.thumb_pool.waitForDone(ms)
         self.pool.waitForDone(ms)
 
     def may_close(self) -> bool:

@@ -46,9 +46,9 @@ A graphics card makes it faster, but isn't needed. NVIDIA, AMD and Apple cards h
 
 ## Use
 
-1. *File > Open folder...* or, then double-click a photo at the bottom.
-2. Double-click a film stock on the left, and switch to the developer tab of the picker that matches the stock.
-3. Adjust exposure and development in the panel on the right, exposure is on its Input tab.
+1. *Open folder…* in the middle of the window, then double-click a photo at the bottom.
+2. Double-click a film on the left. The small previews show your photo on each film. Then choose the development that matches the film, at the top right.
+3. Adjust exposure and tone in the panel on the right.
 4. *Export*, at the top right.
 
 The buttons at the top change what you work on: *Photo* for one picture, *Shoot* to give many photos a preset and export them, *Stock* to change the film itself, layer by layer.
