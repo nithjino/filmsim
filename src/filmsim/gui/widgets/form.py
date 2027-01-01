@@ -39,7 +39,6 @@ from .. import theme
 from ..document import Document
 
 NO_PREVIEW_TIP = "Not used by the preview"
-INHERITED_STYLE = "color: #8c8c8c;"
 BIG = 1e9
 
 # where the name in the files would mislead; they keep it
@@ -153,7 +152,7 @@ def no_preview_label() -> QLabel:
     f = lab.font()
     f.setPointSizeF(max(6.0, f.pointSizeF() - 1.5))
     lab.setFont(f)
-    lab.setStyleSheet(f"color: {theme.WARNING};")
+    lab.setStyleSheet(theme.WARNING)
     lab.setObjectName("noPreview")
     return lab
 
@@ -191,14 +190,14 @@ class SpinSlider(QWidget):
             self.spin.setRange(lo, hi)
             self.spin.setSingleStep(step)
         self.spin.setKeyboardTracking(False)
-        self.spin.setMinimumWidth(90)
+        self.spin.setMinimumWidth(70)
         self.spin.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         lay.addWidget(self.spin)
         self.slider: QSlider | None = None
         if meta.soft_min is not None and meta.soft_max is not None and meta.soft_max > meta.soft_min:
             self.slider = QSlider(Qt.Orientation.Horizontal)
             self.slider.setRange(0, self.STEPS)
-            self.slider.setMinimumWidth(80)
+            self.slider.setMinimumWidth(40)
             lay.addWidget(self.slider, 1)
             self.slider.valueChanged.connect(self._slider_moved)
         self.spin.valueChanged.connect(lambda v: self.valueEdited.emit(float(v), False))
@@ -249,7 +248,7 @@ class SpinSlider(QWidget):
 class FieldEditor(QWidget):
     """One scalar field of an edit target at ``path``."""
 
-    LABEL_WIDTH = 150
+    LABEL_WIDTH = 104
 
     def __init__(
         self,
@@ -274,8 +273,10 @@ class FieldEditor(QWidget):
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 1, 0, 1)
+        lay.setSpacing(5)
         self.name = QLabel(label or field_label(key, self.meta.unit))
         self.name.setFixedWidth(self.LABEL_WIDTH)
+        self.name.setWordWrap(True)
         self.name.setToolTip(self.meta.description)
         lay.addWidget(self.name)
         self.enable: QCheckBox | None = None
@@ -396,7 +397,7 @@ class FieldEditor(QWidget):
             self._updating = False
         inherited = t.is_inherited(self.path)
         local = t.has_parent and t.is_local(self.path)
-        style = INHERITED_STYLE if inherited else ""
+        style = theme.QUIET if inherited else ""
         self.name.setStyleSheet(style)
         f = self.name.font()
         f.setItalic(inherited)

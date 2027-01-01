@@ -11,6 +11,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QVBoxLayout, QWidget
 
 from ...schema.models import FILM_FORMATS, EmulsionLayer, FilmFormat
+from .. import theme
 from ..document import Document
 from .form import ModelForm
 
@@ -59,7 +60,7 @@ class FilmFormatEditor(QWidget):
         lay.addWidget(self.form)
         self.info = QLabel()
         self.info.setWordWrap(True)
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         lay.addWidget(self.info)
         doc.changed.connect(self.refresh)
         self.refresh()

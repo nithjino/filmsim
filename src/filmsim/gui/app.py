@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QApplication.instance() or QApplication(argv)
     app.setApplicationName("filmsim")
-    theme.apply()
+    theme.start()
     win = MainWindow()
     if len(args.paths) > 1:  # e.g. several photos dropped on the program's icon
         win.open_paths([Path(p) for p in args.paths])

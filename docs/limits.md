@@ -12,15 +12,19 @@ Last updated: 2026-12-31.
 - **No progress yet** for reading thumbnails and for saving an image's settings.
 - **A file that can't be read** is replaced by the test chart. The caption and the picture say so, but the chart still looks like a picture.
 - **Long names are cut off** in the caption. Its second line shows the whole text when the mouse is over it.
-- **Not built yet** from `reports/Interface redesign.md`: small film previews in the list, a start page instead of the test chart, the new look and the new layout.
+- **Not built yet** from `reports/Interface redesign.md`: the film list with names and speeds, small film previews in it, adjustments in folds with exposure first, a start page instead of the test chart, and thumbnails and counts in Shoot.
+- **Exposure is still below white balance** on the Input tab, and the padlocks in the preset list are coloured pictures.
+- **Below about 1150 pixels** the window can't be made narrower in Photo unless a panel is closed.
+- **Numbers on the axes of the curves** have a contrast of 3 to 4:1, less than the other text.
+- **An arrangement of the panels saved before the modes** is not used, the panels start in their new places.
+- **Images can be added to a running batch** from the thumbnails or by dropping them, but only the next export includes them.
 
 ## macOS
 
 - **Without OpenMP, parallel work takes turns.** numba's scheduler can't run two such loops at once there. Previews still work, but a 40 MP TIFF opens in 1.8 s instead of 1.3 s (M5). `install.md` says how to add OpenMP.
 - **Previews wait during a Monte Carlo export without the graphics card**, for a whole film layer, which can take many minutes. Only without OpenMP. With the card, the slowest preview during such an export took 3.6 s.
-- **Return doesn't open the selected thumbnail.** Double-clicking does.
 - **Unpacking RAWs uses one processor core** with the usual `rawpy` package. Bayer RAWs, from most other cameras, are decoded on one core altogether.
-- **Four tests fail without OpenMP:** the thumbnail one above and three about threads. Two of those expect threads that aren't used then. In the third, 0.003% of the values differ by one ten-millionth, which can't be seen.
+- **Three tests fail without OpenMP**, all about threads. Two of them expect threads that aren't used then. In the third, 0.003% of the values differ by one ten-millionth, which can't be seen.
 
 ## X-Trans RAWs
 
@@ -36,10 +40,14 @@ Last updated: 2026-12-31.
 ## Not checked
 
 - Real X-Trans files other than one from an X-T3 and one from an X-T4, such as the 40 MP ones from an X-T5 or X-H2.
-- The changes of 2026-12-31 (feedback, turns on macOS, rounding on ARM) on Windows and Linux.
+- The changes of 2026-12-31 (feedback, turns on macOS, rounding on ARM, the new look and modes) on Windows and Linux.
+- The new look in the packaged program, which now also needs Qt's SVG library.
+- The colours following the system while the program runs, with the theme "Follow system".
+- The window with a screen reader.
 
 ## Solved
 
+- **Return didn't open the selected thumbnail** on macOS (2026-12-31).
 - **The program was killed** when a preview ran during a Monte Carlo export on macOS (2026-12-31, `parallel.one_at_a_time`).
 - **Six X-Trans tests failed on macOS** (2026-12-31): LibRaw's ARM build rounds once where a product is added. Our decoder now does the same there.
 - **The new feedback was only tried with TIFFs** (2026-12-31): now with RAFs too.

@@ -24,6 +24,7 @@ from ...presets.paths import IdPath
 from ...schema.fields import field_meta
 from ...schema.models import Band, EdgeCurve, FileCurve, NeutralCurve
 from ...settings import spectral_grid
+from .. import theme
 from ..document import Document
 from .curve_editor import make_plot
 from .form import ModelForm, PreciseSpinBox, no_preview_label
@@ -70,7 +71,7 @@ class SpectralCurveEditor(QWidget):
             head.addWidget(no_preview_label())
         head.addStretch(1)
         self.prov = QLabel()
-        self.prov.setStyleSheet("color: #888;")
+        self.prov.setStyleSheet(theme.QUIET)
         head.addWidget(self.prov)
         self.model_combo = QComboBox()
         self.model_combo.addItems(MODELS)
@@ -117,7 +118,7 @@ class SpectralCurveEditor(QWidget):
         # sampled
         s = QLabel("Sampled on the app grid, click and drag on the plot to draw values")
         s.setWordWrap(True)
-        s.setStyleSheet("color: #888;")
+        s.setStyleSheet(theme.QUIET)
         self.pages.addWidget(s)
         # edge / neutral / file
         self.edge_form = ModelForm(doc, kind, EdgeCurve, path, exclude=("model",))
@@ -184,7 +185,7 @@ class SpectralCurveEditor(QWidget):
         local = t.has_parent and t.is_local(self.path)
         inherited = t.has_parent and not local and not any(t.is_local(self.path + (k,)) for k in c)
         self.prov.setText(f"from {t.provenance(self.path + ('model',))}" if t.has_parent else "")
-        self.prov.setStyleSheet("color: #888; font-style: italic;" if inherited else "color: #888;")
+        self.prov.setStyleSheet(f"{theme.QUIET} font-style: italic;" if inherited else theme.QUIET)
         self.reset_btn.setVisible(bool(t.has_parent and (local or any(t.is_local(self.path + (k,)) for k in c))))
 
     # ------------------------------------------------------------ bands

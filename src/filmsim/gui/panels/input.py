@@ -21,6 +21,7 @@ from ...schema.models import Input, Lens, Tone
 from ...sim.lens import corner_radius, factor_fn, usable
 from ...sim.tone import BLACK_STOPS, WHITE_STOPS, exposure_for_mid_grey, side_for
 from ...sim.white_balance import LIGHT_SOURCES, MAX_K, MIN_K, light_of
+from .. import theme
 from ..document import Document
 from ..widgets.form import FieldEditor, ModelForm
 from ..widgets.lens_picker import LensPicker
@@ -177,7 +178,7 @@ class LensEditor(QGroupBox):
         lay.addWidget(self.effect)
         row = QHBoxLayout()
         self.info = QLabel()
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         self.info.setWordWrap(True)
         row.addWidget(self.info, 1)
         self.use_btn = QPushButton()
@@ -320,7 +321,7 @@ class WhiteBalanceEditor(QGroupBox):
         self.mode.editor.currentIndexChanged.disconnect()
         self.mode.editor.currentIndexChanged.connect(self._mode_chosen)
         self.info = QLabel()
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         row = QHBoxLayout()

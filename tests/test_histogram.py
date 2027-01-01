@@ -39,5 +39,5 @@ def test_the_window_shows_the_histogram_of_the_preview(qtbot):
     qtbot.waitUntil(lambda: w.histogram.levels is not None, timeout=60000)
     n = w.preview.canvas.after.width() * w.preview.canvas.after.height()
     assert (w.histogram.levels.sum(axis=1) == n).all()
-    a, b = w.docks["presets"].geometry(), w.docks["histogram"].geometry()
+    a, b = w.docks["histogram"].geometry(), w.docks["inspector"].geometry()
     assert b.top() > a.bottom() and abs(b.left() - a.left()) < 3

@@ -2,7 +2,7 @@
 
 Keep one document. Change the tools around it. Put the name of the photo above the picture and the state of the render directly below it. Saving edits and exporting a file each get their own status.
 
-**Decided by the owner on 2026-12-31.** The look is "The usual": dark grey panels with blue for the selection and progress (sketch: `.impeccable/mocks/decision/canon.html`). darktable sets the bar for finish. Nothing is built yet, and the owner decides when to start.
+**Decided by the owner on 2026-12-31.** The look is "The usual": dark grey panels with blue for the selection and progress (sketch: `.impeccable/mocks/decision/canon.html`). darktable sets the bar for finish. Built so far: the feedback below the picture, the look and the three modes. `docs/limits.md` lists what is missing.
 
 Written against version 0.3.0 and checked again against 0.3.1. The screenshots are of 0.3.0. They and the sketches are not in the repository.
 

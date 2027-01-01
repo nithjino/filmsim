@@ -7,6 +7,7 @@ background.  They don't show the film.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from ...batch import find_images
 from ...io.raw import RAW_EXTS
 from ...presets import sidecar
 from ...render.interface import CancelToken
+from .. import theme
 
 THUMB = QSize(150, 100)
 THREADS = 2  # the preview needs the rest
@@ -137,6 +139,13 @@ def _key(p: Path) -> str:
     return os.path.normcase(os.path.abspath(p))
 
 
+class _List(QListWidget):
+    def keyPressEvent(self, ev) -> None:  # noqa: N802 - Qt API
+        super().keyPressEvent(ev)
+        if sys.platform == "darwin" and ev.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
+            self.itemActivated.emit(self.currentItem())  # Qt does this itself on other systems
+
+
 class ImageStrip(QWidget):
     open_requested = Signal(object)  # Path
     batch_requested = Signal(list)  # Paths
@@ -151,9 +160,9 @@ class ImageStrip(QWidget):
         self.stack = QStackedLayout(self)
         self.hint = QLabel("Open an image (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.hint.setStyleSheet("color: #888;")
+        self.hint.setStyleSheet(theme.QUIET)
         self.stack.addWidget(self.hint)
-        self.list = QListWidget()
+        self.list = _List()
         self.list.setViewMode(QListWidget.ViewMode.IconMode)
         self.list.setFlow(QListWidget.Flow.LeftToRight)
         self.list.setWrapping(False)
@@ -279,8 +288,11 @@ class ImageStrip(QWidget):
         pic = self._pics.get(k, self._blank)
         is_open = self._current is not None and _key(self._current) == k
         if is_open:
-            pic = framed(pic, self.palette().highlight().color())
-        it.setIcon(QIcon(marked(pic) if state == sidecar.ADJUSTED else pic))
+            pic = framed(pic, self.palette().accent().color())
+        pic = marked(pic) if state == sidecar.ADJUSTED else pic
+        icon = QIcon(pic)
+        icon.addPixmap(pic, QIcon.Mode.Selected)  # without the tint Qt gives it
+        it.setIcon(icon)
         it.setToolTip("\n".join(x for x in (str(it.data(PATH)), "Open now" if is_open else "", STATE_TEXT.get(state or "")) if x))
 
     @property

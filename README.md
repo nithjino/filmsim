@@ -48,8 +48,10 @@ A graphics card makes it faster, but isn't needed. NVIDIA, AMD and Apple cards h
 
 1. *File > Open folder...* or, then double-click a photo at the bottom.
 2. Double-click a film stock on the left, and switch to the developer tab of the picker that matches the stock.
-3. Adjust film stock and developer settings on the right panel, exposure control is on the Input tab of the right hand panel.
-4. *File > Export*, or *File > Batch…* for many photos.
+3. Adjust exposure and development in the panel on the right, exposure is on its Input tab.
+4. *Export*, at the top right.
+
+The buttons at the top change what you work on: *Photo* for one picture, *Shoot* to give many photos a preset and export them, *Stock* to change the film itself, layer by layer.
 
 The filmsim editor makes non destructive based edits using sidecar files, the same way as darktable. The settings of an example, `photo.RAW` are saved beside it, as `photo.RAW.rdv`.
 

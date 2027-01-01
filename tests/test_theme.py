@@ -4,7 +4,8 @@ import json
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtWidgets import QApplication, QLabel
 
 from filmsim import settings
 from filmsim.gui import theme
@@ -20,8 +21,15 @@ def asked(monkeypatch):
         def setColorScheme(self, s):  # noqa: N802
             out.append(s)
 
+        def colorScheme(self):  # noqa: N802
+            return out[-1]
+
     monkeypatch.setattr(theme.QGuiApplication, "styleHints", staticmethod(lambda: Hints()))
-    return out
+    app = QApplication.instance() or QApplication([])
+    before = app.palette()
+    yield out
+    app.setStyleSheet("")
+    app.setPalette(before)
 
 
 @pytest.fixture
@@ -43,6 +51,28 @@ def test_the_theme_is_applied_and_remembered(asked, window):
     assert window().theme_acts.checkedAction().data() == "dark"
     theme.apply()  # as at the next start
     assert asked[-1] == Qt.ColorScheme.Dark
+
+
+def test_all_text_can_be_read_in_both_themes():
+    def light(name):
+        parts = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in QColor(name).getRgbF()[:3]]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2] + 0.05
+
+    for c in (theme.DARK, theme.LIGHT):
+        pairs = [(c[text], c[back]) for text in ("ink", "quiet", "error", "warning") for back in ("panel", "paper", "bar")]
+        for text, back in [*pairs, (c["ink"], c["selection"]), (c["on_key"], c["key"])]:
+            a, b = light(text), light(back)
+            assert max(a, b) / min(a, b) >= 4.5, (text, back)
+
+
+def test_notes_and_problems_follow_a_change_of_theme(asked, qtbot):
+    lab = QLabel("█████")
+    lab.setStyleSheet(theme.ERROR)
+    qtbot.addWidget(lab)
+    for name, c in (("dark", theme.DARK), ("light", theme.LIGHT)):
+        theme.apply(name)
+        img = lab.grab().toImage()
+        assert c["error"] in {img.pixelColor(x, img.height() // 2).name() for x in range(img.width())}
 
 
 def test_nonsense_means_the_systems_theme():

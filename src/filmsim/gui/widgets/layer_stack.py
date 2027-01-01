@@ -171,7 +171,7 @@ class LayerStackWidget(QWidget):
                        f"{lay.get('thickness_um', '?')} µm")
             p.setFont(self.font())
             if lay.get("id") == self.current:
-                p.setPen(QPen(pal.color(pal.ColorRole.Highlight), 2.5))
+                p.setPen(QPen(pal.color(pal.ColorRole.Accent), 2.5))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRect(r.adjusted(1, 1, -1, -1))
         # base
@@ -185,7 +185,7 @@ class LayerStackWidget(QWidget):
         # drop indicator
         if self._drag_id is not None and self._drop_index is not None:
             yy = rects[self._drop_index].top() if self._drop_index < len(rects) else y
-            p.setPen(QPen(pal.color(pal.ColorRole.Highlight), 3))
+            p.setPen(QPen(pal.color(pal.ColorRole.Accent), 3))
             p.drawLine(QPointF(4, yy), QPointF(self.width() - 4, yy))
         p.end()
 

@@ -396,36 +396,37 @@ tooltip,schema/partial.py line 136,identity array of non-model {item!r},,t0029bd
 tooltip,schema/partial.py line 180,"Child stocks only, reorder the resolved layers (each id exactly once)",,t00fe4a80
 app,gui/app.py line 29,Film emulsion simulator,,te3b16863
 app,gui/app.py line 30,images or folder to open,,t5084e07b
-app,gui/batch_window.py line 47,can't be read,,t91232837
-app,gui/batch_window.py line 48,"adjusted, these adjustments will be lost",,tf5f041e8
-app,gui/batch_window.py line 48,not opened yet,,tdab03072
-app,gui/batch_window.py line 48,"opened, not adjusted",,t5222d794
-app,gui/batch_window.py line 99,background job failed,,ta10668c5
-app,gui/batch_window.py line 100,Export failed: {e},,t34dbde10
-app,gui/batch_window.py line 106,{n} image{('' if n == 1 else 's')} will {what}:,,t4debb5f3
-app,gui/batch_window.py line 110,"{kept} will be left as {('it is' if kept == 1 else 'they are')}, adjusted or with a settings file that can't be read.",,t1adac8a8
-app,gui/batch_window.py line 111,This can't be undone. Continue?,,t54f1a132
-app,gui/batch_window.py line 128,"Adds the RAW files in a folder, does not search subfolders",,tb80d4fe9
-app,gui/batch_window.py line 131,"Remove the selected images from the list, does not delete from disk",,t88ace9ca
-app,gui/batch_window.py line 144,Double-click to open an image in the main window and adjust its own settings,,td69e7a02
-app,gui/batch_window.py line 148,1. Give every image in the list a preset,,te9315772
-app,gui/batch_window.py line 152,Also replace adjusted images,,t4911dce2
-app,gui/batch_window.py line 153,"Off = images you have adjusted keep their settings.
-On = their adjustments are lost",,t441ffb84
-app,gui/batch_window.py line 160,"2. Export, each image with its own settings",,te4d28a66
-app,gui/batch_window.py line 164,The target folder for the exported pictures,,t54b76169
-app,gui/batch_window.py line 180,Replace existing pictures,,t451f370d
-app,gui/batch_window.py line 187,"Size and grain are for exports from this window, the images keep their own settings",,t66ea5417
-app,gui/batch_window.py line 243,"No RAW files in that folder, add other images with “Add images…”",,t6b5f67f4
-app,gui/batch_window.py line 292,Add the RAW files from a folder,,t73a0a3ee
-app,gui/batch_window.py line 314,"The open image could not be saved, nothing was changed",,ta30c6ba4
-app,gui/batch_window.py line 317,get the preset {preset},,t86925451
-app,gui/batch_window.py line 318,"Cancelled, nothing was changed",,tcc12562d
-app,gui/batch_window.py line 324,could not write its settings,,t2ebe5ade
-app,gui/batch_window.py line 332,Settings: {rep.summary()}; double-click an image to adjust it,,tbccd7f34
-app,gui/batch_window.py line 352,Exporting {len(images)} images,,ta5d3cb7e
-app,gui/batch_window.py line 376,Exporting image {self._current} of {self.bar.maximum() // 1000}: {STEPS[step]}{left},,t433a5f54
-app,gui/batch_window.py line 393,"A batch export is still running, stop exporting and close now?",,tf165a8bd
+app,gui/batch_page.py line 44,"Add images or a folder, or drop them here",,t2d111dea
+app,gui/batch_page.py line 50,can't be read,,t6d0ca617
+app,gui/batch_page.py line 51,"adjusted, these adjustments will be lost",,ta48a07c5
+app,gui/batch_page.py line 51,not opened yet,,t3e456f1f
+app,gui/batch_page.py line 51,"opened, not adjusted",,te0d38ef6
+app,gui/batch_page.py line 102,background job failed,,tcb02edb8
+app,gui/batch_page.py line 103,Export failed: {e},,t2fd55387
+app,gui/batch_page.py line 109,{n} image{('' if n == 1 else 's')} will {what}:,,t3013db95
+app,gui/batch_page.py line 113,"{kept} will be left as {('it is' if kept == 1 else 'they are')}, adjusted or with a settings file that can't be read.",,tee303c67
+app,gui/batch_page.py line 114,This can't be undone. Continue?,,tc4817d01
+app,gui/batch_page.py line 134,"Adds the RAW files in a folder, does not search subfolders",,t5732a47a
+app,gui/batch_page.py line 137,"Remove the selected images from the list, does not delete from disk",,td6b6cc51
+app,gui/batch_page.py line 169,Double-click to open an image in Photo and adjust its own settings,,t7585658a
+app,gui/batch_page.py line 173,1. Give every image a preset,,tb433b3eb
+app,gui/batch_page.py line 177,Also replace adjusted images,,t9b5526ee
+app,gui/batch_page.py line 178,"Off = images you have adjusted keep their settings.
+On = their adjustments are lost",,tbb9ed290
+app,gui/batch_page.py line 185,2. Export with their own settings,,t5fea480c
+app,gui/batch_page.py line 205,Replace existing pictures,,tfe5ade67
+app,gui/batch_page.py line 207,"Size and grain are for this export only, the images keep their own settings",,tcde953e2
+app,gui/batch_page.py line 258,"No RAW files in that folder, add other images with “Add images…”",,t4df93ea7
+app,gui/batch_page.py line 309,Add the RAW files from a folder,,t0e885202
+app,gui/batch_page.py line 331,"The open image could not be saved, nothing was changed",,tb1cee79d
+app,gui/batch_page.py line 334,get the preset {preset},,t56327819
+app,gui/batch_page.py line 335,"Cancelled, nothing was changed",,tcb6a3e9f
+app,gui/batch_page.py line 341,could not write its settings,,t558c996a
+app,gui/batch_page.py line 349,Settings: {rep.summary()}; double-click an image to adjust it,,td7cebf13
+app,gui/batch_page.py line 369,Exporting {len(images)} images,,t0230b848
+app,gui/batch_page.py line 392,"Batch: {100 * self.bar.value() // max(self.bar.maximum(), 1)}%",,ta9a7d55e
+app,gui/batch_page.py line 401,Exporting image {self._current} of {self.bar.maximum() // 1000}: {STEPS[step]}{left},,t0a1a0e1c
+app,gui/batch_page.py line 419,"A batch export is still running, stop exporting and close now?",,t1018613f
 app,gui/document.py line 184,"Reset {preset_id}, can be undone",,t4d12cc9c
 app,gui/document.py line 190,"Set {'.'.join(map(str, path))}",,td76d105a
 app,gui/document.py line 226,"Loaded {preset_id}, edits to the previous {kind} preset were dropped; can be undone",,t8d53715b
@@ -443,127 +444,134 @@ app,gui/export_window.py line 54,"Stop this export, the ones waiting are still d
 app,gui/export_window.py line 57,"Exports go on, click the progress in the status bar to see this window again",,tfc637963
 app,gui/export_window.py line 89,{n} more waiting,,tcc4a7410
 app,gui/export_window.py line 98,"Export: {self.bar.value() // 10}%{(f', {n} more waiting' if n > 0 else '')}",,t858d10dd
-app,gui/main_window.py line 60,Shows if the preview is up to date. Press Enter or Tab after typing a value,,t6de28da3
-app,gui/main_window.py line 135,Show the export window,,t828d8307
-app,gui/main_window.py line 229,Close the image and edit its session preset,,t3ecd1117
-app,gui/main_window.py line 231,New session preset,,t50f6c79d
-app,gui/main_window.py line 232,Open session preset,,t2271f678
-app,gui/main_window.py line 234,"Render with the current settings and save, the size is set on the Render tab",,tee983257
-app,gui/main_window.py line 239,Save as session preset,,td56faf3c
-app,gui/main_window.py line 257,Fit to window,,tbd74b6e8
-app,gui/main_window.py line 257,Preview @ 100%,,t54a9249b
-app,gui/main_window.py line 258,Preview @ 200%,,tf3651cda
-app,gui/main_window.py line 258,Show Clipping Pixels,,t4f223a87
-app,gui/main_window.py line 263,"{btn.toolTip()}
+app,gui/main_window.py line 73,Choose a film and adjust the open image,,t7db1bed8
+app,gui/main_window.py line 74,Give many images a preset and export them,,ta2d5d817
+app,gui/main_window.py line 75,"Change the film itself, layer by layer",,t0749108a
+app,gui/main_window.py line 77,Shows if the preview is up to date. Press Enter or Tab after typing a value,,t6de28da3
+app,gui/main_window.py line 131,Edits go to,,tab051c2c
+app,gui/main_window.py line 133,The preset file,,tad4c436b
+app,gui/main_window.py line 133,This image / session,,tc83bdf51
+app,gui/main_window.py line 134,Save the changes as a new preset with 'Save overrides as new preset',,t9d1a1739
+app,gui/main_window.py line 176,Show the batch,,ted79799f
+app,gui/main_window.py line 176,Show the export window,,t828d8307
+app,gui/main_window.py line 339,Close the image and edit its session preset,,t3ecd1117
+app,gui/main_window.py line 341,New session preset,,t50f6c79d
+app,gui/main_window.py line 342,Open session preset,,t2271f678
+app,gui/main_window.py line 344,"Render with the current settings and save, the size is set on the Render tab",,tee983257
+app,gui/main_window.py line 349,Save as session preset,,td56faf3c
+app,gui/main_window.py line 350,"Make a session preset from everything set for this image, to use on other images",,t44298318
+app,gui/main_window.py line 378,Fit to window,,tbd74b6e8
+app,gui/main_window.py line 378,Preview @ 100%,,t54a9249b
+app,gui/main_window.py line 379,Preview @ 200%,,tf3651cda
+app,gui/main_window.py line 379,Show Clipping Pixels,,t4f223a87
+app,gui/main_window.py line 384,"{btn.toolTip()}
 Shortcut: {key}",,t0a672a02
-app,gui/main_window.py line 279,"Render the preview again, reading the image from disk (F5)",,t93f5307e
-app,gui/main_window.py line 285,Save overrides as new preset,,tdcf9a6eb
-app,gui/main_window.py line 286,Reload presets from disk,,t7f37a68b
-app,gui/main_window.py line 287,Open my presets folder,,te7d4394f
-app,gui/main_window.py line 289,Open log folder,,tfad2f8b6
-app,gui/main_window.py line 298, Edits to stock / development / output go to: ,,t5fd038b0
-app,gui/main_window.py line 300,The preset file,,tad4c436b
-app,gui/main_window.py line 300,This image / session,,tc83bdf51
-app,gui/main_window.py line 301,Save the changes as a new preset with 'Save overrides as new preset',,t9d1a1739
-app,gui/main_window.py line 304,Save overrides as preset,,t77b135f8
-app,gui/main_window.py line 308,"Make a session preset from everything set for this image, to use on other images",,t44298318
-app,gui/main_window.py line 318,Could not save the theme: {e},,t5e511a1c
-app,gui/main_window.py line 366,filmsim — {title}{(' *' if dirty else '')},,tcae54cf5
-app,gui/main_window.py line 386,Could not read {folder}: {ex},,t39b9784e
-app,gui/main_window.py line 389,No RAW files in {folder},,tc6aaf3a2
-app,gui/main_window.py line 401,No images in what was dropped,,t796fefe9
-app,gui/main_window.py line 461,File not found: {image},,t0390c393
-app,gui/main_window.py line 473,"Cannot read the edits in {path}:
+app,gui/main_window.py line 400,"Render the preview again, reading the image from disk (F5)",,t93f5307e
+app,gui/main_window.py line 406,Save overrides as new preset,,tdcf9a6eb
+app,gui/main_window.py line 407,Reload presets from disk,,t7f37a68b
+app,gui/main_window.py line 408,Open my presets folder,,te7d4394f
+app,gui/main_window.py line 410,Open log folder,,tfad2f8b6
+app,gui/main_window.py line 447,Save as preset,,t127d5d1e
+app,gui/main_window.py line 449,"{self.act_export.toolTip()}
+Shortcut: Ctrl+E",,t1d8a4196
+app,gui/main_window.py line 451,"Save what was changed in the film, development and output as new presets",,t5628c8ca
+app,gui/main_window.py line 478,Could not save the theme: {e},,t5e511a1c
+app,gui/main_window.py line 529,filmsim — {title}{(' *' if dirty else '')},,tcae54cf5
+app,gui/main_window.py line 551,Could not read {folder}: {ex},,t39b9784e
+app,gui/main_window.py line 554,No RAW files in {folder},,tc6aaf3a2
+app,gui/main_window.py line 566,No images in what was dropped,,t796fefe9
+app,gui/main_window.py line 639,File not found: {image},,t0390c393
+app,gui/main_window.py line 651,"Cannot read the edits in {path}:
 ",,t164cc8ca
-app,gui/main_window.py line 475,"
+app,gui/main_window.py line 653,"
 
 The image was not opened; fix, move or delete that file first",,t5a9216fe
-app,gui/main_window.py line 501,"Loaded {path.name}, your unsaved edits are still in session {cur.id!r}",,t58a5406b
-app,gui/main_window.py line 512,"The settings have errors, nothing was copied",,tbb328999
-app,gui/main_window.py line 518,"get the settings of {e.image.name}, except the Input tab",,t2bf0d854
-app,gui/main_window.py line 527,Settings of {e.image.name} copied: {rep.summary()},,tb8a9f9cb
-app,gui/main_window.py line 563,Could not save {e.path}: {ex},,t41acc56f
-app,gui/main_window.py line 571,Edits not saved,,t5e41971e
-app,gui/main_window.py line 571,"{self.doc.session_entry.path} could not be written, leave the image and lose its latest edits?",,t4a60fe53
-app,gui/main_window.py line 614,"The export would replace the image itself, choose another name",,teaf367bd
-app,gui/main_window.py line 623,", Monte Carlo grain takes ",,tf3953c49
-app,gui/main_window.py line 623,a few minutes,,ta2895197
-app,gui/main_window.py line 623,hours without the GPU (see Edit > Preferences),,t138efc5d
-app,gui/main_window.py line 624,Rendering {Path(path).name} at {size}x{slow},,t9e33b238
-app,gui/main_window.py line 644,"An export is still running, stop exporting and close now?",,tb335a42e
-app,gui/main_window.py line 687,Preparing the test chart,,t265dcb5b
-app,gui/main_window.py line 722,Print on {preset_id},,ta370e180
-app,gui/main_window.py line 733,Print on {paper},,ta21b6400
-app,gui/main_window.py line 741,"The output is now a print ({output}), can be undone",,t27250030
-app,gui/main_window.py line 755,"The current session has unsaved changes, switch anyway?",,t20209950
-app,gui/main_window.py line 759,"Reset the session to its last saved state, including the image and presets? Can be undone",,t55965208
-app,gui/main_window.py line 772,Not a session preset,,t266bdd4a
-app,gui/main_window.py line 777,A preset with id {e.id!r} is already loaded,,t5ea5d05e
-app,gui/main_window.py line 796,"filmsim {log.version()}
+app,gui/main_window.py line 679,"Loaded {path.name}, your unsaved edits are still in session {cur.id!r}",,t58a5406b
+app,gui/main_window.py line 690,"The settings have errors, nothing was copied",,tbb328999
+app,gui/main_window.py line 696,"get the settings of {e.image.name}, except the Input tab",,t2bf0d854
+app,gui/main_window.py line 705,Settings of {e.image.name} copied: {rep.summary()},,tb8a9f9cb
+app,gui/main_window.py line 741,Could not save {e.path}: {ex},,t41acc56f
+app,gui/main_window.py line 749,Edits not saved,,t5e41971e
+app,gui/main_window.py line 749,"{self.doc.session_entry.path} could not be written, leave the image and lose its latest edits?",,t4a60fe53
+app,gui/main_window.py line 792,"The export would replace the image itself, choose another name",,teaf367bd
+app,gui/main_window.py line 801,", Monte Carlo grain takes ",,tf3953c49
+app,gui/main_window.py line 801,a few minutes,,ta2895197
+app,gui/main_window.py line 801,hours without the GPU (see Edit > Preferences),,t138efc5d
+app,gui/main_window.py line 802,Rendering {Path(path).name} at {size}x{slow},,t9e33b238
+app,gui/main_window.py line 820,"An export is still running, stop exporting and close now?",,tb335a42e
+app,gui/main_window.py line 863,Preparing the test chart,,t265dcb5b
+app,gui/main_window.py line 898,Print on {preset_id},,ta370e180
+app,gui/main_window.py line 909,Print on {paper},,ta21b6400
+app,gui/main_window.py line 917,"The output is now a print ({output}), can be undone",,t27250030
+app,gui/main_window.py line 932,"The current session has unsaved changes, switch anyway?",,t20209950
+app,gui/main_window.py line 936,"Reset the session to its last saved state, including the image and presets? Can be undone",,t55965208
+app,gui/main_window.py line 949,Not a session preset,,t266bdd4a
+app,gui/main_window.py line 954,A preset with id {e.id!r} is already loaded,,t5ea5d05e
+app,gui/main_window.py line 973,"filmsim {log.version()}
 
 Film emulsion simulator for camera RAW files. MIT licence.",,t61bbcde8
-app,gui/main_window.py line 801,Save or undo your changes first,,t89cd31f9
-app,gui/main_window.py line 843,"{e.id!r} has {len(errs)} error(s); fix them first
+app,gui/main_window.py line 978,Save or undo your changes first,,t89cd31f9
+app,gui/main_window.py line 1020,"{e.id!r} has {len(errs)} error(s); fix them first
 
 ",,t28551ca2
-app,gui/main_window.py line 848,Save built-in {e.id!r} as,,tc3551bec
-app,gui/main_window.py line 895,Fix the session's errors first,,t86e8ceac
-app,gui/main_window.py line 904,Saved session preset {pid}. {e.image.name} keeps its own edits,,t553d6c13
-app,gui/main_window.py line 911,"The stock, development and output are unchanged presets",,tfe8726a6
-app,gui/main_window.py line 918,Save this {kind} (from {parent!r}) as a new preset,,t9af646fc
-app,gui/main_window.py line 931,"The overrides have errors:
+app,gui/main_window.py line 1025,Save built-in {e.id!r} as,,tc3551bec
+app,gui/main_window.py line 1072,Fix the session's errors first,,t86e8ceac
+app,gui/main_window.py line 1081,Saved session preset {pid}. {e.image.name} keeps its own edits,,t553d6c13
+app,gui/main_window.py line 1088,"The stock, development and output are unchanged presets",,tfe8726a6
+app,gui/main_window.py line 1095,Save this {kind} (from {parent!r}) as a new preset,,t9af646fc
+app,gui/main_window.py line 1108,"The overrides have errors:
 ",,te6bba164
-app,gui/main_window.py line 944,Overrides > preset {pid},,tdea975d6
-app,gui/main_window.py line 1016,Save changes before closing?,,tb952c472
-app,gui/panels/common.py line 90,{cur} ({('only in this image' if held else 'missing')}),,t8b3f6396
-app,gui/panels/common.py line 101,Choose {self.ptype} {v},,te57d955a
-app,gui/panels/development.py line 28,match published curves,,t405f7d84
-app,gui/panels/development.py line 37,Per-layer overrides (layers of the current stock),,taac330be
-app,gui/panels/development.py line 48,Nothing to vary without a development,,tc549c952
-app,gui/panels/development.py line 49,"Developed {variation.describe_time(stock, dev, seed)}",,t05f1bb5b
-app,gui/panels/development.py line 67,No valid stock selected,,t7948e93e
-app,gui/panels/development.py line 69,{lid} (not in stock!),,ta1b719ba
-app,gui/panels/development.py line 85,". Any developer still works, by the general model",,t29a5bf4b
-app,gui/panels/input.py line 57,camera SSF file,,t21c064e3
-app,gui/panels/input.py line 65,CSV (*.csv);;All files (*),,t2ccc3766
-app,gui/panels/input.py line 65,Camera spectral sensitivity,,t4f0c792f
-app,gui/panels/input.py line 71,Set camera SSF,,tfa721f38
-app,gui/panels/input.py line 90,"Click the darkest part of the picture, sets shadows so that it becomes nearly black",,t4c7c2e98
-app,gui/panels/input.py line 91,"Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",,t341ee90a
-app,gui/panels/input.py line 92,"Click the brightest part of the picture, sets highlights so that it becomes white",,t8901e8bb
-app,gui/panels/input.py line 93,Pick middle exposure…,,t6e4abd24
-app,gui/panels/input.py line 102,"{tip}, pressing Escape or right clicking to cancel",,t147226a5
-app,gui/panels/input.py line 118,Exposure offset is at its limit of {ev:+g} EV,,t88fcb987
-app,gui/panels/input.py line 128,"That spot is darker than mid-grey, pick a brighter one or pick middle exposure first",,t161c9a16
-app,gui/panels/input.py line 129,"That spot is brighter than mid-grey, pick a darker one or pick middle exposure first",,tacdef1af
-app,gui/panels/input.py line 134,"{key.capitalize()} is at its limit of {n:+g}, the {k} spot is still too {('dark' if (want > n) == (k == 'brightest') else 'bright')}",,tbb4c97a3
-app,gui/panels/input.py line 169,Choose a lens profile from a Lensfun database,,t440622f6
-app,gui/panels/input.py line 184,"Use the focal length and sensor width in metadata, turns on correction if it is off",,tea35ae67
-app,gui/panels/input.py line 218,No lens chosen,,t5f48fe6f
-app,gui/panels/input.py line 227,"Nothing corrected yet, choose a lens, or set k1 or k2",,t3cb63e52
-app,gui/panels/input.py line 233,Corrects {abs(d):.2%} {kind} at the corner,,tdad6c67e
-app,gui/panels/input.py line 244,"File: {name or 'unnamed lens'}, {focal:g} mm",,t4cb4e65a
-app,gui/panels/input.py line 244,No focal length in metadata,,tac73d7ce
-app,gui/panels/input.py line 245,Use {focal:g} mm,,t8aceaf79
-app,gui/panels/input.py line 265,Focal length from file,,t972296ed
-app,gui/panels/input.py line 291,white balance (filter in front of the film),,tfffcf8cf
-app,gui/panels/input.py line 299,"Click something in the picture that should be grey, pressing Escape or right clicking to cancel",,tb2f97dda
-app,gui/panels/input.py line 302,Set the temperature and tint of a light source,,t540240f3
-app,gui/panels/input.py line 307,{name} ({k:g} K),,t98730695
-app,gui/panels/input.py line 314,multipliers R G B,,te40547e3
-app,gui/panels/input.py line 316,Daylight on tungsten film,,t28affffa
-app,gui/panels/input.py line 327,Edit as temperature,,t316eaaa3
-app,gui/panels/input.py line 328,Convert the filter to temperature and tint,,td6009133
-app,gui/panels/input.py line 359,"Filter: red ×{r:.2f}, blue ×{b:.2f}, makes light of about {self.light[0]:.0f} K, tint {self.light[1]:+.0f}, neutral",,t31a9e9ee
-app,gui/panels/input.py line 380,Custom white balance,,tc221cba0
-app,gui/panels/input.py line 382,White balance {mode},,td2735d35
-app,gui/panels/input.py line 387,White balance for {self.sources.itemText(i)},,t530a2fd9
-app,gui/panels/input.py line 392,White balance as temperature,,tf561bead
-app,gui/panels/output.py line 121,Output mode > {mode},,tca876d37
-app,gui/panels/output.py line 128,No valid output preset,,t96690922
-app,gui/panels/render.py line 34,"Monte Carlo draws every grain at the chosen resolution. Only exported images use it, as fast previews use analytic mode.",,tcbaab9e6
-app,gui/panels/render.py line 61," for every image, as set in Edit > Preferences",,t51ec746f
-app,gui/panels/render.py line 62,Exports with {CHOICE_LABELS[g]} grain{why},,td409c610
+app,gui/main_window.py line 1121,Overrides > preset {pid},,tdea975d6
+app,gui/main_window.py line 1194,Save changes before closing?,,tb952c472
+app,gui/panels/common.py line 98,{cur} ({('only in this image' if held else 'missing')}),,t8b3f6396
+app,gui/panels/common.py line 109,Choose {self.ptype} {v},,te57d955a
+app,gui/panels/development.py line 29,match published curves,,t405f7d84
+app,gui/panels/development.py line 38,Per-layer overrides (layers of the current stock),,taac330be
+app,gui/panels/development.py line 49,Nothing to vary without a development,,tc549c952
+app,gui/panels/development.py line 50,"Developed {variation.describe_time(stock, dev, seed)}",,t05f1bb5b
+app,gui/panels/development.py line 68,No valid stock selected,,t7948e93e
+app,gui/panels/development.py line 70,{lid} (not in stock!),,ta1b719ba
+app,gui/panels/development.py line 86,". Any developer still works, by the general model",,t29a5bf4b
+app,gui/panels/input.py line 58,camera SSF file,,t21c064e3
+app,gui/panels/input.py line 66,CSV (*.csv);;All files (*),,t2ccc3766
+app,gui/panels/input.py line 66,Camera spectral sensitivity,,t4f0c792f
+app,gui/panels/input.py line 72,Set camera SSF,,tfa721f38
+app,gui/panels/input.py line 91,"Click the darkest part of the picture, sets shadows so that it becomes nearly black",,t4c7c2e98
+app,gui/panels/input.py line 92,"Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",,t341ee90a
+app,gui/panels/input.py line 93,"Click the brightest part of the picture, sets highlights so that it becomes white",,t8901e8bb
+app,gui/panels/input.py line 94,Pick middle exposure…,,t6e4abd24
+app,gui/panels/input.py line 103,"{tip}, pressing Escape or right clicking to cancel",,t147226a5
+app,gui/panels/input.py line 119,Exposure offset is at its limit of {ev:+g} EV,,t88fcb987
+app,gui/panels/input.py line 129,"That spot is darker than mid-grey, pick a brighter one or pick middle exposure first",,t161c9a16
+app,gui/panels/input.py line 130,"That spot is brighter than mid-grey, pick a darker one or pick middle exposure first",,tacdef1af
+app,gui/panels/input.py line 135,"{key.capitalize()} is at its limit of {n:+g}, the {k} spot is still too {('dark' if (want > n) == (k == 'brightest') else 'bright')}",,tbb4c97a3
+app,gui/panels/input.py line 170,Choose a lens profile from a Lensfun database,,t440622f6
+app,gui/panels/input.py line 185,"Use the focal length and sensor width in metadata, turns on correction if it is off",,tea35ae67
+app,gui/panels/input.py line 219,No lens chosen,,t5f48fe6f
+app,gui/panels/input.py line 228,"Nothing corrected yet, choose a lens, or set k1 or k2",,t3cb63e52
+app,gui/panels/input.py line 234,Corrects {abs(d):.2%} {kind} at the corner,,tdad6c67e
+app,gui/panels/input.py line 245,"File: {name or 'unnamed lens'}, {focal:g} mm",,t4cb4e65a
+app,gui/panels/input.py line 245,No focal length in metadata,,tac73d7ce
+app,gui/panels/input.py line 246,Use {focal:g} mm,,t8aceaf79
+app,gui/panels/input.py line 266,Focal length from file,,t972296ed
+app,gui/panels/input.py line 292,white balance (filter in front of the film),,tfffcf8cf
+app,gui/panels/input.py line 300,"Click something in the picture that should be grey, pressing Escape or right clicking to cancel",,tb2f97dda
+app,gui/panels/input.py line 303,Set the temperature and tint of a light source,,t540240f3
+app,gui/panels/input.py line 308,{name} ({k:g} K),,t98730695
+app,gui/panels/input.py line 315,multipliers R G B,,te40547e3
+app,gui/panels/input.py line 317,Daylight on tungsten film,,t28affffa
+app,gui/panels/input.py line 328,Edit as temperature,,t316eaaa3
+app,gui/panels/input.py line 329,Convert the filter to temperature and tint,,td6009133
+app,gui/panels/input.py line 360,"Filter: red ×{r:.2f}, blue ×{b:.2f}, makes light of about {self.light[0]:.0f} K, tint {self.light[1]:+.0f}, neutral",,t31a9e9ee
+app,gui/panels/input.py line 381,Custom white balance,,tc221cba0
+app,gui/panels/input.py line 383,White balance {mode},,td2735d35
+app,gui/panels/input.py line 388,White balance for {self.sources.itemText(i)},,t530a2fd9
+app,gui/panels/input.py line 393,White balance as temperature,,tf561bead
+app,gui/panels/output.py line 122,Output mode > {mode},,tca876d37
+app,gui/panels/output.py line 129,No valid output preset,,t96690922
+app,gui/panels/render.py line 35,"Monte Carlo draws every grain at the chosen resolution. Only exported images use it, as fast previews use analytic mode.",,tcbaab9e6
+app,gui/panels/render.py line 62," for every image, as set in Edit > Preferences",,t51ec746f
+app,gui/panels/render.py line 63,Exports with {CHOICE_LABELS[g]} grain{why},,td409c610
 app,gui/panels/stock.py line 88,Reset to parent,,t69fd60ba
 app,gui/panels/stock.py line 105,"from {t.provenance(self.path + ('mode',))}",,t213d3905
 app,gui/panels/stock.py line 111,{self.path[-1]} > {mode},,t9ec0b23f
@@ -598,30 +606,30 @@ app,gui/panels/stock.py line 585,Move layer {lid},,tecf795e7
 app,gui/panels/stock.py line 619,No film simulation. {mode_txt},,tb7ac13d4
 app,gui/panels/stock.py line 621,"No valid stock: pick one, or fix the errors",,t877105cc
 app,gui/panels/stock.py line 626,"base · {t.get(('base', 'material'), '')} · {t.get(('base', 'thickness_um'), '?')} µm",,tbae16143
-app,gui/preferences.py line 63,Automatic (all {n}),,t8439da96
-app,gui/preferences.py line 64,1 switches threading/multiple CPU cores off,,t267811a8
-app,gui/preferences.py line 66,"More threads will typically decrease export times, fewer threads save battery",,tbb42482d
-app,gui/preferences.py line 67,Use the graphics card,,tca940c42
-app,gui/preferences.py line 69,Looking for a GPU,,te8a8edbd
-app,gui/preferences.py line 72,"Analytic grain always uses the CPU, these settings don't change the picture settings",,t52492238
-app,gui/preferences.py line 74,Use filmsim's own X-Trans demosaic,,t9b216308
-app,gui/preferences.py line 75,Applies to images opened from now on,,t7237164c
-app,gui/preferences.py line 77,"Opens X-Trans RAWs with all CPU threads, at the same quality as LibRaw. On by default on macOS, where LibRaw only uses one thread",,tfbdff9a9
-app,gui/preferences.py line 82,Decided by the environment variable FILMSIM_GPU,,tbf1c9911
-app,gui/preferences.py line 89,"
+app,gui/preferences.py line 64,Automatic (all {n}),,t8439da96
+app,gui/preferences.py line 65,1 switches threading/multiple CPU cores off,,t267811a8
+app,gui/preferences.py line 67,"More threads will typically decrease export times, fewer threads save battery",,tbb42482d
+app,gui/preferences.py line 68,Use the graphics card,,tca940c42
+app,gui/preferences.py line 70,Looking for a GPU,,te8a8edbd
+app,gui/preferences.py line 73,"Analytic grain always uses the CPU, these settings don't change the picture settings",,t52492238
+app,gui/preferences.py line 75,Use filmsim's own X-Trans demosaic,,t9b216308
+app,gui/preferences.py line 76,Applies to images opened from now on,,t7237164c
+app,gui/preferences.py line 78,"Opens X-Trans RAWs with all CPU threads, at the same quality as LibRaw. On by default on macOS, where LibRaw only uses one thread",,tfbdff9a9
+app,gui/preferences.py line 83,Decided by the environment variable FILMSIM_GPU,,tbf1c9911
+app,gui/preferences.py line 90,"
 Switched {('on' if self._forced else 'off')} by the environment variable FILMSIM_GPU",,tb2a0d7b9
-app,gui/preferences.py line 90,"{text}
+app,gui/preferences.py line 91,"{text}
 Everything uses the CPU",,t3bcd05ae
-app,gui/preferences.py line 106,"2x, preferred with Monte Carlo for best grain rendering, will take longer",,te52ceb22
-app,gui/preferences.py line 115,As set for each image,,td9466960
-app,gui/preferences.py line 131,Beside the image,,tbbbabda4
-app,gui/preferences.py line 140,Defaults for the export and batch windows,,t84d164ed
-app,gui/preferences.py line 143,"Monte Carlo takes minutes per picture with a graphics card, otherwise, will take hours",,t0791009d
-app,gui/preferences.py line 147,"Higher quality takes more storage space, but preserves grain quality and colours",,t875e5ee8
-app,gui/preferences.py line 151,"PNG is lossless, 0 = fastest, 9 = smallest",,t6a85d5fb
-app,gui/preferences.py line 152,The colour space is set on the Output tab,,ta8111b9d
-app,gui/preferences.py line 207,There is no folder {new[1].folder},,t6ac665c3
-app,gui/preferences.py line 213,Could not save the preferences: {e},,t136fa734
+app,gui/preferences.py line 107,"2x, preferred with Monte Carlo for best grain rendering, will take longer",,te52ceb22
+app,gui/preferences.py line 116,As set for each image,,td9466960
+app,gui/preferences.py line 132,Beside the image,,tbbbabda4
+app,gui/preferences.py line 141,Defaults for the export window and for Shoot,,t548b707e
+app,gui/preferences.py line 144,"Monte Carlo takes minutes per picture with a graphics card, otherwise, will take hours",,t0791009d
+app,gui/preferences.py line 148,"Higher quality takes more storage space, but preserves grain quality and colours",,t875e5ee8
+app,gui/preferences.py line 152,"PNG is lossless, 0 = fastest, 9 = smallest",,t6a85d5fb
+app,gui/preferences.py line 153,The colour space is set on the Output tab,,ta8111b9d
+app,gui/preferences.py line 208,There is no folder {new[1].folder},,t6ac665c3
+app,gui/preferences.py line 214,Could not save the preferences: {e},,t136fa734
 app,gui/render_controller.py line 50,", showing the test chart",,tcd8698d5
 app,gui/render_controller.py line 110,No image: showing the built-in test chart,,t03c1e0ad
 app,gui/render_controller.py line 163,"{Path(path).name}: {fw}×{fh}, decoded at {('half' if half else 'full')} size",,ta402faf9
@@ -649,50 +657,51 @@ app,gui/render_controller.py line 509,"Export blocked: {len(errs)} error(s), cli
 app,gui/render_controller.py line 542,"Preview failed, refresh to try again",,t5be3468e
 app,gui/render_controller.py line 544,"The image can't be read, this is the test chart",,t5456f997
 app,gui/render_controller.py line 546,Preview up to date ({time.monotonic() - self._began:.1f} s),,td7eefcf3
-app,gui/widgets/coupler_matrix.py line 28,DIR coupler {frm} > {to},,t81ca691d
-app,gui/widgets/coupler_matrix.py line 48,Share of developed grains at which the coupler is mostly used up,,t2cb461b9
-app,gui/widgets/coupler_matrix.py line 49,runs out at,,t730f3e9e
-app,gui/widgets/coupler_matrix.py line 70,"Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell to edit",,t6959836b
-app,gui/widgets/coupler_matrix.py line 107,"{e.get('strength', 0):g}
+app,gui/widgets/coupler_matrix.py line 29,DIR coupler {frm} > {to},,t81ca691d
+app,gui/widgets/coupler_matrix.py line 49,Share of developed grains at which the coupler is mostly used up,,t2cb461b9
+app,gui/widgets/coupler_matrix.py line 50,runs out at,,t730f3e9e
+app,gui/widgets/coupler_matrix.py line 71,"Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell to edit",,t6959836b
+app,gui/widgets/coupler_matrix.py line 108,"{e.get('strength', 0):g}
 {e.get('spread_um', 0):g} µm",,t6769afa2
-app,gui/widgets/coupler_matrix.py line 110,"strength {e.get('strength')}, spread {e.get('spread_um')} µm",,tde704990
-app,gui/widgets/coupler_matrix.py line 111,"
+app,gui/widgets/coupler_matrix.py line 111,"strength {e.get('strength')}, spread {e.get('spread_um')} µm",,tde704990
+app,gui/widgets/coupler_matrix.py line 112,"
 from {t.provenance(path + ('strength',))}",,t8a92741c
-app,gui/widgets/coupler_matrix.py line 111,", runs out at {e['runs_out_at']}",,t0fc01efc
-app,gui/widgets/coupler_matrix.py line 132,Remove coupler {a} > {b},,t94111b45
-app,gui/widgets/coupler_matrix.py line 136,Set coupler {a} > {b},,ta1d37215
-app,gui/widgets/curve_editor.py line 121,drag points | double-click to add | right click to delete,,t246984b4
-app,gui/widgets/curve_editor.py line 127,↺ reset to parent,,tc5925dd9
-app,gui/widgets/curve_editor.py line 170,Edit curve points,,t15624922
-app,gui/widgets/film_format.py line 25,Frame {fmt.label}: {long_mm:g} × {short_mm:g} mm of film,,tbafbbeb3
-app,gui/widgets/film_format.py line 27,Open an image to see how much film each pixel covers,,t2b02bae6
-app,gui/widgets/film_format.py line 32,"Image {w} × {h} px > {um:.1f} µm of film per pixel at full size, {um / preview_scale:.0f} µm in the preview (scale {preview_scale:g})",,ta4b61a74
-app,gui/widgets/film_format.py line 34,Largest grains ≈ {largest_grain_um:.2f} µm = {largest_grain_um / um:.2f} px at full size,,t68bfc6fe
-app,gui/widgets/film_format.py line 37,"Full size at {PRINT_DPI} dpi prints {cm_long:.0f} × {cm_short:.0f} cm, a {cm_long * 10 / long_mm:.1f}× enlargement of the frame",,t14db8f71
-app,gui/widgets/film_format.py line 40,"Image is {img_aspect:.2f}:1, frame is {film_aspect:.2f}:1, covers {short_px * um / 1000:.1f} mm of the short edge",,tb7aa03db
-app,gui/widgets/film_format.py line 54,"Common camera formats (image area), pick one to set the label and frame size",,t12b3da6a
-app,gui/widgets/film_format.py line 83,Film format {keys[i]},,tfd2dcc0f
+app,gui/widgets/coupler_matrix.py line 112,", runs out at {e['runs_out_at']}",,t0fc01efc
+app,gui/widgets/coupler_matrix.py line 133,Remove coupler {a} > {b},,t94111b45
+app,gui/widgets/coupler_matrix.py line 137,Set coupler {a} > {b},,ta1d37215
+app,gui/widgets/curve_editor.py line 122,drag points | double-click to add | right click to delete,,t246984b4
+app,gui/widgets/curve_editor.py line 123,{theme.QUIET} font-size: 9pt;,,t079293f4
+app,gui/widgets/curve_editor.py line 128,↺ reset to parent,,tc5925dd9
+app,gui/widgets/curve_editor.py line 171,Edit curve points,,t15624922
+app,gui/widgets/film_format.py line 26,Frame {fmt.label}: {long_mm:g} × {short_mm:g} mm of film,,tbafbbeb3
+app,gui/widgets/film_format.py line 28,Open an image to see how much film each pixel covers,,t2b02bae6
+app,gui/widgets/film_format.py line 33,"Image {w} × {h} px > {um:.1f} µm of film per pixel at full size, {um / preview_scale:.0f} µm in the preview (scale {preview_scale:g})",,ta4b61a74
+app,gui/widgets/film_format.py line 35,Largest grains ≈ {largest_grain_um:.2f} µm = {largest_grain_um / um:.2f} px at full size,,t68bfc6fe
+app,gui/widgets/film_format.py line 38,"Full size at {PRINT_DPI} dpi prints {cm_long:.0f} × {cm_short:.0f} cm, a {cm_long * 10 / long_mm:.1f}× enlargement of the frame",,t14db8f71
+app,gui/widgets/film_format.py line 41,"Image is {img_aspect:.2f}:1, frame is {film_aspect:.2f}:1, covers {short_px * um / 1000:.1f} mm of the short edge",,tb7aa03db
+app,gui/widgets/film_format.py line 55,"Common camera formats (image area), pick one to set the label and frame size",,t12b3da6a
+app,gui/widgets/film_format.py line 84,Film format {keys[i]},,tfd2dcc0f
 app,gui/widgets/form.py line 41,Not used by the preview,,tda2514b4
-app,gui/widgets/form.py line 54,output colour space,,t14466eac
-app,gui/widgets/form.py line 54,push / pull,,t8b2139d8
-app,gui/widgets/form.py line 151,⊘ no preview,,t42cae09a
-app,gui/widgets/form.py line 284,Set a value (unchecked = null),,t03328ed3
-app,gui/widgets/form.py line 298,Reset to parent value,,t74202f0d
-app,gui/widgets/form.py line 460,"FieldEditor { background: rgba(255, 190, 40, 130); }",,tbb1afa9b
+app,gui/widgets/form.py line 53,output colour space,,t14466eac
+app,gui/widgets/form.py line 53,push / pull,,t8b2139d8
+app,gui/widgets/form.py line 150,⊘ no preview,,t42cae09a
+app,gui/widgets/form.py line 285,Set a value (unchecked = null),,t03328ed3
+app,gui/widgets/form.py line 299,Reset to parent value,,t74202f0d
+app,gui/widgets/form.py line 461,"FieldEditor { background: rgba(255, 190, 40, 130); }",,tbb1afa9b
 app,gui/widgets/histogram.py line 36,"Red, green and blue in the picture shown, from black on the left to white on the right",,t17b1fbc8
-app,gui/widgets/image_strip.py line 46,QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); },,t94e541af
-app,gui/widgets/image_strip.py line 48,Not opened yet,,t4be9f9e6
-app,gui/widgets/image_strip.py line 49,"Opened, not adjusted",,tb266af94
-app,gui/widgets/image_strip.py line 51,The settings file can't be read,,ta7a47fe7
-app,gui/widgets/image_strip.py line 152,"Open an image (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window",,te0f9cf5e
-app,gui/widgets/image_strip.py line 170,"Double-click to open, Ctrl or Shift to select several. Frame = open, dot = adjusted",,t5b9f45dd
-app,gui/widgets/image_strip.py line 297,({self.list.row(it) + 1}/{self.list.count()}),,t7ec05b7f
-app,gui/widgets/image_strip.py line 333,Add to the batch,,ta7dc408e
-app,gui/widgets/image_strip.py line 333,Add {len(chosen)} images to the batch,,t44f8ba68
-app,gui/widgets/image_strip.py line 334,Add all to the batch,,t77608177
-app,gui/widgets/image_strip.py line 338,Copy settings to the selected images,,tf3fa13cb
-app,gui/widgets/image_strip.py line 340,Copy settings of {self._current.name} to {(others[0].name if len(others) == 1 else f'{len(others)} images')},,ted48d713
-app,gui/widgets/image_strip.py line 343,"All settings of the open image, except those on the Input tab",,tcb996403
+app,gui/widgets/image_strip.py line 48,QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); },,t94e541af
+app,gui/widgets/image_strip.py line 50,Not opened yet,,t4be9f9e6
+app,gui/widgets/image_strip.py line 51,"Opened, not adjusted",,tb266af94
+app,gui/widgets/image_strip.py line 53,The settings file can't be read,,ta7a47fe7
+app,gui/widgets/image_strip.py line 161,"Open an image (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window",,te0f9cf5e
+app,gui/widgets/image_strip.py line 179,"Double-click to open, Ctrl or Shift to select several. Frame = open, dot = adjusted",,t5b9f45dd
+app,gui/widgets/image_strip.py line 309,({self.list.row(it) + 1}/{self.list.count()}),,t7ec05b7f
+app,gui/widgets/image_strip.py line 345,Add to the batch,,ta7dc408e
+app,gui/widgets/image_strip.py line 345,Add {len(chosen)} images to the batch,,t44f8ba68
+app,gui/widgets/image_strip.py line 346,Add all to the batch,,t77608177
+app,gui/widgets/image_strip.py line 350,Copy settings to the selected images,,tf3fa13cb
+app,gui/widgets/image_strip.py line 352,Copy settings of {self._current.name} to {(others[0].name if len(others) == 1 else f'{len(others)} images')},,ted48d713
+app,gui/widgets/image_strip.py line 355,"All settings of the open image, except those on the Input tab",,tcb996403
 app,gui/widgets/layer_stack.py line 165,{lay.get('id')} · {role},,t0d729c78
 app,gui/widgets/layer_stack.py line 171,"{lay.get('thickness_um', '?')} µm",,t9fade792
 app,gui/widgets/lens_picker.py line 28,{p.name}  (measured at crop factor {p.crop_factor:g}),,tf94e8754
@@ -702,62 +711,61 @@ app,gui/widgets/lens_picker.py line 73,{len(self.found)} lenses in {folder},,t3f
 app,gui/widgets/lens_picker.py line 74,"No Lensfun database found. Press Download…, extract the zip, then choose its folder with Folder…",,t5b8e9305
 app,gui/widgets/lens_picker.py line 87,Folder of a Lensfun database,,ta58bf2e5
 app,gui/widgets/lens_picker.py line 90,"No lens profiles found in {d}, if it is a zip, extract it first",,t7836c13d
-app,gui/widgets/population_table.py line 90,"
+app,gui/widgets/population_table.py line 91,"
 per-population sensitivity set",,t6d61bd4a
-app,gui/widgets/population_table.py line 144,Remove population {pid},,t91936d1a
+app,gui/widgets/population_table.py line 145,Remove population {pid},,t91936d1a
 app,gui/widgets/preset_browser.py line 49,Preset id (kebab-case):,,tec894110
 app,gui/widgets/preset_browser.py line 54,"Use lowercase letters, digits and single hyphens, e.g. my-stock-400",,te03faee1
 app,gui/widgets/preset_browser.py line 58,"is a built-in preset, which can't be replaced/modified",,tb8f1d4ad
 app,gui/widgets/preset_browser.py line 59,"{text!r} {what}, please choose another id",,t1fbf5f6f
 app,gui/widgets/preset_browser.py line 77,{('Colour' if colour else 'B&W')} {('print' if d.get('reversal') else 'negative')},,t786fe28c
 app,gui/widgets/preset_browser.py line 103,"Searches all tabs by id, name, group and developer",,t81acaf20
-app,gui/widgets/preset_browser.py line 127,Double-click to use. Double-click again to reset. Right-click for more. 🔒 built-in · ⚠ replaces a built-in · ● unsaved,,tc0250dbf
-app,gui/widgets/preset_browser.py line 219,  |  {' / '.join(devs)},,tb7853fe9
-app,gui/widgets/preset_browser.py line 228,"Tags: {', '.join(tags[e.id])}",,tfbf215cc
-app,gui/widgets/preset_browser.py line 229,(not saved yet),,tb79b0ae7
-app,gui/widgets/preset_browser.py line 231,Shadows built-in {e.shadows.path},,t48a7eef2
-app,gui/widgets/preset_browser.py line 266,New preset based on this one,,t411efb87
-app,gui/widgets/preset_browser.py line 273,Reveal in file manager,,t4c370012
-app,gui/widgets/preset_browser.py line 341,Derive from {e.id},,tfdbcbdb4
-app,gui/widgets/preset_browser.py line 352,{('Add' if on else 'Remove')} tag {tag},,tde037d2c
-app,gui/widgets/preset_browser.py line 378,"These presets still inherit {old_id!r}: {', '.join(refs)}, update them by hand",,tb1e571fe
-app,gui/widgets/preset_browser.py line 407,Delete {e.id!r} ({e.path})? This cannot be undone,,tef235b5d
-app,gui/widgets/preset_browser.py line 410,Cannot delete the session preset already in use,,t1e15240b
-app,gui/widgets/preset_browser.py line 427,Import: id exists,,tacff257b
-app,gui/widgets/preset_browser.py line 441,"The built-in preset folder is read-only, choose another folder",,t9b93ad4a
+app,gui/widgets/preset_browser.py line 128,Double-click to use. Double-click again to reset. Right-click for more. 🔒 built-in · ⚠ replaces a built-in · ● unsaved,,tc0250dbf
+app,gui/widgets/preset_browser.py line 220,  |  {' / '.join(devs)},,tb7853fe9
+app,gui/widgets/preset_browser.py line 229,"Tags: {', '.join(tags[e.id])}",,tfbf215cc
+app,gui/widgets/preset_browser.py line 230,(not saved yet),,tb79b0ae7
+app,gui/widgets/preset_browser.py line 232,Shadows built-in {e.shadows.path},,t48a7eef2
+app,gui/widgets/preset_browser.py line 267,New preset based on this one,,t411efb87
+app,gui/widgets/preset_browser.py line 274,Reveal in file manager,,t4c370012
+app,gui/widgets/preset_browser.py line 342,Derive from {e.id},,tfdbcbdb4
+app,gui/widgets/preset_browser.py line 353,{('Add' if on else 'Remove')} tag {tag},,tde037d2c
+app,gui/widgets/preset_browser.py line 379,"These presets still inherit {old_id!r}: {', '.join(refs)}, update them by hand",,tb1e571fe
+app,gui/widgets/preset_browser.py line 408,Delete {e.id!r} ({e.path})? This cannot be undone,,tef235b5d
+app,gui/widgets/preset_browser.py line 411,Cannot delete the session preset already in use,,t1e15240b
+app,gui/widgets/preset_browser.py line 428,Import: id exists,,tacff257b
+app,gui/widgets/preset_browser.py line 442,"The built-in preset folder is read-only, choose another folder",,t9b93ad4a
 app,gui/widgets/preview.py line 23,"Image without exposure, tone and film",,t79c22248
 app,gui/widgets/preview.py line 78,No image yet,,tffb949fb
-app,gui/widgets/preview.py line 389,Fit to window,,ta95440af
-app,gui/widgets/preview.py line 391,One preview pixel per screen pixel. The preview is smaller than the export unless the preview scale is 1,,t3898d7f1
-app,gui/widgets/preview.py line 391,Preview @ 100%,,td3845d59
-app,gui/widgets/preview.py line 393,One preview pixel on 2×2 screen pixels,,tc143f5ca
-app,gui/widgets/preview.py line 393,Preview @ 200%,,tf29507d0
-app,gui/widgets/preview.py line 395,Drag the divider. Before: Image before film simulation with the exposure offset applied,,t71368340
-app,gui/widgets/preview.py line 397,"Red = full white in the film picture
+app,gui/widgets/preview.py line 390,Fit to window,,ta95440af
+app,gui/widgets/preview.py line 392,One preview pixel per screen pixel. The preview is smaller than the export unless the preview scale is 1,,t3898d7f1
+app,gui/widgets/preview.py line 394,One preview pixel on 2×2 screen pixels,,tc143f5ca
+app,gui/widgets/preview.py line 396,Drag the divider. Before: Image before film simulation with the exposure offset applied,,t71368340
+app,gui/widgets/preview.py line 398,"Red = full white in the film picture
 Blue = full black in the film picture
 Magenta = clipped in the RAW",,tc3a3c392
-app,gui/widgets/preview.py line 397,Show Clipping Pixels,,t0ea6a4fd
-app,gui/widgets/spectral_editor.py line 81,Reset this curve to the parent's,,t77836f01
-app,gui/widgets/spectral_editor.py line 118,"Sampled on the app grid, click and drag on the plot to draw values",,t0af167d0
-app,gui/widgets/spectral_editor.py line 136,Inline the referenced CSV as a sampled curve (portable preset),,t053e7712
-app,gui/widgets/spectral_editor.py line 186,"from {t.provenance(self.path + ('model',))}",,td3dbd43a
-app,gui/widgets/spectral_editor.py line 203,{m.description} Range {m.hard_min:g}–{m.hard_max:g},,t23458350
-app,gui/widgets/spectral_editor.py line 239,Curve model > {model},,t47fb1f29
-app,gui/widgets/spectral_editor.py line 255,Draw sampled curve,,tf1637399
-app,gui/widgets/spectral_editor.py line 273,Set curve file,,te7d1e9c2
-app,gui/widgets/spectral_editor.py line 282,Embed curve file,,t406eff88
-app,gui/widgets/spectral_overview.py line 29,sensitivity / transmittance,,ta808b4c3
-app,gui/widgets/spectral_overview.py line 34,"logarithmic scale, as in datasheets",,t5296ca48
-app,gui/widgets/spectral_overview.py line 35,"Log10 of the sensitivity per photon, datasheets use sensitivity per energy, where blue is slightly lower",,t587d13f3
-app,gui/widgets/spectral_overview.py line 38,Solid: layer sensitivity · dashed: with the layers above · dotted: filter transmittance,,td59984bf
-app,gui/widgets/spectral_overview.py line 47,log10 of sensitivity / transmittance,,t606376be
+app,gui/widgets/spectral_editor.py line 82,Reset this curve to the parent's,,t77836f01
+app,gui/widgets/spectral_editor.py line 119,"Sampled on the app grid, click and drag on the plot to draw values",,t0af167d0
+app,gui/widgets/spectral_editor.py line 137,Inline the referenced CSV as a sampled curve (portable preset),,t053e7712
+app,gui/widgets/spectral_editor.py line 187,"from {t.provenance(self.path + ('model',))}",,td3dbd43a
+app,gui/widgets/spectral_editor.py line 188,{theme.QUIET} font-style: italic;,,t11fa2819
+app,gui/widgets/spectral_editor.py line 204,{m.description} Range {m.hard_min:g}–{m.hard_max:g},,t23458350
+app,gui/widgets/spectral_editor.py line 240,Curve model > {model},,t47fb1f29
+app,gui/widgets/spectral_editor.py line 256,Draw sampled curve,,tf1637399
+app,gui/widgets/spectral_editor.py line 274,Set curve file,,te7d1e9c2
+app,gui/widgets/spectral_editor.py line 283,Embed curve file,,t406eff88
+app,gui/widgets/spectral_overview.py line 30,sensitivity / transmittance,,ta808b4c3
+app,gui/widgets/spectral_overview.py line 35,"logarithmic scale, as in datasheets",,t5296ca48
+app,gui/widgets/spectral_overview.py line 36,"Log10 of the sensitivity per photon, datasheets use sensitivity per energy, where blue is slightly lower",,t587d13f3
+app,gui/widgets/spectral_overview.py line 39,Solid: layer sensitivity · dashed: with the layers above · dotted: filter transmittance,,td59984bf
+app,gui/widgets/spectral_overview.py line 48,log10 of sensitivity / transmittance,,t606376be
 app,gui/widgets/tag_filter.py line 59,Show only films with all of the ticked tags,,tb9e35f54
 app,gui/widgets/tag_filter.py line 70,Show all films,,tb402083e
 app,gui/widgets/tag_filter.py line 121,"{t.replace('&', '&&')}  ({n})",,t80a0045f
-app,gui/widgets/validation_panel.py line 23,{n} {what}{('' if n == 1 else 's')},,tb1b70f88
-app,gui/widgets/validation_panel.py line 51,"{_count(n_err, 'error')}, saving and rendering are blocked",,t5660bb5e
-app,gui/widgets/validation_panel.py line 52,"{_count(n_warn, 'warning')}, nothing is blocked",,t72dc9d50
-app,gui/widgets/validation_panel.py line 84,Show the list of problems,,t1266734f
+app,gui/widgets/validation_panel.py line 22,{n} {what}{('' if n == 1 else 's')},,tb1b70f88
+app,gui/widgets/validation_panel.py line 50,"{_count(n_err, 'error')}, saving and rendering are blocked",,t5660bb5e
+app,gui/widgets/validation_panel.py line 51,"{_count(n_warn, 'warning')}, nothing is blocked",,t72dc9d50
+app,gui/widgets/validation_panel.py line 53,{theme.ERROR} font-weight: bold;,,t83af5946
+app,gui/widgets/validation_panel.py line 83,Show the list of problems,,t1266734f
 message,batch.py line 104,{preset_id!r} is not a session preset,,tfd2f83a1
 message,batch.py line 106,{preset_id!r} has errors: {errs[0].message},,t1f02723c
 message,batch.py line 129,file not found,,tc03dd6a4
@@ -836,8 +844,8 @@ message,io/raw.py line 112,file not found: {p},,t2192e899
 message,io/raw.py line 118,unsupported file type {ext!r},,t50d3775d
 message,io/raw.py line 196,"no camera colour matrix, so highlights cannot be reconstructed",,tb7df332e
 message,io/raw.py line 251,cannot decode RAW {self.path.name}: {e},,t89550ae3
-message,io/xtrans.py line 39,not an X-Trans pattern,,tcdf6bad8
-message,io/xtrans.py line 358,picture too small,,t5202eaf7
+message,io/xtrans.py line 45,not an X-Trans pattern,,tcdf6bad8
+message,io/xtrans.py line 364,picture too small,,t5202eaf7
 message,log.py line 60,no log file: %s,,tfea572b4
 message,log.py line 62,%(asctime)s %(levelname)s %(name)s: %(message)s,,tc0c8606e
 message,log.py line 65,"filmsim %s, Python %s, %s",,t05121801

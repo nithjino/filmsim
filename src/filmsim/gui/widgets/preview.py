@@ -164,7 +164,7 @@ class PreviewCanvas(QWidget):
 
     def paintEvent(self, ev) -> None:  # noqa: N802
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(40, 40, 40))
+        p.fillRect(self.rect(), QColor(25, 25, 25))
         if self.after is not None:
             r = self.image_rect()
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, self.scale() < 1.0)
@@ -353,7 +353,7 @@ class Caption(QWidget):
 
     def set_state(self, state: str, text: str, detail: str) -> None:
         self.state.setText(text)
-        self.state.setStyleSheet(f"color: {theme.ERROR};" if state in ("blocked", "failed") else "")
+        self.state.setStyleSheet(theme.ERROR if state in ("blocked", "failed") else "")
         self.detail.setText(detail)
         self.detail.setToolTip(detail)
         if state != "busy":
@@ -383,24 +383,25 @@ class PreviewPane(QWidget):
             b.setText(text)
             b.setToolTip(tip)
             b.setCheckable(checkable)
+            b.setAutoRaise(True)
             bar.addWidget(b)
             return b
 
         self.fit_btn = tb("Fit", "Fit to window")
         self.fit_btn.clicked.connect(lambda: self.canvas.set_zoom(None))
-        self.full_btn = tb("Preview @ 100%", "One preview pixel per screen pixel. The preview is smaller than the export unless the preview scale is 1")
+        self.full_btn = tb("100%", "One preview pixel per screen pixel. The preview is smaller than the export unless the preview scale is 1")
         self.full_btn.clicked.connect(lambda: self.canvas.set_zoom(1.0))
-        self.double_btn = tb("Preview @ 200%", "One preview pixel on 2×2 screen pixels")
+        self.double_btn = tb("200%", "One preview pixel on 2×2 screen pixels")
         self.double_btn.clicked.connect(lambda: self.canvas.set_zoom(2.0))
         self.split_btn = tb("Before/after", "Drag the divider. Before: Image before film simulation with the exposure offset applied", True)
         self.split_btn.toggled.connect(self._split)
-        self.clip_btn = tb("Show Clipping Pixels", "Red = full white in the film picture\nBlue = full black in the film picture\nMagenta = clipped in the RAW", True)
+        self.clip_btn = tb("Clipping", "Red = full white in the film picture\nBlue = full black in the film picture\nMagenta = clipped in the RAW", True)
         self.clip_btn.toggled.connect(self._clip)
         self.zoom_label = QLabel("fit")
         bar.addWidget(self.zoom_label)
         bar.addStretch(1)
         self.info = QLabel()
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         bar.addWidget(self.info)
         lay.addLayout(bar)
         lay.addWidget(self.canvas, 1)

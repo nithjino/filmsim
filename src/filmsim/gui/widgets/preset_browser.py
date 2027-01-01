@@ -96,7 +96,7 @@ class PresetBrowser(QWidget):
         super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setContentsMargins(6, 2, 2, 2)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search presets")
         self.search.setClearButtonEnabled(True)
@@ -108,6 +108,7 @@ class PresetBrowser(QWidget):
         for t, title in TABS:
             lw = QListWidget()
             lw.setItemDelegate(LowRows(lw))
+            lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # long names are cut off, and whole in the tooltip
             lw.itemDoubleClicked.connect(lambda item, tt=t: self._use(item, tt))
             lw.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             lw.customContextMenuRequested.connect(lambda pos, w=lw: self._show_menu(w, pos))

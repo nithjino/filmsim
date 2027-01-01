@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QCheckBox, QLabel, QVBoxLayout, QWidget
 
 from ... import spectral
 from ...settings import spectral_grid
+from .. import theme
 from ..document import Document
 from .layer_stack import DYE_COLOURS
 
@@ -37,7 +38,7 @@ class SpectralOverview(QWidget):
         lay.addWidget(self.log_scale)
         note = QLabel("Solid: layer sensitivity · dashed: with the layers above · dotted: filter transmittance")
         note.setWordWrap(True)
-        note.setStyleSheet("color: #888;")
+        note.setStyleSheet(theme.QUIET)
         lay.addWidget(note)
         self.curves: dict[str, pg.PlotDataItem] = {}
         self.data: dict[str, np.ndarray] = {}

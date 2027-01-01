@@ -12,6 +12,7 @@ from ...presets.groups import grouped
 from ...presets.library import Library, PresetEntry
 from ...presets.paths import IdPath
 from ..document import Document
+from ..widgets.form import FieldEditor
 
 REFRESHABLE = ("FieldEditor", "PointsEditor", "SpectralCurveEditor", "PopulationTable", "CouplerMatrix",
                "SpectralOverview", "RefCombo", "WhiteBalanceEditor", "LensEditor", "VariationRow")
@@ -56,6 +57,13 @@ def fill_combo(combo: QComboBox, lib: Library, entries: Iterable[PresetEntry]) -
             combo.addItem(preset_label(e), e.id)
 
 
+def narrow(combo: QComboBox) -> QComboBox:
+    """A long entry doesn't widen the panel: it is cut off, and whole in the open list."""
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(10)
+    return combo
+
+
 class RefCombo(QWidget):
     """Combo box choosing a preset id, written to ``path`` of an edit target."""
 
@@ -66,10 +74,10 @@ class RefCombo(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lab = QLabel(label)
-        lab.setFixedWidth(150)
+        lab.setFixedWidth(FieldEditor.LABEL_WIDTH)
+        lab.setWordWrap(True)
         lay.addWidget(lab)
-        self.combo = QComboBox()
-        self.combo.setMinimumWidth(200)
+        self.combo = narrow(QComboBox())
         self.combo.currentIndexChanged.connect(self._changed)
         self.combo.activated.connect(self._activated)  # also sent when the same entry is picked again
         self._just_chosen: str | None = None

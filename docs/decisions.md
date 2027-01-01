@@ -103,6 +103,16 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Dark look and three modes** (user, 2026-12-31), the second part of `reports/Interface redesign.md`. The look is the sketch called "The usual".
+  - *Photo*: presets, picture, histogram above the adjustments, thumbnails. *Shoot*: the former batch window as a page of the main window. *Stock*: the film's layers in a wide panel, without the preset list.
+    Each mode keeps its own arrangement of the panels, and the program starts in Photo. Changing modes changes neither the settings nor where edits go.
+  - Whatever needs a field or a picture brings its mode: a problem in a layer opens Stock, opening an image leaves Shoot. Images dropped on Shoot join its list.
+    *Next image*, *Previous image* and *Export* are off in Shoot, which shows no picture. A running batch shows its progress in the status bar in every mode.
+  - The choice of where edits go moved from the toolbar to below the settings it applies to. It isn't shown on the Input and Render tabs, as those settings always belong to the image.
+  - Qt's Fusion style draws the controls on every system, with the colours in `theme.py`. Widgets take theirs from the palette (`theme.QUIET`, `ERROR`, `WARNING`), so they follow a change of theme. A test checks that all text has a contrast of 4.5:1.
+  - The panel on the right needs 364 pixels instead of 560, and 560 only for layers. At 1280 pixels the picture gets 590 instead of 380.
+  - The buttons above the picture have shorter names, *100%*, *200%* and *Clipping*. Their menu entries keep the long ones.
+  - Return opens the selected thumbnail on macOS too.
 - **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
 - **Numba's loops take turns on macOS** (user, 2026-12-31; `parallel.one_at_a_time`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once,
   for example a preview during an export. Each `njit(parallel=True)` now has this decorator, which does nothing where numba can run several at once. OpenMP from Homebrew is faster and optional (`docs/install.md`).

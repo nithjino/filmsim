@@ -18,8 +18,9 @@ from ...presets import stock_ops
 from ...presets.paths import Ident, IdPath
 from ...schema.fields import field_meta
 from ...schema.models import Population
+from .. import theme
 from ..document import Document
-from .form import INHERITED_STYLE, IntSpinBox, PreciseSpinBox
+from .form import IntSpinBox, PreciseSpinBox
 
 COLUMNS = ("mean_diameter_um", "log_sigma", "per_um2", "quantum_efficiency", "hits_to_develop", "aspect_ratio", "dye_limit")
 HEADERS = ("id", "Ø µm", "log σ", "per µm²", "QE", "hits", "AR", "dye limit")
@@ -118,7 +119,7 @@ class PopulationTable(QWidget):
                     w.setValue(0.0)
                 w.blockSignals(False)
                 inherited = t.is_inherited(path)
-                w.setStyleSheet(INHERITED_STYLE if inherited else "")
+                w.setStyleSheet(theme.QUIET if inherited else "")
                 w.setToolTip(f"from {t.provenance(path)}")
         if keep in self._ids:
             self.table.selectRow(self._ids.index(keep))

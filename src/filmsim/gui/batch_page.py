@@ -1,7 +1,6 @@
-"""Batch window: give many images a preset, and export them with their own settings.
+"""The Shoot mode: give many images a preset, and export them with their own settings.
 
-It stays open beside the main window: double-click an image to open and correct
-it there, then export.
+Double-click an image to open and correct it in Photo, then come back and export.
 """
 
 from __future__ import annotations
@@ -15,8 +14,8 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QFileDialog,
+    QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -28,20 +27,24 @@ from PySide6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
 from .. import batch, settings
 from ..presets import sidecar
 from ..render.interface import CancelToken
-from .panels.common import fill_combo
+from . import theme
+from .panels.common import fill_combo, narrow
 from .preferences import grain_box, size_box
 from .render_controller import STEPS, about_left, time_left
 from .widgets.image_strip import IMAGE_FILTER
 
 LOG = logging.getLogger(__name__)
 
+EMPTY = "Add images or a folder, or drop them here"
 FORMATS = (("JPEG", ".jpg"), ("PNG", ".png"), ("TIFF 16-bit", ".tif"))
 PATH = Qt.ItemDataRole.UserRole
+SIDE = 300  # pixels for the settings beside the list
 
 
 SETTINGS_TEXT = {sidecar.UNOPENED: "none yet", sidecar.OPENED: "not adjusted", sidecar.ADJUSTED: "adjusted", sidecar.UNREADABLE: "can't be read"}
@@ -113,13 +116,16 @@ def confirm(parent, title: str, what: str, found: dict[str, list[Path]], changed
     return QMessageBox.question(parent, title, "\n".join(text), b.Yes | b.Cancel, b.Cancel) == b.Yes
 
 
-class BatchWindow(QDialog):
+class BatchPage(QWidget):
+    summary = Signal(str)  # for the status bar, "" when nothing is exported
+
     def __init__(self, main):
-        super().__init__(main)
+        super().__init__()
         self.main = main  # MainWindow
-        self.setWindowTitle("Batch")
-        self.resize(760, 620)
-        lay = QVBoxLayout(self)
+        page = QHBoxLayout(self)
+        lay, side = QVBoxLayout(), QVBoxLayout()
+        page.addLayout(lay, 1)
+        page.addLayout(side)
 
         row = QHBoxLayout()
         self.add_btn = QPushButton("Add images…")
@@ -135,72 +141,81 @@ class BatchWindow(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
 
+        row = QHBoxLayout()
+        self.status = QLabel(EMPTY)
+        self.status.setWordWrap(True)
+        row.addWidget(self.status, 1)
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(6)
+        self.bar.setAccessibleName("Export progress")
+        self.bar.setVisible(False)
+        row.addWidget(self.bar, 1)
+        self.cancel_btn = QPushButton("Cancel")
+        keep = self.cancel_btn.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)  # the list must not move when it appears
+        self.cancel_btn.setSizePolicy(keep)
+        self.cancel_btn.setVisible(False)
+        self.cancel_btn.clicked.connect(self.cancel)
+        row.addWidget(self.cancel_btn)
+        lay.addLayout(row)
+
         self.list = QTreeWidget()
         self.list.setHeaderLabels(["Image", "Settings", "Result"])
         self.list.setRootIsDecorated(False)
         self.list.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.list.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.list.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.list.setToolTip("Double-click to open an image in the main window and adjust its own settings")
+        self.list.setToolTip("Double-click to open an image in Photo and adjust its own settings")
         self.list.itemDoubleClicked.connect(lambda it, _c: self.main.open_image(str(it.data(0, PATH))) and self.refresh())
         lay.addWidget(self.list, 1)
 
-        self.apply_box = QGroupBox("1. Give every image in the list a preset")
-        row = QHBoxLayout(self.apply_box)
-        self.preset = QComboBox()
-        row.addWidget(self.preset, 1)
+        self.apply_box = QGroupBox("1. Give every image a preset")
+        col = QVBoxLayout(self.apply_box)
+        self.preset = narrow(QComboBox())
+        col.addWidget(self.preset)
         self.replace_settings = QCheckBox("Also replace adjusted images")
         self.replace_settings.setToolTip("Off = images you have adjusted keep their settings.\nOn = their adjustments are lost")
-        row.addWidget(self.replace_settings)
+        col.addWidget(self.replace_settings)
         self.apply_btn = QPushButton("Apply")
         self.apply_btn.clicked.connect(self.apply)
-        row.addWidget(self.apply_btn)
-        lay.addWidget(self.apply_box)
+        col.addWidget(self.apply_btn)
+        side.addWidget(self.apply_box)
 
-        self.export_box = QGroupBox("2. Export, each image with its own settings")
+        self.export_box = QGroupBox("2. Export with their own settings")
         v = QVBoxLayout(self.export_box)
         row = QHBoxLayout()
         self.folder = QLineEdit()
-        self.folder.setPlaceholderText("The target folder for the exported pictures")
+        self.folder.setPlaceholderText("Export folder")
         row.addWidget(self.folder, 1)
         b = QPushButton("Browse…")
         b.clicked.connect(self._ask_target)
         row.addWidget(b)
         v.addLayout(row)
-        row = QHBoxLayout()
+        form = QFormLayout()
         self.format = QComboBox()
         for name, ext in FORMATS:
             self.format.addItem(name, ext)
         self.size, self.grain = size_box(), grain_box()
         self.use_export_defaults()
-        row.addWidget(self.format)
-        row.addWidget(self.size)
-        row.addWidget(QLabel("Grain"))
-        row.addWidget(self.grain)
+        form.addRow("Format", self.format)
+        form.addRow("Size", self.size)
+        form.addRow("Grain", self.grain)
+        v.addLayout(form)
         self.replace_files = QCheckBox("Replace existing pictures")
-        row.addWidget(self.replace_files)
-        row.addStretch(1)
-        self.export_btn = QPushButton("Export")
-        self.export_btn.clicked.connect(self.export)
-        row.addWidget(self.export_btn)
-        v.addLayout(row)
-        note = QLabel("Size and grain are for exports from this window, the images keep their own settings")
-        note.setStyleSheet("color: #888;")
+        v.addWidget(self.replace_files)
+        note = QLabel("Size and grain are for this export only, the images keep their own settings")
+        note.setWordWrap(True)
+        note.setStyleSheet(theme.QUIET)
         v.addWidget(note)
-        lay.addWidget(self.export_box)
-
-        row = QHBoxLayout()
-        self.status = QLabel()
-        self.status.setWordWrap(True)
-        row.addWidget(self.status, 1)
-        self.bar = QProgressBar()
-        self.bar.setVisible(False)
-        row.addWidget(self.bar)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.setVisible(False)
-        self.cancel_btn.clicked.connect(self.cancel)
-        row.addWidget(self.cancel_btn)
-        lay.addLayout(row)
+        self.export_btn = QPushButton("Export")
+        self.export_btn.setObjectName("main")
+        self.export_btn.clicked.connect(self.export)
+        v.addWidget(self.export_btn)
+        side.addWidget(self.export_box)
+        side.addStretch(1)
+        for box in (self.apply_box, self.export_box):
+            box.setFixedWidth(SIDE)
 
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
@@ -280,6 +295,8 @@ class BatchWindow(QDialog):
     def _remove(self) -> None:
         for it in self.list.selectedItems():
             self.list.takeTopLevelItem(self.list.indexOfTopLevelItem(it))
+        if not self.images():
+            self.status.setText(EMPTY)
         self._set_enabled()
 
     def _ask_images(self) -> None:
@@ -350,6 +367,7 @@ class BatchWindow(QDialog):
         for w in (self.bar, self.cancel_btn):
             w.setVisible(True)
         self.status.setText(f"Exporting {len(images)} images")
+        self._summarise()
         self._set_enabled()
         lib = self.main.library
         frozen = lib.view([replace(e) for e in lib.entries.values()])  # edits meanwhile must not reach the worker
@@ -362,15 +380,22 @@ class BatchWindow(QDialog):
             self.status.setText("Cancelling…")
 
     def _progress(self, n: int, total: int, item: batch.Item) -> None:
-        self.bar.setValue(max(self.bar.value(), 1000 * n))  # the next one may be on its way already
+        self._advance(1000 * n)  # the next one may be on its way already
         self._time.finish(n, item.status, time.monotonic())
         self._show(item)
+
+    def _advance(self, to: int) -> None:
+        self.bar.setValue(max(self.bar.value(), to))
+        self._summarise()
+
+    def _summarise(self) -> None:
+        self.summary.emit(f"Batch: {100 * self.bar.value() // max(self.bar.maximum(), 1)}%" if self.token is not None else "")
 
     def _started(self, n: int) -> None:
         self._current = n
 
     def _step(self, step: str, share: float) -> None:
-        self.bar.setValue(max(self.bar.value(), round(1000 * (self._current - 1 + share))))
+        self._advance(round(1000 * (self._current - 1 + share)))
         if self.token is not None and not self.token.cancelled:
             left = self._time.left(time.monotonic(), self._current, share)
             self.status.setText(f"Exporting image {self._current} of {self.bar.maximum() // 1000}: {STEPS[step]}{left}")
@@ -380,6 +405,7 @@ class BatchWindow(QDialog):
         for w in (self.bar, self.cancel_btn):
             w.setVisible(False)
         self.status.setText(f"Export: {rep.summary()}." if rep is not None else error)
+        self._summarise()
         self._set_enabled()
 
     def stop(self, ms: int = 10000) -> None:

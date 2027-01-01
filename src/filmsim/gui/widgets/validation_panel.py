@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QDialog,
     QHeaderView,
@@ -51,10 +50,10 @@ class ValidationPanel(QWidget):
             "No problems" if not issues else f"{_count(n_err, 'error')}, saving and rendering are blocked" if n_err
             else f"{_count(n_warn, 'warning')}, nothing is blocked"
         )
-        self.summary.setStyleSheet(f"color: {theme.ERROR}; font-weight: bold;" if n_err else "")
+        self.summary.setStyleSheet(f"{theme.ERROR} font-weight: bold;" if n_err else "")
         for i in self.issues:
             it = QTreeWidgetItem(["✖" if i.is_error else "⚠", i.target or "", i.preset_id or "", i.path, i.message])
-            it.setForeground(0, QColor(theme.ERROR if i.is_error else theme.WARNING))
+            it.setForeground(0, self.palette().brightText() if i.is_error else self.palette().linkVisited())  # theme.ERROR and WARNING
             it.setData(0, Qt.ItemDataRole.UserRole, i)
             it.setToolTip(4, i.message)
             self.tree.addTopLevelItem(it)
@@ -96,4 +95,4 @@ class ValidationWindow(QDialog):
         n_warn = len(issues) - n_err
         parts = [_count(n, what) for n, what in ((n_err, "error"), (n_warn, "warning")) if n]
         self.notice.setText(", ".join(parts) or "No problems")
-        self.notice.setStyleSheet(f"color: {theme.ERROR}; font-weight: bold;" if n_err else f"color: {theme.WARNING};" if n_warn else "")
+        self.notice.setStyleSheet(f"{theme.ERROR} font-weight: bold;" if n_err else theme.WARNING if n_warn else "")

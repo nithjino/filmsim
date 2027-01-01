@@ -231,7 +231,7 @@ class ResponseEditor(QWidget):
         lay.addWidget(self.points)
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #888;")
+        self.note.setStyleSheet(theme.QUIET)
         lay.addWidget(self.note)
 
     def _layer(self) -> dict:
@@ -465,10 +465,10 @@ class StockPanel(QWidget):
             lay.addWidget(FieldEditor(doc, "session", ("film", "exposure_time_s"), Film, "exposure_time_s", "exposure time on film"))
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #888;")
+        self.note.setStyleSheet(theme.QUIET)
         lay.addWidget(self.note)
         self.invalid = QLabel()
-        self.invalid.setStyleSheet(f"color: {theme.ERROR};")
+        self.invalid.setStyleSheet(theme.ERROR)
         lay.addWidget(self.invalid)
 
         self.tabs = QTabWidget()

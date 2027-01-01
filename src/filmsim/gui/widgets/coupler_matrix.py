@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from ...presets import stock_ops
 from ...presets.paths import Ident
+from .. import theme
 from ..document import Document
 
 
@@ -69,7 +70,7 @@ class CouplerMatrix(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         info = QLabel("Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell to edit")
         info.setWordWrap(True)
-        info.setStyleSheet("color: #888;")
+        info.setStyleSheet(theme.QUIET)
         lay.addWidget(info)
         self.table = QTableWidget()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)

@@ -272,7 +272,7 @@ def test_cli(photos, tmp_path, capsys):
 
 
 def test_time_left_of_a_batch():
-    from filmsim.gui.batch_window import BatchTime
+    from filmsim.gui.batch_page import BatchTime
 
     t = BatchTime(12, 100.0)
     assert t.left(101, 1, 0.5) == ""  # too early

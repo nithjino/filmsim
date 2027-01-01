@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from .. import parallel, settings
 from ..sim import gpu
+from . import theme
 from .widgets.form import CHOICE_LABELS
 
 
@@ -49,7 +50,7 @@ class _LookForGpu(QRunnable):
 def _note(text: str) -> QLabel:
     lab = QLabel(text)
     lab.setWordWrap(True)
-    lab.setStyleSheet("color: #888;")
+    lab.setStyleSheet(theme.QUIET)
     return lab
 
 
@@ -137,7 +138,7 @@ class ExportPage(QWidget):
         row.addWidget(self.folder, 1)
         row.addWidget(browse)
         form.addRow("Folder", row)
-        form.addRow(_note("Defaults for the export and batch windows"))
+        form.addRow(_note("Defaults for the export window and for Shoot"))
         self.grain = grain_box()
         form.addRow("Grain", self.grain)
         form.addRow(_note("Monte Carlo takes minutes per picture with a graphics card, otherwise, will take hours"))

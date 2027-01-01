@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...presets.paths import IdPath
+from .. import theme
 from ..document import Document
 
 pg.setConfigOptions(antialias=True, background=None, foreground="#888")
@@ -119,7 +120,7 @@ class PointsEditor(QWidget):
         self.plot.addItem(self.scatter)
         lay.addWidget(self.plot)
         hint = QLabel("drag points | double-click to add | right click to delete")
-        hint.setStyleSheet("color: #888; font-size: 9pt;")
+        hint.setStyleSheet(f"{theme.QUIET} font-size: 9pt;")
         row = QHBoxLayout()
         row.addWidget(hint)
         row.addStretch(1)

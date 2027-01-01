@@ -98,7 +98,7 @@ def test_ctrl_click_selects_without_opening(w, raws):
     assert opened(w) is None
     w.strip.batch_requested.emit(w.strip.images()[:2])
     assert [p.name for p in w.batch.images()] == ["a.raf", "b.raf"]
-    w.batch.close()
+    assert w.mode == "shoot" and w.batch.isVisible() and not w.preview.isVisible()
 
 
 def test_opening_an_image_brings_its_folder(w, raws, tmp_path):
@@ -198,6 +198,57 @@ def test_layout_is_remembered_and_can_be_reset(w, qtbot):
     again.reset_layout()
     assert not again.docks["images"].isHidden()
     again.close()
+
+
+def test_each_mode_shows_its_own_panels_and_keeps_them(w, qtbot):
+    def shown():
+        return {name for name, d in w.docks.items() if not d.isHidden()}
+
+    edits = w.doc.edit_mode
+    w.mode_acts["stock"].trigger()
+    assert shown() == {"inspector", "images"} and w.stock_panel.isVisible() and w.inspector.tabBar().isHidden()
+    w.docks["images"].hide()
+    w.mode_acts["shoot"].trigger()
+    assert shown() == set() and w.batch.isVisible() and not w.act_export.isEnabled()
+    w.mode_acts["photo"].trigger()
+    assert shown() == {"presets", "histogram", "inspector", "images"} and w.input_panel.isVisible() and w.act_export.isEnabled()
+    w.mode_acts["stock"].trigger()
+    assert shown() == {"inspector"} and w.doc.edit_mode == edits
+    w.close()
+    again = MainWindow()
+    again._skip_close_check = True
+    qtbot.addWidget(again)
+    again.show()
+    assert again.mode == "photo" and not again.docks["images"].isHidden()
+    again.set_mode("stock")
+    assert again.docks["images"].isHidden()
+    again.close()
+
+
+def test_the_window_keeps_its_width_when_the_mode_changes(w):
+    w.resize(1280, 800)
+    for mode in ("stock", "photo", "shoot", "stock", "photo"):
+        w.set_mode(mode)
+        assert w.width() == 1280, mode
+
+
+def test_a_problem_brings_the_mode_with_its_field(w):
+    w.set_mode("shoot")
+    w.doc.target("stock").set(("layers", Ident("red"), "response"), {"mode": "target", "points": [[-2, 0.2], [-1, 1.0], [-1.5, 2.0]]})
+    w.jump_to(next(i for i in w.doc.sres.issues if i.is_error))
+    assert w.mode == "stock" and w.stock_panel.isVisible()
+    w.set_mode("shoot")
+    w.find_preset()
+    assert w.mode == "photo"
+
+
+def test_opening_an_image_leaves_shoot_and_a_drop_there_fills_the_list(w, raws):
+    w.set_mode("shoot")
+    drop(w, raws)
+    assert w.mode == "shoot" and len(w.batch.images()) == 3 and opened(w) is None
+    row = w.batch.list.topLevelItem(1)
+    w.batch.list.itemDoubleClicked.emit(row, 0)
+    assert w.mode == "photo" and opened(w) == row.text(0)
 
 
 def test_a_bad_saved_layout_does_no_harm(qtbot):
