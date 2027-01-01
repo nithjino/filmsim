@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication, QLabel
 
 from filmsim import settings
-from filmsim.gui import theme
+from filmsim.gui import app, theme
 from filmsim.gui.main_window import MainWindow
 from filmsim.gui.widgets.curve_editor import make_plot
 
@@ -159,3 +159,12 @@ def test_panel_buttons_take_the_colour_of_the_text(qtbot):
     img = b.icon().pixmap(b.iconSize()).toImage()
     seen = [c for x in range(img.width()) for y in range(img.height()) if (c := img.pixelColor(x, y)).alpha() > 200]
     assert seen and all(c.green() > 200 and c.red() < 60 for c in seen)
+
+
+def test_gnome_tells_the_program_its_colours_at_the_start(monkeypatch):
+    monkeypatch.setattr(app.sys, "platform", "linux")
+    monkeypatch.delenv("QT_QPA_PLATFORMTHEME", raising=False)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")
+    assert app.for_qt(["filmsim-gui", "a.raf"]) == ["filmsim-gui", "-platformtheme", "xdgdesktopportal", "a.raf"]
+    monkeypatch.setenv("QT_QPA_PLATFORMTHEME", "gtk3")  # the user's own choice
+    assert app.for_qt(["filmsim-gui"]) == ["filmsim-gui"]

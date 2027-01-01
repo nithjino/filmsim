@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import shutil
+import sys
 
 import numpy as np
 import pytest
@@ -32,6 +33,7 @@ from filmsim.gui.main_window import TAB_DEV, TAB_INPUT, TAB_STOCK, MainWindow
 from filmsim.gui.widgets import image_strip
 from filmsim.gui.widgets.form import FieldEditor, field_label
 from filmsim.gui.widgets.preset_browser import COUNT, PID, SPEED
+from filmsim.io.raw import RASTER_EXTS, RAW_EXTS
 from filmsim.presets import sidecar
 from filmsim.presets.library import Library, load_file, new_entry
 from filmsim.presets.paths import Ident
@@ -745,3 +747,11 @@ def test_pictures_and_curves_are_described_for_a_screen_reader(w, qtbot):
     drawn = [x for x in w.findChildren(QWidget) if type(x).__name__ in ("PreviewCanvas", "Histogram", "Plot", "LayerStackWidget")]
     assert len(drawn) > 4 and all(x.accessibleName() for x in drawn)
     assert all(x.accessibleDescription() for x in drawn if x.isVisible())
+
+
+def test_file_dialogs_show_every_photo_that_can_be_opened():
+    """Cameras write their endings in capitals, and the dialogs on Linux tell them apart."""
+    patterns = image_strip.IMAGE_FILTER[len("Images ("):].split(")")[0].split()
+    for ext in RAW_EXTS | RASTER_EXTS:
+        assert f"*{ext}" in patterns
+        assert sys.platform != "linux" or f"*{ext.upper()}" in patterns

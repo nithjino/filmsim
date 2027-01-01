@@ -1,4 +1,4 @@
-"""Strip of thumbnails: the images of a folder, one click to open.
+"""Strip of thumbnails: the images of a folder, a double click opens one.
 
 The thumbnails are the camera's own previews from the RAW files, read in the
 background.  They don't show the film.
@@ -47,7 +47,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...batch import find_images
-from ...io.raw import RAW_EXTS
+from ...io.raw import RASTER_EXTS, RAW_EXTS
 from ...presets import sidecar
 from ...render.interface import CancelToken
 from .. import theme
@@ -56,7 +56,10 @@ LOG = logging.getLogger(__name__)
 THUMB = QSize(150, 100)
 THREADS = 2  # the preview needs the rest
 PATH = Qt.ItemDataRole.UserRole
-IMAGE_FILTER = "Images (*.arw *.cr2 *.cr3 *.nef *.nrw *.raf *.orf *.rw2 *.pef *.dng *.srw *.tif *.tiff *.png *.jpg *.jpeg);;All files (*)"
+_PATTERNS = sorted(f"*{ext}" for ext in RAW_EXTS | RASTER_EXTS)
+if sys.platform == "linux":  # its file dialogs tell capitals apart, and cameras write them
+    _PATTERNS += [p.upper() for p in _PATTERNS]
+IMAGE_FILTER = f"Images ({' '.join(_PATTERNS)});;All files (*)"
 MARK = QColor(255, 150, 0)
 LIST_STYLE = "QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
 STATE_TEXT = {

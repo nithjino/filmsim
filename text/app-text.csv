@@ -395,8 +395,8 @@ tooltip,Session.presets,"Copies of the presets in use, later preset changes don'
 tooltip,schema/partial.py line 114,Delete this entry from the inherited array,,tfbdda899
 tooltip,schema/partial.py line 136,identity array of non-model {item!r},,t0029bde6
 tooltip,schema/partial.py line 180,"Child stocks only, reorder the resolved layers (each id exactly once)",,t00fe4a80
-app,gui/app.py line 29,Film emulsion simulator,,te3b16863
-app,gui/app.py line 30,images or folder to open,,t5084e07b
+app,gui/app.py line 30,Film emulsion simulator,,te3b16863
+app,gui/app.py line 31,images or folder to open,,t5084e07b
 app,gui/batch_page.py line 48,"Add images or a folder, or drop them here",,t2d111dea
 app,gui/batch_page.py line 50,Not in this export,,tebf8f0ac
 app,gui/batch_page.py line 51,Double-click a photo to open it in Photo,,tdc7db9b1
@@ -729,21 +729,22 @@ app,gui/widgets/form.py line 580,"{self.title}, in use",,t02336180
 app,gui/widgets/histogram.py line 37,"From dark to bright, the quarters hold {:.0f}, {:.0f}, {:.0f} and {:.0f}% of the picture. ",,t3357d87d
 app,gui/widgets/histogram.py line 38,"On average red is at {:.0f}, green at {:.0f} and blue at {:.0f}%",,te791661d
 app,gui/widgets/histogram.py line 48,"Red, green and blue in the picture shown, from black on the left to white on the right",,t17b1fbc8
-app,gui/widgets/image_strip.py line 61,QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); },,t94e541af
-app,gui/widgets/image_strip.py line 63,Not opened yet,,t4be9f9e6
-app,gui/widgets/image_strip.py line 64,"Opened, not adjusted",,tb266af94
-app,gui/widgets/image_strip.py line 66,The settings file can't be read,,ta7a47fe7
-app,gui/widgets/image_strip.py line 149,background job failed,,tcbdb66af
-app,gui/widgets/image_strip.py line 180,"Open an image ({image}) or a folder ({folder}), or drop one on the window",,t805d3363
-app,gui/widgets/image_strip.py line 201,"Double-click to open, Ctrl or Shift to select several. Frame = open, dot = adjusted",,t5b9f45dd
-app,gui/widgets/image_strip.py line 333,({self.list.row(it) + 1}/{self.list.count()}),,t7ec05b7f
-app,gui/widgets/image_strip.py line 355,"Reading thumbnails, {self._read} of {n}",,tbf1102c5
-app,gui/widgets/image_strip.py line 377,Add to Shoot,,t4ff50444
-app,gui/widgets/image_strip.py line 377,Add {len(chosen)} images to Shoot,,t9d045f93
-app,gui/widgets/image_strip.py line 378,Add all to Shoot,,t1c0adf61
-app,gui/widgets/image_strip.py line 382,Copy settings to the selected images,,tf3fa13cb
-app,gui/widgets/image_strip.py line 384,Copy settings of {self._current.name} to {(others[0].name if len(others) == 1 else f'{len(others)} images')},,ted48d713
-app,gui/widgets/image_strip.py line 387,"Film, development, output and render settings of the open image. Exposure, tone, white balance and lens stay as they are",,t0219255f
+app,gui/widgets/image_strip.py line 62,Images ({' '.join(_PATTERNS)});;All files (*),,t896d8fac
+app,gui/widgets/image_strip.py line 64,QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); },,t94e541af
+app,gui/widgets/image_strip.py line 66,Not opened yet,,t4be9f9e6
+app,gui/widgets/image_strip.py line 67,"Opened, not adjusted",,tb266af94
+app,gui/widgets/image_strip.py line 69,The settings file can't be read,,ta7a47fe7
+app,gui/widgets/image_strip.py line 152,background job failed,,tcbdb66af
+app,gui/widgets/image_strip.py line 183,"Open an image ({image}) or a folder ({folder}), or drop one on the window",,t805d3363
+app,gui/widgets/image_strip.py line 204,"Double-click to open, Ctrl or Shift to select several. Frame = open, dot = adjusted",,t5b9f45dd
+app,gui/widgets/image_strip.py line 336,({self.list.row(it) + 1}/{self.list.count()}),,t7ec05b7f
+app,gui/widgets/image_strip.py line 358,"Reading thumbnails, {self._read} of {n}",,tbf1102c5
+app,gui/widgets/image_strip.py line 380,Add to Shoot,,t4ff50444
+app,gui/widgets/image_strip.py line 380,Add {len(chosen)} images to Shoot,,t9d045f93
+app,gui/widgets/image_strip.py line 381,Add all to Shoot,,t1c0adf61
+app,gui/widgets/image_strip.py line 385,Copy settings to the selected images,,tf3fa13cb
+app,gui/widgets/image_strip.py line 387,Copy settings of {self._current.name} to {(others[0].name if len(others) == 1 else f'{len(others)} images')},,ted48d713
+app,gui/widgets/image_strip.py line 390,"Film, development, output and render settings of the open image. Exposure, tone, white balance and lens stay as they are",,t0219255f
 app,gui/widgets/layer_stack.py line 97,"{lay.get('id')}, {lay.get('role')}, {lay.get('label') or ''}",,t093e1ca8
 app,gui/widgets/layer_stack.py line 185,{lay.get('id')} · {role},,t0d729c78
 app,gui/widgets/layer_stack.py line 191,"{lay.get('thickness_um', '?')} µm",,t9fade792
@@ -917,10 +918,10 @@ message,io/raw.py line 206,"no camera colour matrix, so highlights cannot be rec
 message,io/raw.py line 262,cannot decode RAW {self.path.name}: {why},,tbdeba96f
 message,io/raw.py line 463,"this kind of Lab TIFF can't be read, save it as RGB",,t0e8f41e0
 message,io/raw.py line 512,"this kind of LogLuv TIFF can't be read, save it as RGB",,te78f37f1
-message,io/raw.py line 565,not enough memory,,t99a849cc
-message,io/raw.py line 611,"colour profile not readable, taken as sRGB",,t935f5d8b
-message,io/raw.py line 629,"colour profile {name} ends at white, brighter parts are cut off",,t8eb2d295
-message,io/raw.py line 633,"colour profile {name} not used, save it as sRGB",,t47e2cc5f
+message,io/raw.py line 568,not enough memory,,t99a849cc
+message,io/raw.py line 614,"colour profile not readable, taken as sRGB",,t935f5d8b
+message,io/raw.py line 632,"colour profile {name} ends at white, brighter parts are cut off",,t8eb2d295
+message,io/raw.py line 636,"colour profile {name} not used, save it as sRGB",,t47e2cc5f
 message,io/xtrans.py line 51,not an X-Trans pattern,,tcdf6bad8
 message,io/xtrans.py line 370,picture too small,,t5202eaf7
 message,log.py line 60,no log file: %s,,tfea572b4

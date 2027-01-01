@@ -591,9 +591,8 @@ class RenderController(QObject):
         for t in (self.token, *(j.token for j in self.exports)):
             if t is not None:
                 t.cancel()
-        self.pool.waitForDone(ms)
-        self.plain_pool.waitForDone(ms)
-        self.export_pool.waitForDone(ms)
+        if all([p.waitForDone(ms) for p in (self.pool, self.plain_pool, self.export_pool)]):
+            self.cache.clear()  # its signals keep a closed window in memory, 200 MB each in the tests
 
     def finish(self) -> None:
         """Wait for the last neighbour's decode, once the window is gone."""

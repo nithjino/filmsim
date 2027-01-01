@@ -37,7 +37,8 @@ python3 -m venv .venv
 - **Without a screen**, the command line program works by itself. The window's tests need `QT_QPA_PLATFORM=offscreen`, which the tests set, and
   some system libraries: on Debian and Ubuntu `libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1`.
 - **Graphics card on Linux:** the driver's OpenCL part has to be installed. Its `.icd` file must be in `/etc/OpenCL/vendors`; `clinfo -l` shows what is found.
-  NVIDIA's comes with the driver, on Debian and Ubuntu perhaps as a package of its own (`nvidia-opencl-icd`). Intel: `intel-opencl-icd`. AMD: ROCm's OpenCL.
+  NVIDIA's comes with the driver, on Debian and Ubuntu perhaps as a package of its own (`nvidia-opencl-icd`). Intel: `intel-opencl-icd`. AMD: ROCm's OpenCL, on Fedora `rocm-opencl`.
+  Mesa's (`mesa-libOpenCL` on Fedora) works as well and is as fast, but only finds an AMD card with the environment variable `RUSTICL_ENABLE=radeonsi`.
 - **In the menu of programs:** *Help › Add to the menu of programs* on Linux. Do it again if you move the program.
 - **Macs with an Intel processor** need Python 3.11 to 3.13, the last that numba was made for there.
 - To see whether everything works: `.venv/bin/python -m pytest tests/test_gpu.py tests/test_gpu_film.py`. These compare the card with the CPU, and are
@@ -79,7 +80,7 @@ Nothing to set up on Windows: OpenCL comes with the normal driver. *Edit › Pre
 
 - Before a card is used, it has to draw a few pixels like the CPU does. If it doesn't, the CPU takes over.
 - With more than one card, the environment variable `FILMSIM_GPU_DEVICE` picks one by a part of its name, e.g. `FILMSIM_GPU_DEVICE=Radeon`.
-- Tried so far: NVIDIA RTX 3090, AMD Radeon RX 6800 XT (Linux) and Apple M4 Pro (macOS 27). Not yet: Intel.
+- Tried so far: NVIDIA RTX 3090, AMD Radeon RX 6800 XT and RX 7800 XT (Linux) and Apple M4 Pro (macOS 27). Not yet: Intel.
 
 ## Making a package for Windows, macOS or Linux
 

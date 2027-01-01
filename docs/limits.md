@@ -8,11 +8,11 @@ Last updated: 2027-01-01.
 ## Not checked
 
 - **Working with the window on Windows.** It opens and looks right on a screen (2027-01-01, a picture from the workflow on GitHub), and the tests pass, but nobody has used it there by hand since the new layout.
-- **Linux with a graphics card or Wayland,** since the new layout. The window was used by mouse and keyboard on Linux (2027-01-01), on a virtual screen with X11 and the processor only.
+- **Linux desktops other than GNOME,** such as KDE. On GNOME 50 with Wayland and an AMD card the window was used by mouse and keyboard (2027-01-01), on a virtual screen.
   Some Linux desktops open and use things with a single click, the film list then follows that.
 - **VoiceOver on macOS and Narrator on Windows.** Orca on Linux reads the window (2027-01-01).
 - **What macOS says when a downloaded package is opened.** macOS's own check refuses it, as expected for a program that isn't signed. The steps in *If filmsim does not start.txt* are described from what is known of it.
-- **The Mac packages on older versions of macOS,** and the one for Intel on a real Intel Mac. Both were made and tried on macOS 27, the Intel one through Rosetta (2027-01-01).
+- **The Mac packages on older versions of macOS,** and using the one for Intel by hand on a real Intel Mac. The workflow on GitHub makes it on one with macOS 15, renders a picture with it and opens its window unseen (2027-01-01).
   PySide's own files say that they are made for macOS 26, but need nothing newer than macOS 14 as far as can be seen.
 
 ## Packages
@@ -56,6 +56,11 @@ These stay as they are, for the reason given.
 
 On 2026-12-31, unless another date is given.
 
+- **Found on a Linux computer with GNOME, Wayland and an AMD card** (all 2027-01-01):
+  - The file dialogs hid photos whose ending is in capitals, as cameras write them, and on all systems eight kinds of RAW that can be opened.
+  - With a dark system the window started light, and then didn't notice a change to light. Qt's GTK theme tells it so. Now Qt's portal theme is used on GNOME, which also brings its current file dialogs.
+  - Choice lists had a black edge beside the arrow, on all systems.
+  - A closed window kept its photo in memory. Only the tests close more than one: all of them together took 8 GB.
 - **The second round** (all 2027-01-01):
   - TIFFs packed with LZW, JPEG or the methods of fax machines couldn't be opened at all. LZW is what many programs use. This wasn't known before. Now these, Zstandard, WebP and others open.
   - TIFFs in LogLuv, in LogL and in the Lab of fax machines are read. 16-bit CMYK keeps its 16 bits.

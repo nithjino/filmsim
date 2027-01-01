@@ -69,11 +69,6 @@ QTabBar::tab:selected { color: %(ink)s; border-bottom-color: %(key)s; }
 QTabBar QToolButton { padding: 0; }
 QTabBar::tab:focus { background: %(selection)s; }
 
-QComboBox { background: %(paper)s; border: 1px solid %(edge)s; border-radius: 4px; padding: 3px 7px; }
-QComboBox:hover { background: %(line)s; }
-QComboBox:focus { border-color: %(key)s; }
-QComboBox:disabled { color: %(off)s; }
-
 QGroupBox { border: 0; border-top: 1px solid %(line)s; margin-top: 12px; padding-top: 20px; font-weight: bold; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; top: 20px; }
 
