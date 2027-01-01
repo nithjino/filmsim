@@ -1083,7 +1083,10 @@ under "Start here".
 - **Response target mode:** the populations' diameter, log σ and count are
   fitted by Nelder–Mead to the points. Points are `[log H (lux·s), D above
   base]` under standard development, before adjacency effects. QE and
-  `hits_to_develop` are kept.
+  `hits_to_develop` are kept. H is in the light the film is balanced for,
+  through its lens filter, if the response has `"light": "balanced"`, as the
+  editor writes since 2027-01-01. Without it H is in daylight, as in all curves
+  made before, so that films made with them stay the same.
 
 ### Development (all constants in `sim/develop.py`; D7 replaces them where a stock has published curves)
 

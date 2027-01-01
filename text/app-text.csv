@@ -216,6 +216,7 @@ tooltip,Grain.fog_probability,Probability that an unexposed grain develops,,t83b
 tooltip,Grain.populations,Grain size populations (e.g. fast/slow),,t61bfd602
 tooltip,Grain.clumping,Optional grain clumping (texturing at the clump scale),,t4567d097
 tooltip,TargetResponse.points,"Target characteristic curve as [log10 H, density] pairs, increasing in log H",,t43d4ede8
+tooltip,TargetResponse.light,"Light of these exposures: daylight without a lens filter, as in all curves made before 2027, or the light the film is balanced for, through its lens filter",,t76d630eb
 tooltip,MaskingCoupler.spectral_density,Spectral density of the unreacted coupler,,tbff7fcd8
 tooltip,MaskingCoupler.density,Peak density of the mask,,ta468b1f3
 tooltip,Dye.forms,What this layer forms on development,,t513b8a3b
@@ -265,17 +266,17 @@ tooltip,Reciprocity.layers,"The same for single layers that lose more or less, b
 tooltip,Envelope.schema_version,File format version,,t9dea216c
 tooltip,Envelope.id,Unique kebab-case id (like-this-example-here),,ta69441a9
 tooltip,Envelope.inherits,Parent preset id of the same type,,taff99a01
-tooltip,schema/models.py line 384,135 half frame,,te3d13a38
-tooltip,schema/models.py line 402,Super 8 cine,,t0f91805c
-tooltip,schema/models.py line 403,16 mm cine,,t0b6e19ab
-tooltip,schema/models.py line 404,Super 16 cine,,t483fa3d1
-tooltip,schema/models.py line 405,"35 mm cine, Academy",,ta9947a5c
-tooltip,schema/models.py line 406,"35 mm cine, Super 35",,t4435dce2
-tooltip,schema/models.py line 407,"35 mm cine, VistaVision",,t6496b027
-tooltip,schema/models.py line 408,65 mm cine,,t598e4d07
-tooltip,schema/models.py line 409,"65 mm cine, IMAX",,t1be8973a
-tooltip,schema/models.py line 424,9×12 cm plate,,t73e41716
-tooltip,schema/models.py line 425,13×18 cm plate,,t4b97e21a
+tooltip,schema/models.py line 388,135 half frame,,te3d13a38
+tooltip,schema/models.py line 406,Super 8 cine,,t0f91805c
+tooltip,schema/models.py line 407,16 mm cine,,t0b6e19ab
+tooltip,schema/models.py line 408,Super 16 cine,,t483fa3d1
+tooltip,schema/models.py line 409,"35 mm cine, Academy",,ta9947a5c
+tooltip,schema/models.py line 410,"35 mm cine, Super 35",,t4435dce2
+tooltip,schema/models.py line 411,"35 mm cine, VistaVision",,t6496b027
+tooltip,schema/models.py line 412,65 mm cine,,t598e4d07
+tooltip,schema/models.py line 413,"65 mm cine, IMAX",,t1be8973a
+tooltip,schema/models.py line 428,9×12 cm plate,,t73e41716
+tooltip,schema/models.py line 429,13×18 cm plate,,t4b97e21a
 tooltip,Stock.group,Heading in the preset list,,ta17754cd
 tooltip,Stock.kind,Film or print paper,,tb3e849f2
 tooltip,Stock.process_type,"Type of film or paper, passthrough = no film simulation",,tb262f22e

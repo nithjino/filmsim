@@ -180,6 +180,10 @@ class TargetResponse(Base):
     points: list[tuple[float, float]] = F(
         [], desc="Target characteristic curve as [log10 H, density] pairs, increasing in log H"
     )
+    light: Literal["daylight", "balanced"] = F(
+        "daylight", desc="Light of these exposures: daylight without a lens filter, as in all curves made before 2027, "
+        "or the light the film is balanced for, through its lens filter"
+    )
 
 
 Response = Annotated[EmergentResponse | TargetResponse, Field(discriminator="mode")]

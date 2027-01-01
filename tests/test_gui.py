@@ -1351,10 +1351,11 @@ def test_an_export_gets_an_ending_that_can_be_written(win, monkeypatch, tmp_path
     assert paths == ["x.webp.png"] and "x.webp.png already exists" in asked[0]
 
 
-def test_switching_to_a_target_curve_keeps_the_film(win):
+@pytest.mark.parametrize("film", ["aerochrome-style", "vision3-500t-style"])  # a lens filter and layers above others; tungsten light
+def test_switching_to_a_target_curve_keeps_the_film(win, film):
     from filmsim.sim.pipeline import mean_density, prepare
 
-    win.use_preset("stock", "aerochrome-style")  # with a lens filter, and layers above others
+    win.use_preset("stock", film)
     dev = win.doc.sres.parts["development"].model
     win.stock_panel.refresh()  # it is not shown
     log_h = np.linspace(-4, 2, 121)

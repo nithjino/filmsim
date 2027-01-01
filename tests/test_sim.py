@@ -238,6 +238,24 @@ def test_the_dashed_curve_is_what_the_layer_does_in_the_film(film, dev):
         assert np.abs(estimate_curve(lay, 1.0, log_h, d.reversal, data, lib.curve_roots)[1] - got).max() < 0.01
 
 
+def test_a_target_curve_from_before_2027_gives_the_same_film():
+    """Its exposures are in daylight, whatever the film is balanced for."""
+    from filmsim.schema.models import Stock
+    from filmsim.sim.emulsion import light_above
+    from filmsim.sim.fit import layer_curve
+
+    lib, grid, log_h = Library(), spectral_grid(), np.linspace(-4, 2, 61)
+    st, dev = lib.resolve("vision3-500t-style").model, lib.resolve("ecn2-standard").model
+    data, above = st.model_dump(mode="json", by_alias=True), light_above(st, grid, lib.curve_roots)
+    xs = np.linspace(-4.5, 1.5, 7)
+    for lay, out in zip(st.layers, data["layers"], strict=True):
+        if lay.role == "emulsion":
+            ys = layer_curve(lay, lay.grain.populations, above[lay.id], grid, lib.curve_roots, xs)
+            out["response"] = {"mode": "target", "points": [[float(x), float(y)] for x, y in zip(xs, ys, strict=True)]}
+    before, after = (np.array(pipeline.mean_density(pipeline.prepare(s, dev, lib.curve_roots), log_h)[1]) for s in (st, Stock.model_validate(data)))
+    assert np.abs(after - before).max() < 0.03
+
+
 # ---------------------------------------------------------------- renderer
 
 

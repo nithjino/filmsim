@@ -251,7 +251,7 @@ class ResponseEditor(QWidget):
         x, d = self._estimate()
         xs = np.linspace(x[0] + 0.5, x[-1] - 0.5, 7)
         ys = np.interp(xs, x, d)
-        return {"mode": "target", "points": [[round(float(a), 2), round(float(b), 3)] for a, b in zip(xs, ys, strict=True)]}
+        return {"mode": "target", "light": "balanced", "points": [[round(float(a), 2), round(float(b), 3)] for a, b in zip(xs, ys, strict=True)]}
 
     def refresh(self) -> None:
         self.switch.refresh()

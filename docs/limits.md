@@ -8,7 +8,7 @@ Last updated: 2027-01-01.
 ## Editing films
 
 - **A curve file outside the presets folder** ties the preset to this computer. The list of problems says so now. *Embed* puts the values into the preset.
-- **Own films with a layer in *Target*, made before 2027-01-01,** look different now if they are balanced for tungsten light or have a lens filter, as the fit counts both. Their points may have to be set again.
+- **A curve in *Target* made before 2027-01-01** still has its exposures in daylight, so that the film stays the same. For a film for tungsten light they are up to 1.6 stops off the scale of the plot. Only switching the layer to *Emergent* and back makes a new curve with the right scale, and the old points are lost with that.
 - **The finished film still differs from the curve drawn for a layer in *Target*.** The curve is for standard development without couplers and without a developer that runs out. On purpose, see [decisions.md](decisions.md).
 
 ## Window and feedback

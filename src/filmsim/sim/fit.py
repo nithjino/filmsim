@@ -4,10 +4,10 @@ A user-drawn curve is a *target*.  The backend fits the layer's grain
 populations to it, so grain and tone stay consistent: the grain you see comes
 from the populations that produce the curve.
 
-Convention: target points are ``[log10 H (lux·s of the scene illuminant),
-D]``.  D is the layer's diffuse density above base (fog included), under
-standard development (time, contrast and fog scale 1) and before adjacency
-and DIR effects.  A target that falls with exposure is a reversal film's, so it
+Convention: target points are ``[log10 H (lux·s of the light the film is
+balanced for; of daylight without ``light: balanced``), D]``.  D is the layer's
+diffuse density above base (fog included), under standard development (time,
+contrast and fog scale 1) and before adjacency and DIR effects.  A target that falls with exposure is a reversal film's, so it
 is fitted as reversal-processed.  ``filmsim calibrate`` prints curves in the same convention.
 
 Fitted per population: ln(mean diameter), ln(log_sigma) and ln(per_um2),
@@ -73,6 +73,8 @@ def nelder_mead(f: Callable[[np.ndarray], float], x0: np.ndarray, step: float = 
 def layer_curve(layer, pops, above, grid, roots, log_h: np.ndarray, fog_scale: float = 1.0,
                 reversal: bool = False, balance: str = "daylight", lens_filter: str = "none") -> np.ndarray:
     """Layer density above base vs log H, standard development, no inhibition."""
+    if layer.response.mode == "target" and layer.response.light == "daylight":
+        balance, lens_filter = "daylight", "none"
     ld = _STD if fog_scale == 1.0 else LayerDevelopment(1.0, 1.0, fog_scale, False)
     models = population_models(layer, above, grid, roots, ld, pops, balance=balance, lens_filter=lens_filter)
     clump = clump_model(layer, models)
