@@ -24,7 +24,7 @@ Per tile of output pixels:
    which ``render_clumps`` shares, so clumps sit at the same place in every
    mode.
 
-CPU-parallel (``prange`` over tiles).  ``gpu.py`` draws the same grains on a
+CPU-parallel (a thread per tile).  ``gpu.py`` draws the same grains on a
 graphics card where there is one.
 """
 
@@ -146,8 +146,18 @@ def _flag(typingctx, address):
     return signature(types.int64, types.intp), codegen
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True)
+@intrinsic
+def _bare(typingctx, a):
+    """The same array, without numba counting who uses it.  Ten threads that count, for every grain, take seven times as long."""
+    def codegen(context, builder, signature, args):
+        out = context.make_array(signature.return_type)(context, builder, value=args[0])
+        out.meminfo, out.parent = out.meminfo.type(None), out.parent.type(None)
+        return out._getvalue()
+
+    return signature(a, a), codegen
+
+
+@njit(cache=True, nogil=True)
 def _render_tiles(
     phi, cover, act, n, mu, sg, dcap, qe, kdev, fog, thick, rate,
     px_um, ox_um, oy_um, seed, layer, ss, tile_px, cell_um, rmax_um,
@@ -156,9 +166,11 @@ def _render_tiles(
 ):
     P = phi.shape[0]
     H, W = cover.shape
+    phi, cover, act, n, mu, sg, dcap = _bare(phi), _bare(cover), _bare(act), _bare(n), _bare(mu), _bare(sg), _bare(dcap)
+    qe, kdev, fog, thick, mu_off, tpow = _bare(qe), _bare(kdev), _bare(fog), _bare(thick), _bare(mu_off), _bare(tpow)
     ntx = (W + tile_px - 1) // tile_px
     sub = px_um / ss
-    for nth in prange(todo.shape[0]):
+    for nth in range(todo.shape[0]):
         t = todo[nth]
         ty = t // ntx
         tx = t - ty * ntx
@@ -171,8 +183,8 @@ def _render_tiles(
         bh = th * ss
         bw = tw * ss
         dye = cloud >= 0.0
-        buf = np.zeros((1, 1) if dye else (bh, bw), np.uint8)
-        amt = np.zeros((bh, bw) if dye else (1, 1), np.float32)
+        own = np.zeros((1, 1) if dye else (bh, bw), np.uint8), np.zeros((bh, bw) if dye else (1, 1), np.float32)
+        buf, amt = _bare(own[0]), _bare(own[1])
         fx0 = ox_um + px0 * px_um
         fy0 = oy_um + py0 * px_um
         fx1 = fx0 + tw * px_um
@@ -241,7 +253,7 @@ def _render_tiles(
                         else:
                             s += tpow[buf[row, xx * ss + b2]]  # τ^(grains covering)
                 out[py0 + yy, px0 + xx] = s * inv
-        finished[nth] = 1
+        finished[nth] = len(own) - 1  # 1.  Until here they are needed, which numba can't see
 
 
 def plan(px_um: float, min_radius_um: float, w: int, h: int, quality: float = 1.0) -> tuple[int, int, float]:
@@ -364,14 +376,14 @@ def render_layer(
             LOG.warning("GPU failed, using the CPU: %s", e)
     finished = np.zeros(len(todo), np.uint8)
     with _watching(check, grown, finished) as stop:
-        _render_tiles(
+        parallel.each(lambda i: _render_tiles(
             phi, cover, act, n, mu, sg, dcap, qe, kdev, fog, thick, rate,
             float(px_um), float(origin_um[0]), float(origin_um[1]), int(seed), int(layer_index),
             int(ss), int(tile), float(cell), float(rmax),
             clumped, float(lp), float(crad), float(ccell), mu_off, tpow,
             float(layer_model.cloud_radius) if dye else -1.0,
-            todo, out, stop, finished,
-        )
+            todo[i : i + 1], out, stop, finished[i : i + 1],
+        ), range(len(todo)), long=True)
     return out, info
 
 
@@ -422,8 +434,7 @@ def _watching(check: Callable[[], None] | None, grown: Callable[[float], None] |
 # ------------------------------------------------------- explicit clumps (analytic)
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _clump_tiles(lam, f, m, lp, crad, ccell, seed, layer, px_um, ox_um, oy_um, ss, tile_px,
                  gx_step, gtab, opac, tile_lo, tile_hi, out_t, out_g):
     """Per pixel: mean of exp(−s_k Λ) and of g(s_k Λ) over sub-samples, k = clumps covering."""

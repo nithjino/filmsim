@@ -194,8 +194,7 @@ def search(xp, v, at):
         step //= 2
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def _interp(x, xp, fp, slope, out):
     """``xp``, ``fp``, ``slope``: from ``table``."""
     for b in prange((x.shape[0] + BLOCK - 1) // BLOCK):

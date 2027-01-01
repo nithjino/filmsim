@@ -138,8 +138,7 @@ def _cubic(t):
     return (-0.5 * t + t2 - 0.5 * t3, 1.0 - 2.5 * t2 + 1.5 * t3, 0.5 * t + 2.0 * t2 - 1.5 * t3, 0.5 * (t3 - t2))
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _remap(img, table, u_step, scale):
     h, w, nc = img.shape
     out = np.zeros((h, w, nc), np.float32)

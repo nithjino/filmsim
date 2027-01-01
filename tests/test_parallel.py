@@ -13,15 +13,13 @@ import numpy as np
 import pytest
 
 import test_tiles
-from filmsim import parallel
+from filmsim import fast, parallel
 from filmsim.presets.library import Library
 from filmsim.render import physical, tiles
 from filmsim.render.interface import Cancelled, CancelToken, Rect
 from filmsim.sim import dye
 from filmsim.sim.pipeline import prepare
 from test_tiles import picture, session
-
-needs_openmp = pytest.mark.skipif(not parallel._numba_allows_threads(), reason="without OpenMP work isn't shared out, see docs/install.md")
 
 
 @pytest.fixture(scope="module")
@@ -50,11 +48,9 @@ def test_threads_give_the_same_picture(lib, monkeypatch, threads, stock, dev, ou
     many = render(lib, rs)
     monkeypatch.setattr(parallel, "workers", lambda: 1)
     one = render(lib, rs)
-    # without OpenMP numba's own loops share the work, which rounds the last digit differently here and there
-    assert np.array_equal(many, one) if parallel._numba_allows_threads() else np.allclose(many, one, rtol=0, atol=1e-6)
+    assert np.array_equal(many, one)
 
 
-@needs_openmp
 def test_work_is_really_shared(threads):
     seen, all_there = set(), threading.Barrier(4, timeout=10)
 
@@ -182,7 +178,23 @@ ts = [threading.Thread(target=lambda: [fast.interp(x, xp, xp) for _ in range(150
     assert r.returncode == 0, r.stderr[-500:]
 
 
-def test_every_numba_loop_takes_turns():
+def test_nothing_waits_for_a_loop_that_takes_long(threads, monkeypatch):
+    """Neither for numba's, where its scheduler can't run two at once, nor for the shared threads."""
+    monkeypatch.setattr(parallel, "_numba_allows_threads", lambda: False)
+    x, xp = np.linspace(0, 1, 1000, dtype=np.float32).reshape(10, 100), np.linspace(0, 1, 9)
+    want, done = fast.interp(x, xp, xp), threading.Event()
+    busy = threading.Thread(target=lambda: parallel.each(lambda _: done.wait(20), range(8), long=True))
+    busy.start()
+    with parallel._turn:
+        assert np.allclose(fast.interp(x, xp, xp), want, atol=1e-6)
+        assert parallel.each(lambda i: i, range(8)) == list(range(8)) and busy.is_alive()
+    done.set()
+    busy.join()
+
+
+def test_every_numba_loop_can_run_beside_others():
     for p in Path(parallel.__file__).parent.rglob("*.py"):
-        for m in re.finditer(r"^(.*)\n@.*njit\(.*parallel=True.*\n(.*)", p.read_text(encoding="utf-8"), re.M):
-            assert m[1] == "@parallel.one_at_a_time" or "_touch" in m[2], f"{p.name}: {m[2]}"
+        text = p.read_text(encoding="utf-8")
+        assert "parallel=True" not in text or p.name == "parallel.py", p.name
+        for m in re.finditer(r"^(@.*)\ndef (\w+)(.*\n(?:(?: .*|\).*)?\n)*)", text, re.M):
+            assert "prange(" not in m[3] or m[1].startswith("@parallel.njit(") or m[2] == "_touch", f"{p.name}: {m[2]}"

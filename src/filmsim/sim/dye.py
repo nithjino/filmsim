@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from functools import cache, lru_cache
 
 import numpy as np
-from numba import njit, prange
+from numba import prange
 
 from .. import parallel
 from ..settings import SpectralGrid, spectral_grid
@@ -183,8 +183,7 @@ def _padded(wavelengths: int) -> int:
     return -(-wavelengths // 16) * 16
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True, fastmath=True, error_model="numpy")
+@parallel.njit(fastmath=True, error_model="numpy")
 def _multiply_three(q, ta, tb, tc, entries, per_unit, first, lit, out):
     """``_multiply`` for the usual three dyes and three channels, in one loop."""
     n, nk = q.shape[1], lit.shape[1]
@@ -208,8 +207,7 @@ def _multiply_three(q, ta, tb, tc, entries, per_unit, first, lit, out):
             out[i, 0], out[i, 1], out[i, 2] = s0, s1, s2
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True, fastmath=True, error_model="numpy")
+@parallel.njit(fastmath=True, error_model="numpy")
 def _multiply(q, tables, per_unit, first, lit, out):
     nl, n = q.shape
     nc, nk = lit.shape
@@ -318,8 +316,7 @@ def convolve(img: np.ndarray, kernel: np.ndarray) -> np.ndarray:
     return out
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True, fastmath=True)
+@parallel.njit(fastmath=True)
 def _convolve(img, kern, out):
     n = kern.shape[0]
     h, w = out.shape

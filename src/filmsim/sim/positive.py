@@ -41,7 +41,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import numpy as np
-from numba import njit, prange
+from numba import prange
 
 from .. import parallel
 from . import colour
@@ -57,8 +57,7 @@ BRADFORD = np.array([[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.03
 LUT_START, LUT_STEP, LUT_SIZE = -0.24, 0.12, 43  # density above clear film: −0.24 to 4.8
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _lookup(d, table, start, step, out):
     n = table.shape[0]
     for i in prange(d.shape[0]):

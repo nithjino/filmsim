@@ -73,8 +73,7 @@ def poisson(lam, k, i):
     return n
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH - {"contract"}, error_model="numpy")  # with it, the last digit depends on how many threads there are
 def _normal_field(h, w, x0, y0, seed, stream, out):
     """``normal(key(seed, stream, x, y), 0)`` per pixel: the same random numbers, turned into normals in single precision."""
     one, tau = np.float32(1.0), np.float32(2.0 * math.pi)

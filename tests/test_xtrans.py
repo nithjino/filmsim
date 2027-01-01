@@ -219,9 +219,6 @@ def test_shared_out_even_with_numbas_simplest_scheduler(monkeypatch):
     monkeypatch.setattr(parallel, "_pool", lambda n: pools.append(n) or real(n))
     xtrans.demosaic(np.full((400, 600), 1000, np.uint16), CFA, np.eye(3))
     assert set(pools) == {4}
-    pools.clear()
-    parallel.each(lambda i: i, range(8))
-    assert not pools
 
 
 # ---------------------------------------------------------------- which one is used
@@ -276,3 +273,16 @@ def test_libraw_takes_over_for_what_is_not_known(dngs, monkeypatch):
     assert ours.shape == libraw.shape and (ours != libraw).any(-1).mean() < 0.01
     with pytest.raises(ValueError, match="pattern"):
         xtrans.demosaic(np.zeros((60, 60), np.uint16), np.tile([[0, 1], [1, 2]], (3, 3)), np.eye(3))
+
+
+def test_a_camera_that_only_its_dng_describes(dngs):
+    """Such as a phone's.  Both decodes have to show the same colours, or a white balance would change more than the light."""
+    use(True)
+    s = raw_io.open_source(dngs["colour edges", ONE_TILE])
+    with rawpy.imread(str(s.path)) as raw:
+        assert not raw.rgb_xyz_matrix.any()  # LibRaw doesn't know it
+    plain, filtered = s.plain(), raw_io._apply_filter(s.unfiltered(), np.ones(3), float(s.daylight.min()), s.to_srgb)
+    assert np.abs(plain - filtered)[16:-16, 16:-16].mean() < 0.005
+    assert raw_io.load_image(s.path, "as_shot", highlights="blend").data.shape == (259, 257, 3)
+    warm = s.gains(raw_io.WhiteBalance("temperature", temperature_k=3200))
+    assert warm[0] < 1 < warm[2]

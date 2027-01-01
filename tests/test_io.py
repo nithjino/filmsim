@@ -151,6 +151,26 @@ def test_profiles_as_other_programs_write_them():
     assert read_profile(b"no profile") is None
 
 
+def test_16_bits_with_a_profile_that_has_a_table(tmp_path, monkeypatch):
+    rgb = np.random.default_rng(1).uniform(0.1, 0.6, (40, 60, 3)).astype(np.float32)
+    p = save_image(tmp_path / "a.tif", rgb, colourspace="Display P3")
+    monkeypatch.setattr("filmsim.io.raw.read_profile", lambda icc: None)  # as if it were one
+    im = load_image(p)
+    assert im.note == "" and np.abs(linear_to_srgb(im.data) - rgb).max() < 0.01
+
+
+@pytest.mark.parametrize("bits", [8, 16])
+@pytest.mark.parametrize("kind", ["cielab", "icclab"])
+def test_lab_tiffs(tmp_path, kind, bits):
+    lab = np.array([54.29, 80.81, 69.89])  # sRGB's red, seen from D50
+    full = 100 * (1 if bits == 8 or kind == "cielab" else 65535 / 65280)
+    stored = np.round([lab[0] / full * (2**bits - 1), *(lab[1:] + (0 if kind == "cielab" else 128)) * (1 if bits == 8 else 256)])
+    a = np.broadcast_to(stored.astype(np.int64).astype(f"u{bits // 8}"), (40, 60, 3))
+    tifffile.imwrite(tmp_path / "a.tif", a, photometric=kind, byteorder=">")
+    im = load_image(tmp_path / "a.tif")
+    assert im.note == "" and im.data.mean(axis=(0, 1)) == pytest.approx([1, 0, 0], abs=0.01 if bits == 8 else 0.001)
+
+
 @pytest.mark.parametrize("how", ["cmyk", "palette", "white is zero", "two colours", "32 bits"])
 def test_unusual_tiffs(tmp_path, how):
     p, want = tmp_path / "a.tif", [0.2, 0.4, 0.6]

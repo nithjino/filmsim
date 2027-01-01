@@ -358,7 +358,7 @@ def _xyz_matrix(camera_to_srgb: np.ndarray) -> np.ndarray:
 def scale(raw: np.ndarray, cfa: np.ndarray, black: int, mul) -> np.ndarray:
     out = np.empty(raw.shape, np.uint16)
     mul = np.asarray(mul, np.float32)
-    parallel.strips(lambda s: _scale(raw, cfa, black, mul, out, s.start, s.stop), raw.shape[0], raw.size, plain=True)
+    parallel.strips(lambda s: _scale(raw, cfa, black, mul, out, s.start, s.stop), raw.shape[0], raw.size)
     return out
 
 
@@ -373,7 +373,7 @@ def demosaic(mosaic: np.ndarray, cfa: np.ndarray, camera_to_srgb: np.ndarray, ti
     out = np.empty((h, w, 3), np.uint16)
     step = tile - 2 * margin
     corners = [(y, x) for y in range(EDGE, h - EDGE - 2 * margin, step) for x in range(EDGE, w - EDGE - 2 * margin, step)]
-    parallel.each(lambda c: _tile(mosaic, cfa, hexes, sgrow, sgcol, xyz, CUBE_ROOT, c[0], c[1], tile, margin, out), corners, plain=True)
+    parallel.each(lambda c: _tile(mosaic, cfa, hexes, sgrow, sgcol, xyz, CUBE_ROOT, c[0], c[1], tile, margin, out), corners)
     _border(mosaic, cfa, out)
     return out
 
@@ -414,17 +414,17 @@ def decode(raw, wb, to_srgb: bool, half_size: bool, turns: int, path=None) -> np
         return None
     if to_srgb:
         m = np.asarray(camera_to_srgb, F)
-        parallel.strips(lambda s: _to_srgb(rgb[s], m), rgb.shape[0], rgb.size, plain=True)
+        parallel.strips(lambda s: _to_srgb(rgb[s], m), rgb.shape[0], rgb.size)
     rgb = np.rot90(rgb, turns)
     h, w, _ = rgb.shape
     if half_size:
         out = np.empty(((h + 1) // 2, (w + 1) // 2, 3), F)
-        parallel.strips(lambda s: _half(rgb, out, s.start, s.stop), out.shape[0], rgb.size, plain=True)
+        parallel.strips(lambda s: _half(rgb, out, s.start, s.stop), out.shape[0], rgb.size)
     else:
         out = np.empty((h, w, 3), F)
 
         def copy(s):
             out[s] = rgb[s]
 
-        parallel.strips(copy, h, rgb.size, plain=True)
+        parallel.strips(copy, h, rgb.size)
     return out

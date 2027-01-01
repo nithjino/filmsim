@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
-from numba import njit, prange
+from numba import prange
 
 from .. import parallel
 from ..settings import performance
@@ -175,8 +175,7 @@ def _poisson_steps(mean: float) -> np.ndarray:
     return np.floor(np.clip(np.array(out) * 2.0**53 - 0.5, 0.0, 2.0**53)).astype(np.uint64)
 
 
-@parallel.one_at_a_time
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _count(lam_cell, cx_lo, cy_lo, ncx, seed, stream, out):
     """Grains (or clumps) in each cell."""
     for n in prange(out.size):
