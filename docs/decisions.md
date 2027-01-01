@@ -1006,7 +1006,7 @@ under "Start here".
 ### Engine and scope
 
 - **The engine lives in `src/filmsim/sim/`** (headless). `render/physical.py`
-  wraps it in the Renderer protocol.
+  renders pictures with it.
 - **The physical renderer handles film stocks whose emulsion layers all form
   `silver`, with `scan` output.** That covers single- and multi-layer B&W,
   negative or reversal-processed. Colour dyes (Phase 3), paper stocks and print

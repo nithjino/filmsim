@@ -1,6 +1,8 @@
 """Make the neutral ("debias") films: grain and development of ordinary film, with the colours and tones of the RAW.
 
-    python tools/make_debias_stocks.py [id ...]
+    python tools/make_debias_stocks.py [--fit [id …]]
+
+``--fit`` fits the grains again, which now finds others than the stored ones; otherwise the stored result in ``film_data/<id>.fit.json`` is used.
 
 Three things give a film its own colours and tones, and each is made neutral here:
 
@@ -20,12 +22,10 @@ from __future__ import annotations
 import copy
 import json
 import math
-import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
-from preset_groups import format_preset
+from preset_groups import ROOT, development, format_preset, sampled, to_fit
 
 from filmsim.presets.library import write_atomic
 from filmsim.schema.models import Development, Scan, Stock
@@ -38,7 +38,7 @@ from filmsim.sim.positive import view
 from filmsim.sim.printing import EDGE_NM, FILTER_EDGES
 from filmsim.sim.scan import LUMA, set_up
 
-ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "tools/film_data"
 ISO = 100
 WL = np.arange(380, 781, 5)
 STOPS = np.linspace(-6.0, 3.5, 39)  # around mid-grey, for the fit
@@ -70,14 +70,6 @@ FILMS = (
     Film("generic-debias-100", "Generic debias 100", "colour_negative", "c41-standard", 3.2, 0.6, 5.0, (0.85, 0.55, 0.38, 0.28), (12.0, 5.0, 2.5, 1.5), 200.0, 1.4, (8.0, 3.0, 1.0, 0.0)),
     Film("generic-debias-slide-100", "Generic debias slide 100", "colour_reversal", "e6-standard", 3.8, 1.0, 8.0, (0.6, 0.45, 0.35, 0.28), (1.0, 1.0, 1.0, 1.0), 25.0, 2.0),
 )
-
-
-def development(pid: str) -> Development:
-    return Development.model_validate(json.loads((ROOT / f"presets/development/{pid}.json").read_text(encoding="utf-8")))
-
-
-def sampled(v: np.ndarray) -> dict:
-    return {"model": "sampled", "start_nm": 380, "step_nm": 5, "values": [float(f"{x:.6g}") if x > 1e-6 else 0.0 for x in v]}
 
 
 def layers_see() -> tuple[np.ndarray, np.ndarray]:
@@ -122,7 +114,7 @@ def layer(film: Film, lid: str, label: str, sensitivity: np.ndarray, dye: dict) 
     pops = [{"id": f"p{i + 1}", "mean_diameter_um": d, "log_sigma": 0.5, "per_um2": 1.0, "quantum_efficiency": 0.1, "hits_to_develop": 4,
              "aspect_ratio": film.aspects[i], "dye_limit": film.dye_limits[i]} for i, d in enumerate(film.sizes)]
     return {"id": lid, "role": "emulsion", "label": label, "thickness_um": 8.0 if film.process == "bw_negative" else 4.0,
-            "sensitivity": {"native_blue": 0.0, "sensitised": sampled(sensitivity)},
+            "sensitivity": {"native_blue": 0.0, "sensitised": sampled(sensitivity, 6, 1e-6)},
             "grain": {"shape": "cubic", "fog_probability": 0.001, "populations": pops},
             "response": {"mode": "emergent"},
             "dye": dye | {"max_density": film.max_density, "cloud_radius_um": film.cloud_um, "masking_coupler": None},
@@ -139,7 +131,7 @@ def blank(film: Film) -> dict:
         top = max(s.max() for s in channels)
         lo, hi = (1.0 / (1.0 + np.exp(-(WL - e) / EDGE_NM)) for e in FILTER_EDGES)
         rows = (("blue", "yellow", channels[2], 1.0 - lo), ("green", "magenta", channels[1], lo * (1.0 - hi)), ("red", "cyan", channels[0], hi))
-        layers = [layer(film, i, f"{i.capitalize()}-sensitive, forms {dye} dye", s / top, {"forms": dye, "spectral_density": sampled(d)}) for i, dye, s, d in rows]
+        layers = [layer(film, i, f"{i.capitalize()}-sensitive, forms {dye} dye", s / top, {"forms": dye, "spectral_density": sampled(d, 6, 1e-6)}) for i, dye, s, d in rows]
     out = {"schema_version": 1, "type": "stock", "id": film.id, "name": film.name, "inherits": None, "kind": "film", "process_type": film.process, "box_iso": ISO,
            "base": {"material": "triacetate", "thickness_um": 125, "base_density": 0.05, "antihalation": {"type": "dyed_base", "strength": 0.7},
                     "halation": {"mode": "derived", "back_reflectance": 0.04}},
@@ -162,7 +154,8 @@ def scanned(stock: dict, dev: Development, stops: np.ndarray) -> tuple[np.ndarra
     return (0.18 * 10.0 ** ((above * su.slope) @ su.matrix.T - su.shift) - black) * 0.18 / (0.18 - black), ref.gamma
 
 
-def fitted(film: Film) -> dict:
+def fitted(film: Film) -> dict[str, list]:
+    """What the fit finds for the populations, the same in every layer."""
     stock, dev = blank(film), development(film.development)
     n = len(film.sizes)
     slide = film.process == "colour_reversal"
@@ -211,12 +204,21 @@ def fitted(film: Film) -> dict:
         for lay in stock["layers"]:
             for p in lay["grain"]["populations"]:
                 p["per_um2"] = float(f"{p['per_um2'] * (got / film.rms) ** 2:.4g}")
-    return stock
+    return {k: [p[k] for p in stock["layers"][0]["grain"]["populations"]] for k in ("log_sigma", "per_um2", "quantum_efficiency")}
 
 
 def main() -> None:
-    for film in FILMS if len(sys.argv) < 2 else [f for f in FILMS if f.id in sys.argv]:
-        stock = fitted(film)
+    refit = to_fit([f.id for f in FILMS])
+    for film in FILMS:
+        if refit and film.id not in refit:
+            continue
+        path = DATA / f"{film.id}.fit.json"
+        if film.id in refit:
+            path.write_text(json.dumps(fitted(film), indent=1) + "\n", encoding="utf-8", newline="\n")
+        stock, fit = blank(film), json.loads(path.read_text(encoding="utf-8"))
+        for lay in stock["layers"]:
+            for i, p in enumerate(lay["grain"]["populations"]):
+                p |= {k: v[i] for k, v in fit.items()}
         write_atomic(ROOT / "presets/stocks" / f"{film.id}.json", format_preset(stock))
         clear_cache()
         dev = development(film.development)

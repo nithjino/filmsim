@@ -25,11 +25,11 @@ from __future__ import annotations
 
 import json
 import math
-import sys
 from dataclasses import dataclass
 
 import make_colour_stocks as cs
 import numpy as np
+import preset_groups
 from make_colour_stocks import (
     AREA,
     DATA,
@@ -37,12 +37,10 @@ from make_colour_stocks import (
     GRID,
     LAYERS,
     RGB,
-    ROOT,
     SHARES,
     SPREAD_UM,
-    sampled,
 )
-from preset_groups import format_preset
+from preset_groups import ROOT, format_preset, sampled, to_fit
 
 from filmsim.presets.library import write_atomic
 from filmsim.schema.models import Development, Stock
@@ -53,6 +51,7 @@ from filmsim.sim.emulsion import neutral_phi
 from filmsim.sim.fit import nelder_mead
 from filmsim.sim.grain import LN10, coupler_supply
 from filmsim.sim.pipeline import clear_cache, covering, mean_density, prepare
+from filmsim.sim.positive import dyes_for
 
 DYE = {"R": "C", "G": "M", "B": "Y"}  # the layer that records a colour → its dye
 FOG = 0.005  # grains the first developer develops without light (assumed; pushing raises it, which lowers D-max)
@@ -150,17 +149,11 @@ def dye_amounts(data: dict) -> tuple[np.ndarray, np.ndarray]:
 def amounts_for(data: dict, want: np.ndarray) -> np.ndarray:
     """Dye, spread evenly, that gives these Status A densities above D-min."""
     spectra = np.array([dyes(data)[c] for c in RGB])
-    q = want.copy()
-    for _ in range(30):
-        step = 1e-3
-        f = status_a(q @ spectra)
-        jac = np.stack([(status_a((q + step * e) @ spectra) - f) / step for e in np.eye(3)], axis=2)
-        q = q + np.linalg.solve(jac, (want - f)[..., None])[..., 0]
-    return np.maximum(q, 0.0)
+    return np.maximum(dyes_for(lambda q: status_a(q @ spectra), want), 0.0)
 
 
 def development(name: str = "velvia-50") -> Development:
-    return Development.model_validate(json.loads((ROOT / f"presets/development/{FILMS[name].process}.json").read_text(encoding="utf-8")))
+    return preset_groups.development(FILMS[name].process)
 
 
 def stock(name: str, data: dict, fit: dict) -> dict:
@@ -375,7 +368,7 @@ def fit_film(name: str, data: dict) -> dict:
 
 
 def main() -> None:
-    refit = sys.argv[2:] or list(FILMS) if "--fit" in sys.argv else []
+    refit = to_fit(FILMS)
     for name, film in FILMS.items():
         if refit and name not in refit:
             continue  # so that films can be fitted at the same time

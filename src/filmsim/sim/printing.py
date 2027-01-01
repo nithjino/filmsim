@@ -256,7 +256,7 @@ class Printer:
         # film models are kept by ``prepare``, so the same film is the same object; all perfect negatives are alike
         film = normal.stock.box_iso if isinstance(normal, PerfectNegative) else normal
         how = e.illuminant, e.diffusion, self.viewing.model_dump_json()
-        for paper, known, known_how, pack in _PACKS:
+        for paper, known, known_how, pack in list(_PACKS):  # a copy: an export and a preview may both be here
             if paper is self.paper and (known is film or isinstance(known, float | int) and known == film) and known_how == how:
                 return pack
         pack = self._neutral_pack(densities(normal, np.array([mid])), normal)

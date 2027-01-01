@@ -252,3 +252,19 @@ def test_a_file_that_is_no_preset_is_listed_as_broken(text):
 def test_values_of_the_wrong_kind_are_errors_of_that_preset(make_lib, body):
     res = make_lib(child("x", "gold-200-style", **body), with_builtins=True).resolve("x")
     assert not res.ok and any(i.is_error for i in res.issues)
+
+
+def test_numbers_that_are_none(make_lib, colour_neg):
+    lib = make_lib(colour_neg)
+    lib.get(colour_neg["id"]).data["layers"][0]["response"] = {"mode": "target", "points": [[-4, 0.1], [-2, float("nan")], [0, 2.0]]}
+    r = lib.resolve(colour_neg["id"])
+    assert r.model is None and any("finite" in i.message for i in r.issues)
+
+
+def test_curve_file_outside_the_presets_folder(make_lib, colour_neg, tmp_path):
+    f = tmp_path / "elsewhere.csv"
+    f.write_text("nm,value\n380,0\n550,1\n780,0\n")
+    layer = next(lay for lay in colour_neg["layers"] if lay["role"] == "emulsion")
+    layer["sensitivity"]["sensitised"] = {"model": "file", "path": str(f), "column": "value"}
+    r = make_lib(colour_neg).resolve(colour_neg["id"])
+    assert r.model is not None and any("only works on this computer" in i.message for i in r.issues)

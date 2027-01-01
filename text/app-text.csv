@@ -590,30 +590,30 @@ app,gui/panels/render.py line 63,Exports with {CHOICE_LABELS[g]} grain{why},,td4
 app,gui/panels/stock.py line 89,Reset to parent,,t69fd60ba
 app,gui/panels/stock.py line 106,"from {t.provenance(self.path + ('mode',))}",,t213d3905
 app,gui/panels/stock.py line 112,{self.path[-1]} > {mode},,t9ec0b23f
-app,gui/panels/stock.py line 156,Select a layer:,,t3eae863e
-app,gui/panels/stock.py line 181,Response (characteristic curve),,t13b64588
-app,gui/panels/stock.py line 194,MTF (switched on above the layers),,tb3d744e8
-app,gui/panels/stock.py line 200,Spacer: makes the layers below softer when MTF is derived,,t74bd145b
-app,gui/panels/stock.py line 230,log₁₀ H (lux·s),,t1bff0fd6
-app,gui/panels/stock.py line 265,"Dashed: this layer on its own
-",,taf7abd3d
-app,gui/panels/stock.py line 266,Emergent mode: the curve comes from the grains,,tf8d7cd07
-app,gui/panels/stock.py line 268,Target mode: grains are fitted to these points,,tc8c6702c
-app,gui/panels/stock.py line 284,Gathers some of the grains into clumps. Maximum density stays the same,,t1ae54ca4
-app,gui/panels/stock.py line 307,Toggle grain clumping,,t6faba818
-app,gui/panels/stock.py line 318,Dye spectral density,,t731f2726
-app,gui/panels/stock.py line 319,Masking coupler (orange mask),,ta601a6f7
-app,gui/panels/stock.py line 326,Mask spectral density,,t7671d0c7
-app,gui/panels/stock.py line 343,Toggle masking coupler,,t4684ef8e
-app,gui/panels/stock.py line 376,Population {pid} sensitised response,,t01d0f59c
-app,gui/panels/stock.py line 388,Population '{self.pid}' has its own spectral sensitivity,,taf632864
-app,gui/panels/stock.py line 401,Toggle population sensitivity,,t3322f030
-app,gui/panels/stock.py line 415,accurate light path,,tc8d58bd7
-app,gui/panels/stock.py line 416,exposed through the base (redscale),,t9183d6d1
-app,gui/panels/stock.py line 466,exposure time on film,,td122ead0
-app,gui/panels/stock.py line 480,MTF on (all layers),,tbbfa5684
-app,gui/panels/stock.py line 529,Film format (session): sets the grain scale,,ta3c9c087
-app,gui/panels/stock.py line 531,Stock && base,,t7e0f02c8
+app,gui/panels/stock.py line 153,Select a layer:,,t3eae863e
+app,gui/panels/stock.py line 178,Response (characteristic curve),,t13b64588
+app,gui/panels/stock.py line 191,MTF (switched on above the layers),,tb3d744e8
+app,gui/panels/stock.py line 197,Spacer: makes the layers below softer when MTF is derived,,t74bd145b
+app,gui/panels/stock.py line 227,log₁₀ H (lux·s),,t1bff0fd6
+app,gui/panels/stock.py line 263,"Dashed: this layer behind the ones above it, without couplers
+",,t8a1e440a
+app,gui/panels/stock.py line 264,Emergent mode: the curve comes from the grains,,tf8d7cd07
+app,gui/panels/stock.py line 266,Target mode: grains are fitted to these points,,tc8c6702c
+app,gui/panels/stock.py line 282,Gathers some of the grains into clumps. Maximum density stays the same,,t1ae54ca4
+app,gui/panels/stock.py line 305,Toggle grain clumping,,t6faba818
+app,gui/panels/stock.py line 316,Dye spectral density,,t731f2726
+app,gui/panels/stock.py line 317,Masking coupler (orange mask),,ta601a6f7
+app,gui/panels/stock.py line 324,Mask spectral density,,t7671d0c7
+app,gui/panels/stock.py line 341,Toggle masking coupler,,t4684ef8e
+app,gui/panels/stock.py line 374,Population {pid} sensitised response,,t01d0f59c
+app,gui/panels/stock.py line 386,Population '{self.pid}' has its own spectral sensitivity,,taf632864
+app,gui/panels/stock.py line 399,Toggle population sensitivity,,t3322f030
+app,gui/panels/stock.py line 413,accurate light path,,tc8d58bd7
+app,gui/panels/stock.py line 414,exposed through the base (redscale),,t9183d6d1
+app,gui/panels/stock.py line 464,exposure time on film,,td122ead0
+app,gui/panels/stock.py line 478,MTF on (all layers),,tbbfa5684
+app,gui/panels/stock.py line 528,Film format (session): sets the grain scale,,ta3c9c087
+app,gui/panels/stock.py line 530,Stock && base,,t7e0f02c8
 app,gui/panels/stock.py line 564,Add {role} layer,,t870314c9
 app,gui/panels/stock.py line 573,Duplicate layer {lid},,te981079d
 app,gui/panels/stock.py line 581,Delete layer {lid},,t38e1522b
@@ -673,20 +673,20 @@ app,gui/render_controller.py line 540,Preview up to date ({time.monotonic() - se
 app,gui/widgets/coupler_matrix.py line 29,DIR coupler {frm} > {to},,t81ca691d
 app,gui/widgets/coupler_matrix.py line 49,Share of developed grains at which the coupler is mostly used up,,t2cb461b9
 app,gui/widgets/coupler_matrix.py line 50,runs out at,,t730f3e9e
-app,gui/widgets/coupler_matrix.py line 71,"Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell to edit",,t6959836b
-app,gui/widgets/coupler_matrix.py line 109,"{e.get('strength', 0):g}
+app,gui/widgets/coupler_matrix.py line 79,"Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell or press Return to edit",,t29f7b482
+app,gui/widgets/coupler_matrix.py line 118,"{e.get('strength', 0):g}
 {e.get('spread_um', 0):g} µm",,t6769afa2
-app,gui/widgets/coupler_matrix.py line 112,"strength {e.get('strength')}, spread {e.get('spread_um')} µm",,tde704990
-app,gui/widgets/coupler_matrix.py line 113,"
+app,gui/widgets/coupler_matrix.py line 121,"strength {e.get('strength')}, spread {e.get('spread_um')} µm",,tde704990
+app,gui/widgets/coupler_matrix.py line 122,"
 from {t.provenance(path + ('strength',))}",,t8a92741c
-app,gui/widgets/coupler_matrix.py line 113,", runs out at {e['runs_out_at']}",,t0fc01efc
-app,gui/widgets/coupler_matrix.py line 134,Remove coupler {a} > {b},,t94111b45
-app,gui/widgets/coupler_matrix.py line 138,Set coupler {a} > {b},,ta1d37215
-app,gui/widgets/curve_editor.py line 139,drag points | double-click to add | right click to delete,,t246984b4
-app,gui/widgets/curve_editor.py line 140,{theme.QUIET} font-size: 9pt;,,t079293f4
-app,gui/widgets/curve_editor.py line 145,↺ reset to parent,,tc5925dd9
-app,gui/widgets/curve_editor.py line 151,Points of the curve,,t75de02fb
-app,gui/widgets/curve_editor.py line 189,Edit curve points,,t15624922
+app,gui/widgets/coupler_matrix.py line 122,", runs out at {e['runs_out_at']}",,t0fc01efc
+app,gui/widgets/coupler_matrix.py line 143,Remove coupler {a} > {b},,t94111b45
+app,gui/widgets/coupler_matrix.py line 147,Set coupler {a} > {b},,ta1d37215
+app,gui/widgets/curve_editor.py line 140,drag points | double-click to add | right click to delete,,t246984b4
+app,gui/widgets/curve_editor.py line 141,{theme.QUIET} font-size: 9pt;,,t079293f4
+app,gui/widgets/curve_editor.py line 146,↺ reset to parent,,tc5925dd9
+app,gui/widgets/curve_editor.py line 152,Points of the curve,,t75de02fb
+app,gui/widgets/curve_editor.py line 190,Edit curve points,,t15624922
 app,gui/widgets/film_format.py line 26,Frame {fmt.label}: {long_mm:g} × {short_mm:g} mm of film,,tbafbbeb3
 app,gui/widgets/film_format.py line 28,Open an image to see how much film each pixel covers,,t2b02bae6
 app,gui/widgets/film_format.py line 33,"Image {w} × {h} px > {um:.1f} µm of film per pixel at full size, {um / preview_scale:.0f} µm in the preview (scale {preview_scale:g})",,ta4b61a74
@@ -720,8 +720,9 @@ app,gui/widgets/image_strip.py line 367,Add all to the batch,,t77608177
 app,gui/widgets/image_strip.py line 371,Copy settings to the selected images,,tf3fa13cb
 app,gui/widgets/image_strip.py line 373,Copy settings of {self._current.name} to {(others[0].name if len(others) == 1 else f'{len(others)} images')},,ted48d713
 app,gui/widgets/image_strip.py line 376,"Film, development, output and render settings of the open image. Exposure, tone, white balance and lens stay as they are",,t0219255f
-app,gui/widgets/layer_stack.py line 165,{lay.get('id')} · {role},,t0d729c78
-app,gui/widgets/layer_stack.py line 171,"{lay.get('thickness_um', '?')} µm",,t9fade792
+app,gui/widgets/layer_stack.py line 97,"{lay.get('id')}, {lay.get('role')}, {lay.get('label') or ''}",,t093e1ca8
+app,gui/widgets/layer_stack.py line 185,{lay.get('id')} · {role},,t0d729c78
+app,gui/widgets/layer_stack.py line 191,"{lay.get('thickness_um', '?')} µm",,t9fade792
 app,gui/widgets/lens_picker.py line 28,{p.name}  (measured at crop factor {p.crop_factor:g}),,tf94e8754
 app,gui/widgets/lens_picker.py line 55,"Download the Lensfun database as a zip in your browser. Extract it, then choose its folder with Folder…",,tab483a25
 app,gui/widgets/lens_picker.py line 59,"Choose the folder of a Lensfun database, such as the extracted download",,t7d45d62a
@@ -774,22 +775,22 @@ app,gui/widgets/preview.py line 397,Drag the divider. Before: Image before film 
 app,gui/widgets/preview.py line 399,"Red = full white in the film picture
 Blue = full black in the film picture
 Magenta = clipped in the RAW",,tc3a3c392
-app,gui/widgets/spectral_editor.py line 77,How the curve is described,,tb739b570
-app,gui/widgets/spectral_editor.py line 83,Reset this curve to the parent's,,t77836f01
-app,gui/widgets/spectral_editor.py line 121,"Sampled on the app grid, click and drag on the plot to draw values",,t0af167d0
-app,gui/widgets/spectral_editor.py line 139,Inline the referenced CSV as a sampled curve (portable preset),,t053e7712
-app,gui/widgets/spectral_editor.py line 189,"from {t.provenance(self.path + ('model',))}",,td3dbd43a
-app,gui/widgets/spectral_editor.py line 190,{theme.QUIET} font-style: italic;,,t11fa2819
-app,gui/widgets/spectral_editor.py line 207,{m.description} Range {m.hard_min:g}–{m.hard_max:g},,t23458350
-app,gui/widgets/spectral_editor.py line 243,Curve model > {model},,t47fb1f29
-app,gui/widgets/spectral_editor.py line 259,Draw sampled curve,,tf1637399
-app,gui/widgets/spectral_editor.py line 277,Set curve file,,te7d1e9c2
-app,gui/widgets/spectral_editor.py line 286,Embed curve file,,t406eff88
-app,gui/widgets/spectral_overview.py line 30,sensitivity / transmittance,,ta808b4c3
-app,gui/widgets/spectral_overview.py line 35,"logarithmic scale, as in datasheets",,t5296ca48
-app,gui/widgets/spectral_overview.py line 36,"Log10 of the sensitivity per photon, datasheets use sensitivity per energy, where blue is slightly lower",,t587d13f3
-app,gui/widgets/spectral_overview.py line 39,Solid: layer sensitivity · dashed: with the layers above · dotted: filter transmittance,,td59984bf
-app,gui/widgets/spectral_overview.py line 48,log10 of sensitivity / transmittance,,t606376be
+app,gui/widgets/spectral_editor.py line 78,How the curve is described,,tb739b570
+app,gui/widgets/spectral_editor.py line 84,Reset this curve to the parent's,,t77836f01
+app,gui/widgets/spectral_editor.py line 122,"Sampled on the app grid, click and drag on the plot to draw values",,t0af167d0
+app,gui/widgets/spectral_editor.py line 140,Inline the referenced CSV as a sampled curve (portable preset),,t053e7712
+app,gui/widgets/spectral_editor.py line 190,"from {t.provenance(self.path + ('model',))}",,td3dbd43a
+app,gui/widgets/spectral_editor.py line 191,{theme.QUIET} font-style: italic;,,t11fa2819
+app,gui/widgets/spectral_editor.py line 208,{m.description} Range {m.hard_min:g}–{m.hard_max:g},,t23458350
+app,gui/widgets/spectral_editor.py line 244,Curve model > {model},,t47fb1f29
+app,gui/widgets/spectral_editor.py line 260,Draw sampled curve,,tf1637399
+app,gui/widgets/spectral_editor.py line 278,Set curve file,,te7d1e9c2
+app,gui/widgets/spectral_editor.py line 287,Embed curve file,,t406eff88
+app,gui/widgets/spectral_overview.py line 31,sensitivity / transmittance,,ta808b4c3
+app,gui/widgets/spectral_overview.py line 36,"logarithmic scale, as in datasheets",,t5296ca48
+app,gui/widgets/spectral_overview.py line 37,"Log10 of the sensitivity per photon, datasheets use sensitivity per energy, where blue is slightly lower",,t587d13f3
+app,gui/widgets/spectral_overview.py line 40,Solid: layer sensitivity · dashed: with the layers above · dotted: filter transmittance,,td59984bf
+app,gui/widgets/spectral_overview.py line 49,log10 of sensitivity / transmittance,,t606376be
 app,gui/widgets/start_page.py line 17,or drop photos or a folder here,,t89287432
 app,gui/widgets/start_page.py line 23,Use the test chart,,t70fefb05
 app,gui/widgets/start_page.py line 25,"Try films without a photo: colour patches, greys and a colour wheel",,t0177b41d
@@ -930,44 +931,45 @@ message,presets/resolve.py line 142,"layer_order is missing {', '.join(map(str, 
 message,presets/resolve.py line 144,"layer_order names unknown layer(s) {', '.join(unknown)}",,tf3f11924
 message,presets/session.py line 156,"layer override for {lid!r}, which is not a layer of stock {st.id!r}",,t6afaaf97
 message,presets/session.py line 162,film stock {st.id!r} is a paper stock,,tcca1be0e
-message,presets/validate.py line 119,"infrared sensitivity must start at {grid.end_nm + grid.step_nm:g} nm, in steps of {grid.step_nm:g} nm",,td1b67248
-message,presets/validate.py line 123,sampled curve has {len(vals)} values from {start} nm step {step} nm; the grid is {grid.count} values from {grid.start_nm:g} nm step {grid.step_nm:g} nm,,t6ae71e2e
-message,presets/validate.py line 133,curve file {p!r} not found in the preset search paths,,tf9f52698
-message,presets/validate.py line 155,duplicate layer id {dup!r},,t096bbf7b
-message,presets/validate.py line 159,a paper can't be passthrough: choose a scan to leave out the print,,t8ea1d3af
-message,presets/validate.py line 161,passthrough: the layers are not used,,tb94d5421
-message,presets/validate.py line 163,stock has no emulsion layer,,tf6eb85b3
-message,presets/validate.py line 176,duplicate population id {dup!r},,t40e98f8b
-message,presets/validate.py line 178,emulsion layer has no grain populations,,t4927849d
-message,presets/validate.py line 185,hits_to_develop < 1: every grain develops without exposure,,tb94c67af
-message,presets/validate.py line 189,log_sigma {s} is extreme (typical {LOG_SIGMA_EXTREME[0]}–{LOG_SIGMA_EXTREME[1]}),,t618721fa
-message,presets/validate.py line 195,tabular layer without an aspect_ratio: populations without their own use 8,,tb898835b
-message,presets/validate.py line 201,target curve points must increase in log H,,t50557d5d
-message,presets/validate.py line 203,target curve needs at least 2 points,,t4e35ca45
-message,presets/validate.py line 206,MTF points must increase in frequency,,tb9280328
-message,presets/validate.py line 214,a colour screen needs at least one colour,,te67f65a4
-message,presets/validate.py line 216,duplicate colour {dup!r},,t27a21bf6
-message,presets/validate.py line 218,a colour screen needs a silver image: every emulsion layer has to form silver,,taff3e483
-message,presets/validate.py line 232,duplicate coupler {key[0]} → {key[1]},,tb27197d4
-message,presets/validate.py line 237,coupler {end} unknown layer id {lid!r},,td77a4ed9
-message,presets/validate.py line 239,coupler {end} {lid!r} is not an emulsion layer,,te8db316d
-message,presets/validate.py line 246,colour stock has no layer forming {dye} dye,,t3bb95647
-message,presets/validate.py line 262,second set of published curves for {e.get('developer')!r},,t6195ddc6
-message,presets/validate.py line 269,two published curves have the same development time,,tbea39af2
-message,presets/validate.py line 273,"a published curve needs at least 2 points, increasing in log H",,tc7b50a37
-message,presets/validate.py line 302,"blue light will also expose this layer: no blue-blocking filter above it, and {blue_owners[-1]!r} above is meant to record blue",,t70be67df
-message,presets/validate.py line 315,mode 'scan' needs scan set and print null,,tbcb315e0
-message,presets/validate.py line 317,mode 'print' needs print set and scan null,,t6155b68f
-message,presets/validate.py line 323,unknown paper stock {ps!r},,tddd2dec5
-message,presets/validate.py line 325,"{ps!r} is a {e.type}, not a stock",,tc3f3557e
-message,presets/validate.py line 329,{ps!r} is not a paper stock (kind {kind!r}),,t6862e8a5
-message,presets/validate.py line 334,unknown development {pd!r},,t5243d088
-message,presets/validate.py line 336,"{pd!r} is a {e.type}, not a development",,t2a2fcf77
-message,presets/validate.py line 356,unknown {want} preset {ref!r},,t9fb9dfbe
-message,presets/validate.py line 358,"{ref!r} is a {e.type}, not a {want}",,t30ae8db3
-message,presets/validate.py line 361,white_balance 'custom' needs custom_wb multipliers,,te8f8b6dc
-message,presets/validate.py line 363,custom_wb multipliers must be above 0,,tfbd2ae74
-message,presets/validate.py line 365,"camera_ssf can't be used, smooth is used instead: {why}",,t6c5ed44a
+message,presets/validate.py line 120,"infrared sensitivity must start at {grid.end_nm + grid.step_nm:g} nm, in steps of {grid.step_nm:g} nm",,td1b67248
+message,presets/validate.py line 124,sampled curve has {len(vals)} values from {start} nm step {step} nm; the grid is {grid.count} values from {grid.start_nm:g} nm step {grid.step_nm:g} nm,,t6ae71e2e
+message,presets/validate.py line 134,curve file {p!r} not found in the preset search paths,,tf9f52698
+message,presets/validate.py line 137,"the curve file is outside the presets folder, so the preset only works on this computer: Embed puts the values into the preset",,td98c60df
+message,presets/validate.py line 158,duplicate layer id {dup!r},,t096bbf7b
+message,presets/validate.py line 162,a paper can't be passthrough: choose a scan to leave out the print,,t8ea1d3af
+message,presets/validate.py line 164,passthrough: the layers are not used,,tb94d5421
+message,presets/validate.py line 166,stock has no emulsion layer,,tf6eb85b3
+message,presets/validate.py line 179,duplicate population id {dup!r},,t40e98f8b
+message,presets/validate.py line 181,emulsion layer has no grain populations,,t4927849d
+message,presets/validate.py line 188,hits_to_develop < 1: every grain develops without exposure,,tb94c67af
+message,presets/validate.py line 192,log_sigma {s} is extreme (typical {LOG_SIGMA_EXTREME[0]}–{LOG_SIGMA_EXTREME[1]}),,t618721fa
+message,presets/validate.py line 198,tabular layer without an aspect_ratio: populations without their own use 8,,tb898835b
+message,presets/validate.py line 204,target curve points must increase in log H,,t50557d5d
+message,presets/validate.py line 206,target curve needs at least 2 points,,t4e35ca45
+message,presets/validate.py line 209,MTF points must increase in frequency,,tb9280328
+message,presets/validate.py line 217,a colour screen needs at least one colour,,te67f65a4
+message,presets/validate.py line 219,duplicate colour {dup!r},,t27a21bf6
+message,presets/validate.py line 221,a colour screen needs a silver image: every emulsion layer has to form silver,,taff3e483
+message,presets/validate.py line 235,duplicate coupler {key[0]} → {key[1]},,tb27197d4
+message,presets/validate.py line 240,coupler {end} unknown layer id {lid!r},,td77a4ed9
+message,presets/validate.py line 242,coupler {end} {lid!r} is not an emulsion layer,,te8db316d
+message,presets/validate.py line 249,colour stock has no layer forming {dye} dye,,t3bb95647
+message,presets/validate.py line 265,second set of published curves for {e.get('developer')!r},,t6195ddc6
+message,presets/validate.py line 272,two published curves have the same development time,,tbea39af2
+message,presets/validate.py line 276,"a published curve needs at least 2 points, increasing in log H",,tc7b50a37
+message,presets/validate.py line 305,"blue light will also expose this layer: no blue-blocking filter above it, and {blue_owners[-1]!r} above is meant to record blue",,t70be67df
+message,presets/validate.py line 318,mode 'scan' needs scan set and print null,,tbcb315e0
+message,presets/validate.py line 320,mode 'print' needs print set and scan null,,t6155b68f
+message,presets/validate.py line 326,unknown paper stock {ps!r},,tddd2dec5
+message,presets/validate.py line 328,"{ps!r} is a {e.type}, not a stock",,tc3f3557e
+message,presets/validate.py line 332,{ps!r} is not a paper stock (kind {kind!r}),,t6862e8a5
+message,presets/validate.py line 337,unknown development {pd!r},,t5243d088
+message,presets/validate.py line 339,"{pd!r} is a {e.type}, not a development",,t2a2fcf77
+message,presets/validate.py line 359,unknown {want} preset {ref!r},,t9fb9dfbe
+message,presets/validate.py line 361,"{ref!r} is a {e.type}, not a {want}",,t30ae8db3
+message,presets/validate.py line 364,white_balance 'custom' needs custom_wb multipliers,,te8f8b6dc
+message,presets/validate.py line 366,custom_wb multipliers must be above 0,,tfbd2ae74
+message,presets/validate.py line 368,"camera_ssf can't be used, smooth is used instead: {why}",,t6c5ed44a
 message,render/physical.py line 64,the paper has no emulsion layer,,tf7194a5f
 message,render/physical.py line 66,no scan settings,,t64623fdc
 message,render/physical.py line 69,stock has no emulsion layer,,t65dfffde

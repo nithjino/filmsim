@@ -7,6 +7,7 @@ messages.  Every issue carries an id-path for the GUI to jump to.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -132,6 +133,8 @@ def check_curves(ctx: _Ctx, data: dict, lib: Library) -> None:
             if found is None:
                 ctx.error(f"curve file {p!r} not found in the preset search paths", (*path, "path"))
                 continue
+            if Path(p).is_absolute():
+                ctx.warn("the curve file is outside the presets folder, so the preset only works on this computer: Embed puts the values into the preset", (*path, "path"))
             try:
                 spectral.read_curve_csv(found, str(c.get("column", "value")))
             except spectral.CurveFileError as e:

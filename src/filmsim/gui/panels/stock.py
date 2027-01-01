@@ -112,9 +112,6 @@ class ModeSwitch(QWidget):
         t.set(self.path, self.options[mode](), text=f"{self.path[-1]} > {mode}", merge=False)
 
 
-ModeSwitch.__name__ = "ModeSwitch"
-
-
 class LayerEditor(QWidget):
     """Editor for the selected layer; rebuilt when the layer or its role changes."""
 
@@ -243,7 +240,8 @@ class ResponseEditor(QWidget):
     def _estimate(self):
         t = self.doc.target(self.kind)
         process = str(t.get(("process_type",)) if t else "")
-        return estimate_curve(self._layer(), reversal=process.endswith("_reversal"))
+        return estimate_curve(self._layer(), reversal=process.endswith("_reversal"),
+                              stock=t.data if t else None, roots=self.doc.library.curve_roots)
 
     def _overlays(self):
         x, d = self._estimate()
@@ -262,7 +260,7 @@ class ResponseEditor(QWidget):
         self.points.table.setVisible(mode == "target")
         self.points.refresh()
         self.note.setText(
-            "Dashed: this layer on its own\n"
+            "Dashed: this layer behind the ones above it, without couplers\n"
             + ("Emergent mode: the curve comes from the grains"
                if mode != "target"
                else "Target mode: grains are fitted to these points")
@@ -506,7 +504,8 @@ class StockPanel(QWidget):
         btns.addStretch(1)
         sb.addLayout(btns)
         self.stack_box = stack_box
-        split.addWidget(scrolled(stack_box))
+        self.stack_scroll = scrolled(stack_box)
+        split.addWidget(self.stack_scroll)
         self.layer_editor = LayerEditor(doc, self)
         split.addWidget(scrolled(self.layer_editor))
         split.setStretchFactor(0, 0)
@@ -553,6 +552,7 @@ class StockPanel(QWidget):
 
     def _layer_selected(self, lid: str) -> None:
         self.layer_editor.sync(lid)
+        self.stack_scroll.ensureVisible(0, self.stack.mapTo(self.stack_box, self.stack.middle_of(lid)).y(), 0, 30)
 
     def _add(self, role: str) -> None:
         t = self.target

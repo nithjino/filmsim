@@ -71,10 +71,10 @@ def nelder_mead(f: Callable[[np.ndarray], float], x0: np.ndarray, step: float = 
 
 
 def layer_curve(layer, pops, above, grid, roots, log_h: np.ndarray, fog_scale: float = 1.0,
-                reversal: bool = False) -> np.ndarray:
+                reversal: bool = False, balance: str = "daylight", lens_filter: str = "none") -> np.ndarray:
     """Layer density above base vs log H, standard development, no inhibition."""
     ld = _STD if fog_scale == 1.0 else LayerDevelopment(1.0, 1.0, fog_scale, False)
-    models = population_models(layer, above, grid, roots, ld, pops)
+    models = population_models(layer, above, grid, roots, ld, pops, balance=balance, lens_filter=lens_filter)
     clump = clump_model(layer, models)
     o = layer_opacity(layer)
     c0, _ = covering_factor(layer.dye.max_density, models, clump, o, is_dye(layer))
@@ -93,13 +93,14 @@ def _clamp(v: float, lo_hi: tuple[float, float]) -> float:
     return min(max(v, lo_hi[0]), lo_hi[1])
 
 
-def fit_layer(layer, above: np.ndarray, grid: SpectralGrid, roots: Sequence[Path] = ()) -> tuple[list, float]:
+def fit_layer(layer, above: np.ndarray, grid: SpectralGrid, roots: Sequence[Path] = (),
+              balance: str = "daylight", lens_filter: str = "none") -> tuple[list, float]:
     """Fitted populations (schema objects) and RMS density error."""
     pts = np.asarray(layer.response.points, float)
     pops = list(layer.grain.populations)
     if len(pts) < 2 or not pops:
         return pops, float("nan")
-    key = json.dumps([layer.model_dump(mode="json", by_alias=True), np.round(above, 6).tolist(), [str(r) for r in roots]])
+    key = json.dumps([layer.model_dump(mode="json", by_alias=True), np.round(above, 6).tolist(), [str(r) for r in roots], balance, lens_filter])
     if (hit := _CACHE.get(key)) is not None:  # one look-up: a refresh of the preview may clear it during an export
         return hit
     xs, ys = pts[:, 0], pts[:, 1]
@@ -115,7 +116,7 @@ def fit_layer(layer, above: np.ndarray, grid: SpectralGrid, roots: Sequence[Path
         return out
 
     def objective(x: np.ndarray) -> float:
-        d = layer_curve(layer, unpack(x), above, grid, roots, xs, reversal=bool(ys[-1] < ys[0]))
+        d = layer_curve(layer, unpack(x), above, grid, roots, xs, reversal=bool(ys[-1] < ys[0]), balance=balance, lens_filter=lens_filter)
         return float(np.mean((d - ys) ** 2))
 
     x0 = np.array([v for p in pops for v in (math.log(p.mean_diameter_um), math.log(max(p.log_sigma, 0.02)), math.log(p.per_um2))])

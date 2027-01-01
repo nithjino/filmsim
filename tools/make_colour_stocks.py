@@ -31,13 +31,13 @@ from __future__ import annotations
 
 import json
 import math
-import sys
 from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
 import numpy as np
-from preset_groups import format_preset
+import preset_groups
+from preset_groups import ROOT, curve, format_preset, sampled, to_fit
 
 from filmsim.presets.library import write_atomic
 from filmsim.schema.models import Development, Stock
@@ -48,8 +48,8 @@ from filmsim.sim.emulsion import neutral_phi
 from filmsim.sim.fit import nelder_mead
 from filmsim.sim.grain import LN10, coupler_supply
 from filmsim.sim.pipeline import clear_cache, covering, mean_density, prepare
+from filmsim.sim.positive import dyes_for
 
-ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(__file__).resolve().parent / "film_data"
 GRID = np.arange(380, 781, 5)
 RGB = "RGB"
@@ -164,11 +164,6 @@ def sheet_iso(x: np.ndarray, d: np.ndarray) -> float:
     return math.sqrt(2) / 10 ** ((at[1] + max(at)) / 2)
 
 
-def curve(points) -> tuple[np.ndarray, np.ndarray]:
-    a = np.array(points, float)
-    return a[:, 0], a[:, 1]
-
-
 def on_grid(points) -> np.ndarray:
     return np.interp(GRID, *curve(points))
 
@@ -278,13 +273,7 @@ def amounts_for(sp: dict, want: np.ndarray) -> np.ndarray:
     clear = sp["base"] + sum(sp["mask"].values()) + sp.get("stain", 0.0)
     zero = status_m(clear)
     dyes = np.array([sp["dye"][c] for c in RGB])
-    q = np.zeros_like(want)
-    for _ in range(30):
-        step = 1e-3
-        f = status_m(clear + q @ dyes) - zero
-        jac = np.stack([(status_m(clear + (q + step * np.eye(3)[i]) @ dyes) - zero - f) / step for i in range(3)], axis=2)
-        q = q + np.linalg.solve(jac, (want - f)[..., None])[..., 0]
-    return np.maximum(q, 0.0)
+    return np.maximum(dyes_for(lambda q: status_m(clear + q @ dyes) - zero, want), 0.0)
 
 
 def bunched(fm, x: np.ndarray, sp: dict) -> np.ndarray:
@@ -331,11 +320,6 @@ def shares(data: dict) -> dict[str, dict[str, float]]:
 
 def yellow_filter() -> np.ndarray:
     return 10.0 ** (-YELLOW_FILTER_D * (1.0 - smoothstep(495, 6)))
-
-
-def sampled(values: np.ndarray, digits: int = 4) -> dict:
-    return {"model": "sampled", "start_nm": 380, "step_nm": 5,
-            "values": [float(f"{v:.{digits}g}") if v > 1e-5 else 0.0 for v in values]}
 
 
 def photon_sensitivities(data: dict) -> dict[str, np.ndarray]:
@@ -560,8 +544,7 @@ def stock(name: str, data: dict, fit: dict) -> dict:
 
 
 def development(name: str = "") -> Development:
-    process = FILMS[name].process if name else "c41-standard"
-    return Development.model_validate(json.loads((ROOT / f"presets/development/{process}.json").read_text(encoding="utf-8")))
+    return preset_groups.development(FILMS[name].process if name else "c41-standard")
 
 
 START = {"log_sigma": [0.6, 0.6, 0.5], "per_um2": [4.0, 15.0, 60.0], "quantum_efficiency": [0.12, 0.04, 0.008], "dye_limit": [2.0, 1.2, 0.4]}
@@ -804,7 +787,7 @@ CINESTILL = {
 
 
 def main() -> None:
-    refit = sys.argv[2:] or list(FILMS) if "--fit" in sys.argv else []
+    refit = to_fit(FILMS)
     for name, film in FILMS.items():
         if refit and name not in refit:
             continue  # so that films can be fitted at the same time

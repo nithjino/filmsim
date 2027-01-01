@@ -29,31 +29,27 @@ from __future__ import annotations
 
 import json
 import math
-import sys
 
 import make_colour_stocks as cs
 import make_reversal_stocks as rs
 import numpy as np
-from make_colour_stocks import DATA, GRID, LAYERS, RGB, ROOT, curve, sampled
-from preset_groups import format_preset
+from make_colour_stocks import DATA, GRID, LAYERS, RGB
+from preset_groups import ROOT, curve, development, format_preset, sampled, to_fit
 
 from filmsim.presets.library import write_atomic
-from filmsim.schema.models import Development, Stock
+from filmsim.schema.models import Stock
 from filmsim.sim import colour, printing
 from filmsim.sim.densitometry import status_a
 from filmsim.sim.fit import nelder_mead
 from filmsim.sim.grain import LN10, PopulationModel
 from filmsim.sim.pipeline import mean_density, prepare
+from filmsim.sim.positive import dyes_for
 
 NAMES = {"endura-premier": "endura-premier-style", "crystal-archive": "crystal-archive-style", "multigrade-iv-rc": "multigrade-iv-rc-style", "vc-select": "kentmere-vc-select-style"}
 HITS = 4
 PHOTON = 6.62607015e-34 * 2.99792458e8 / 1e-9  # J · nm
 DIAMETERS = {"B": (0.75, 0.6), "G": (0.45, 0.35), "R": (0.45, 0.35)}  # µm, cubic silver chloride; blue is the coarsest (assumed)
 EXHAUSTION = 0.05  # ra4-standard
-
-
-def development(name: str) -> Development:
-    return Development.model_validate(json.loads((ROOT / f"presets/development/{name}.json").read_text(encoding="utf-8")))
 
 
 def load(name: str) -> dict:
@@ -100,12 +96,7 @@ def paper_amounts(data: dict) -> tuple[np.ndarray, np.ndarray, float]:
     x, want = rising(data)
     d0 = float(want[0].mean())
     dyes = np.array([paper_dyes(data)[c] for c in RGB])
-    q = np.maximum(want - want[0], 0.0)
-    for _ in range(40):
-        f = status_a(q @ dyes)
-        jac = np.stack([(status_a((q + 1e-3 * e) @ dyes) - f) / 1e-3 for e in np.eye(3)], axis=2)
-        q = q + np.linalg.solve(jac, (want - want[0] - f)[..., None])[..., 0]
-    return x, np.maximum(q, 0.0), d0
+    return x, np.maximum(dyes_for(lambda q: status_a(q @ dyes), want - want[0]), 0.0), d0
 
 
 def paper_sensitivity(data: dict, c: str) -> tuple[np.ndarray, float]:
@@ -363,7 +354,7 @@ def vc_errors(data: dict, st: dict) -> dict[str, np.ndarray]:
 
 
 def main() -> None:
-    refit = sys.argv[2:] or list(NAMES) if "--fit" in sys.argv else []
+    refit = to_fit(NAMES)
     for name, pid in NAMES.items():
         if refit and name not in refit:
             continue

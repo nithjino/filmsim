@@ -7,6 +7,7 @@ every edit writes the full list to the edit target.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 import numpy as np
@@ -185,7 +186,7 @@ class PointsEditor(QWidget):
         t = self.doc.target(self.kind)
         if t is None:
             return
-        clean = [[_r(x), _r(y)] for x, y in pts]
+        clean = [[_r(x), max(_r(y), 0.0)] for x, y in pts]  # densities and responses, which have no negative values
         t.set(self.path, clean, text="Edit curve points", merge=merge)
         self.edited.emit()
 
@@ -242,7 +243,7 @@ class PointsEditor(QWidget):
         if self._drag_index is None:
             self._drag_index = self._nearest(start)
         i = self._drag_index
-        if i is not None:
+        if i is not None and i < len(self._pts):  # an undo may have taken the point away
             pts = [list(p) for p in self._pts]
             lo = pts[i - 1][0] + 1e-3 if i > 0 else self.x_range[0] - 10
             hi = pts[i + 1][0] - 1e-3 if i + 1 < len(pts) else self.x_range[1] + 10
@@ -265,8 +266,10 @@ class PointsEditor(QWidget):
         if self._updating:
             return
         try:
-            v = float(item.text())
+            v = float(item.text().strip().replace(",", "."))
         except ValueError:
+            v = math.nan
+        if not math.isfinite(v):
             self.refresh()
             return
         pts = [list(p) for p in self._pts]

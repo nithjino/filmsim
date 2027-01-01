@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import json
 import math
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from preset_groups import format_preset
+import preset_groups
+from preset_groups import ROOT, curve, format_preset, to_fit
 
 from filmsim.presets.library import write_atomic
 from filmsim.schema.models import Development, Stock
@@ -32,15 +32,9 @@ from filmsim.sim.emulsion import LayerModel
 from filmsim.sim.fit import nelder_mead
 from filmsim.sim.pipeline import mean_density, prepare
 
-ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(__file__).resolve().parent / "film_data"
 GRID = np.arange(380, 781, 5)
 INFRARED = np.arange(785, 946, 5)
-
-
-def curve(points) -> tuple[np.ndarray, np.ndarray]:
-    a = np.array(points, float)
-    return a[:, 0], a[:, 1]
 
 
 def at_time(family: dict, minutes: float) -> tuple[np.ndarray, np.ndarray]:
@@ -633,12 +627,7 @@ FILMS = {
 
 def development() -> Development:
     """D-76 by the general model: the grains are fitted without the help of the published curves."""
-    dev = json.loads((ROOT / "presets/development/d76-standard.json").read_text(encoding="utf-8"))
-    return Development.model_validate(dev | {"match_published": False})
-
-
-def _forget() -> None:
-    pipeline._PREP_CACHE.clear()
+    return preset_groups.development("d76-standard", match_published=False)
 
 
 def fit_film(film: Film, data: dict, last: dict | None = None) -> dict:
@@ -687,7 +676,7 @@ def fit_film(film: Film, data: dict, last: dict | None = None) -> dict:
     LayerModel._build_kappa = lambda self: None
     p = min(begin, key=loss)
     LayerModel._build_kappa = table
-    _forget()
+    pipeline.clear_cache()
     for step in (0.3, 0.15, 0.08):
         LayerModel._build_kappa = lambda self: None
         try:
@@ -696,17 +685,17 @@ def fit_film(film: Film, data: dict, last: dict | None = None) -> dict:
             quick = calibrate(made, dev).rms_granularity
         finally:
             LayerModel._build_kappa = table
-        _forget()
+        pipeline.clear_cache()
         true = calibrate(made, dev).rms_granularity
-        _forget()
+        pipeline.clear_cache()
         exact = true / quick
         print(f"{film.id}: loss {loss(p):.3g}, granularity {true * 1000:.1f}")
-        _forget()
+        pipeline.clear_cache()
     return {k: [float(f"{v:.4g}") for v in val] if isinstance(val, list) else float(f"{val:.4g}") for k, val in unpack(p).items()}
 
 
 def main() -> None:
-    refit = sys.argv[2:] or list(FILMS) if "--fit" in sys.argv else []
+    refit = to_fit(FILMS)
     for name, film in FILMS.items():
         data = load(name)
         fit_path = DATA / f"{name}.fit.json"

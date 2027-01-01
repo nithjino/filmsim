@@ -14,6 +14,7 @@ from ... import spectral
 from ...settings import spectral_grid
 from .. import theme
 from ..document import Document
+from .curve_editor import Plot
 from .layer_stack import DYE_COLOURS
 
 
@@ -23,7 +24,7 @@ class SpectralOverview(QWidget):
         self.doc, self.kind = doc, kind
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.plot = pg.PlotWidget()
+        self.plot = Plot(pg.ViewBox())
         self.plot.setMinimumHeight(220)
         self.plot.showGrid(x=True, y=True, alpha=0.2)
         self.plot.setLabel("bottom", "wavelength", units="nm")

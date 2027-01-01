@@ -34,7 +34,7 @@ DISCRIMINATORS = ("model", "mode", "role")
 
 
 class PartialBase(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, allow_inf_nan=False)
 
 
 def _is_model(t: Any) -> bool:

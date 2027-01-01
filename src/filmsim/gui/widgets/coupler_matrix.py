@@ -62,19 +62,28 @@ class CouplerDialog(QDialog):
         self.accept()
 
 
+class _Table(QTableWidget):
+    def keyPressEvent(self, ev) -> None:  # noqa: N802 - Qt API
+        if ev.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self.currentRow() >= 0:
+            self.cellClicked.emit(self.currentRow(), self.currentColumn())
+        else:
+            super().keyPressEvent(ev)
+
+
 class CouplerMatrix(QWidget):
     def __init__(self, doc: Document, kind: str):
         super().__init__()
         self.doc, self.kind = doc, kind
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        info = QLabel("Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell to edit")
+        info = QLabel("Rows: layer that releases the inhibitor, Columns: layer that is inhibited; click a cell or press Return to edit")
         info.setWordWrap(True)
         info.setStyleSheet(theme.QUIET)
         lay.addWidget(info)
-        self.table = QTableWidget()
+        self.table = _Table()
         self.table.setAccessibleName("Couplers")
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setTabKeyNavigation(False)  # Tab leaves the table, the arrows move in it
         self.table.cellClicked.connect(self._clicked)
         lay.addWidget(self.table)
         self.ids: list[str] = []

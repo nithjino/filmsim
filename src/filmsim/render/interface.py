@@ -1,15 +1,12 @@
-"""Renderer interface (§5.4).  Headless: no GUI imports."""
+"""What a render takes and gives (§5.4).  Headless: no GUI imports."""
 
 from __future__ import annotations
 
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Protocol
 
 import numpy as np
-
-from ..presets.session import ResolvedSession
 
 
 class Cancelled(Exception):
@@ -133,15 +130,3 @@ class DisplayImage:
     note: str = ""
     screen: tuple | None = None  # ``data`` and ``before`` as Qt pictures, if already made
     levels: np.ndarray | None = None  # histogram of ``data``: (red, green, blue) × 256
-
-
-class Renderer(Protocol):
-    def render(
-        self,
-        session: ResolvedSession,
-        image: LinearImage,
-        roi: Rect | None,
-        scale: float,
-        cancel: CancelToken,
-        with_before: bool = True,
-    ) -> DisplayImage: ...

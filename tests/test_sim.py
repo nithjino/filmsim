@@ -222,6 +222,22 @@ def test_target_response_fits_populations(lib):
     assert rms < 0.05
 
 
+@pytest.mark.parametrize(("film", "dev"), [("aerochrome-style", "e6-standard"), ("vision3-500t-style", "ecn2-standard")])  # lens filter; tungsten light
+def test_the_dashed_curve_is_what_the_layer_does_in_the_film(film, dev):
+    from filmsim.render.estimate import estimate_curve
+    from filmsim.schema.models import Stock
+
+    lib = Library()
+    data = lib.resolve(film).data | {"couplers": {"dir": []}}
+    d = lib.resolve(dev).model
+    d = d.model_copy(update={"match_published": False, "developer": d.developer.model_copy(update={"exhaustion": 0.0})})
+    log_h = np.linspace(-4, 2, 61)
+    amounts = pipeline.mean_density(pipeline.prepare(Stock.model_validate(data), d, lib.curve_roots), log_h)[1]
+    layers = [lay for lay in data["layers"] if lay["role"] == "emulsion"]
+    for lay, got in zip(layers, amounts, strict=True):
+        assert np.abs(estimate_curve(lay, 1.0, log_h, d.reversal, data, lib.curve_roots)[1] - got).max() < 0.01
+
+
 # ---------------------------------------------------------------- renderer
 
 

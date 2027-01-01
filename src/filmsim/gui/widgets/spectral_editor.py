@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -34,10 +34,11 @@ MODELS = ("bands", "sampled", "edge", "neutral", "file")
 
 def default_curve(model: str, current: dict | None, roots) -> dict:
     grid = spectral_grid()
-    if model == "bands":
-        return {"model": "bands", "bands": [{"peak_nm": 545, "fwhm_nm": 60, "gain": 1.0}]}
+    vals = spectral.evaluate(current, grid, roots) if current else None
+    if model == "bands":  # in the middle of what the curve has now
+        peak = round(float(np.average(grid.wavelengths, weights=vals))) if vals is not None and vals.sum() > 0 else 545
+        return {"model": "bands", "bands": [{"peak_nm": peak, "fwhm_nm": 60, "gain": 1.0}]}
     if model == "sampled":
-        vals = spectral.evaluate(current, grid, roots) if current else None
         if vals is None or not vals.any():
             vals = spectral.evaluate({"model": "bands", "bands": [{"peak_nm": 545, "fwhm_nm": 60, "gain": 1.0}]}, grid)
         return {"model": "sampled", "start_nm": _n(grid.start_nm), "step_nm": _n(grid.step_nm),
@@ -285,5 +286,3 @@ class SpectralCurveEditor(QWidget):
             return
         self.target.set(self.path, new, text="Embed curve file", merge=False)  # type: ignore[union-attr]
 
-
-__all__ = ["SpectralCurveEditor", "Qt"]

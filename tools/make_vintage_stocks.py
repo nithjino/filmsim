@@ -19,10 +19,9 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 
 import numpy as np
-from preset_groups import format_preset
+from preset_groups import ROOT, bands, format_preset, sampled
 
 from filmsim.presets.library import write_atomic
 from filmsim.schema.models import ColourScreen, Development, Stock
@@ -31,7 +30,6 @@ from filmsim.sim import colour, screen
 from filmsim.sim.pipeline import clear_cache, mean_density, prepare
 from filmsim.sim.positive import LUMA, plate
 
-ROOT = Path(__file__).resolve().parents[1]
 GREY = 0.18  # how light a metered mid-grey looks on a plate, against white
 
 # Autochrome.  The colours and numbers of the grains are published; the emulsion and the tones are chosen
@@ -42,10 +40,6 @@ PLATE_GREY = 0.16  # how light a metered mid-grey is, against the clear plate
 BLUE, GREEN_PEAK, RED_PEAK = (430, 120), (550, 80), (620, 80)  # nm: the silver halide itself, and what its dyes add
 GREEN = 0.5  # sensitivity there, against blue
 YELLOW_FILTER = (500, 40)  # nm: where the filter on the lens starts to pass everything, and how gradually
-
-
-def bands(*b) -> dict:
-    return {"model": "bands", "bands": [{"peak_nm": p, "fwhm_nm": w, "gain": g} for p, w, g in b]}
 
 
 def material(pid: str, name: str, iso: float, sens: dict, grain: dict, dye: dict, *, paper: bool, **more) -> dict:
@@ -110,7 +104,7 @@ def metered(stock: dict, dev: dict) -> dict:
 
 def autochrome() -> dict:
     dyes = json.loads((ROOT / "tools/film_data/autochrome-screen.json").read_text(encoding="utf-8"))
-    mosaic = {"elements": [{"id": k, "share": n, "transmittance": spectral_curve_of(10.0 ** -np.array(dyes["density"][k]))} for k, n in GRAINS.items()],
+    mosaic = {"elements": [{"id": k, "share": n, "transmittance": sampled(10.0 ** -np.array(dyes["density"][k]))} for k, n in GRAINS.items()],
               "grain_um": GRAIN_UM, "grain_sigma": 0.12, "per_mm2": PER_MM2}
     grid = spectral_grid()
     wl, through = grid.wavelengths, screen.transmittances(ColourScreen.model_validate(mosaic), grid) * colour.illuminant_photons(grid)
@@ -136,7 +130,7 @@ def autochrome() -> dict:
     p["process_type"] = "bw_reversal"
     p["base"] |= {"material": "glass", "thickness_um": 1000}
     p["layers"].insert(0, {"id": "yellow-filter", "role": "filter", "label": "Yellow filter on the lens", "thickness_um": 0.0,
-                           "transmittance": spectral_curve_of(blue + (1.0 - blue) * rise), "removed_in_processing": True})
+                           "transmittance": sampled(blue + (1.0 - blue) * rise), "removed_in_processing": True})
     return as_light(p, json.loads((ROOT / "presets/development/bw-reversal.json").read_text(encoding="utf-8")))
 
 
@@ -152,10 +146,6 @@ def as_light(stock: dict, dev: dict) -> dict:
         lo, hi = (pop["quantum_efficiency"], hi) if 10.0 ** (clear - grey) < PLATE_GREY and 10.0**-grey < PLATE_GREY else (lo, pop["quantum_efficiency"])
     pop["quantum_efficiency"] = float(f"{math.sqrt(lo * hi):.4g}")
     return stock
-
-
-def spectral_curve_of(values) -> dict:
-    return {"model": "sampled", "start_nm": 380, "step_nm": 5, "values": [float(f"{v:.4g}") for v in values]}
 
 
 def presets() -> dict[str, dict]:

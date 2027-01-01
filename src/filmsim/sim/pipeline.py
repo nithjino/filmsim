@@ -1,7 +1,7 @@
 """Film pipeline core: exposure → development → grain → transmittance.
 
-Headless and renderer-agnostic.  ``render/physical.py`` wraps it in the
-Renderer protocol, and ``calibrate.py`` drives it with step wedges.
+Headless and renderer-agnostic.  ``render/physical.py`` renders pictures
+with it, and ``calibrate.py`` drives it with step wedges.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def prepare(stock: Stock, dev: Development, roots: Sequence[Path] = (), specifie
                 kept = kept * t
         elif isinstance(lay, EmulsionLayer) and lay.response.mode == "target":
             as_specified = next(x for x in specified.layers if x.id == lay.id) if specified is not None else lay
-            pops, rms = fit_layer(as_specified, above[lay.id], grid, roots)
+            pops, rms = fit_layer(as_specified, above[lay.id], grid, roots, stock.balance, stock.lens_filter)
             if specified is not None:
                 pops = _varied(pops, as_specified, lay)
             fitted[lay.id] = pops

@@ -1349,3 +1349,78 @@ def test_an_export_gets_an_ending_that_can_be_written(win, monkeypatch, tmp_path
     (tmp_path / "x.webp.png").write_bytes(b"")
     win.export_image()  # the dialog only asked about x.webp
     assert paths == ["x.webp.png"] and "x.webp.png already exists" in asked[0]
+
+
+def test_switching_to_a_target_curve_keeps_the_film(win):
+    from filmsim.sim.pipeline import mean_density, prepare
+
+    win.use_preset("stock", "aerochrome-style")  # with a lens filter, and layers above others
+    dev = win.doc.sres.parts["development"].model
+    win.stock_panel.refresh()  # it is not shown
+    log_h = np.linspace(-4, 2, 121)
+    before = mean_density(prepare(win.doc.sres.parts["stock"].model, dev), log_h)[1]
+    for lid in win.stock_panel.stack.ids():
+        win.stock_panel.select_layer(lid)
+        if win.doc.target("stock").get(("layers", Ident(lid), "role")) == "emulsion":
+            win.stock_panel.layer_editor.response.switch.combo.setCurrentText("target")
+    after = prepare(win.doc.sres.parts["stock"].model, dev)
+    assert sum("fitted to target" in n for n in after.notes) == 3
+    assert np.abs(np.array(mean_density(after, log_h)[1]) - before).max() < 0.03
+
+
+def test_layers_and_couplers_with_the_keyboard(win, qtbot, monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from filmsim.gui.widgets import coupler_matrix
+
+    win.use_preset("stock", "portra-400-style")
+    win.stock_panel.refresh()  # it is not shown
+    stack = win.stock_panel.stack
+    ids = stack.ids()
+    win.stock_panel.select_layer(ids[0])
+    assert stack.focusPolicy() & Qt.FocusPolicy.TabFocus
+    qtbot.keyClick(stack, Qt.Key.Key_Up)
+    assert stack.current == ids[0]
+    qtbot.keyClick(stack, Qt.Key.Key_Down)
+    assert stack.current == ids[1] and win.stock_panel.layer_editor.key[3] == ids[1]
+    assert stack.accessibleDescription().startswith(ids[1])
+    opened = []
+    monkeypatch.setattr(coupler_matrix.CouplerDialog, "exec", lambda self: opened.append(self.windowTitle()))
+    table = win.stock_panel.couplers.table
+    table.setCurrentCell(0, 1)
+    qtbot.keyClick(table, Qt.Key.Key_Return)
+    assert len(opened) == 1
+
+
+def test_a_layer_that_goes_away_while_it_is_dragged(win):
+    stack = win.stock_panel.stack
+    stack._drag_id, stack._drop_index = "gone", 0
+    stack.mouseReleaseEvent(None)
+    assert stack._drag_id is None
+
+
+def test_curve_points_take_only_numbers_a_layer_can_reach(win):
+    from PySide6.QtCore import QPointF
+
+    win.use_preset("stock", "portra-400-style")
+    path = ("layers", Ident("green"), "response")
+    want = [[-4, 0.1], [-2, 1.0], [0, 2.2]]
+    win.doc.target("stock").set(path, {"mode": "target", "points": want})
+    win.stock_panel.select_layer("green")
+    points = win.stock_panel.layer_editor.response.points
+    for text in ("nan", "inf", "1e999", "much"):
+        points.table.item(1, 1).setText(text)
+        assert points.points() == want and points.table.item(1, 1).text() == "1"
+    points.table.item(1, 1).setText("1,5")
+    assert points.points()[1] == [-2, 1.5]
+    points.refresh()  # the panel is not shown
+    points._on_drag(QPointF(-2, 1.5), QPointF(-2, -9), True)
+    assert points.points()[1] == [-2, 0]
+
+
+def test_bands_start_where_the_curve_was():
+    from filmsim.gui.widgets.spectral_editor import default_curve
+
+    blue = {"model": "edge", "cut_nm": 480, "slope_nm": 5, "pass": "below"}
+    assert 400 < default_curve("bands", blue, ())["bands"][0]["peak_nm"] < 460
+    assert default_curve("bands", None, ())["bands"][0]["peak_nm"] == 545

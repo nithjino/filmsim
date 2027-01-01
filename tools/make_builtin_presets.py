@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from preset_groups import format_preset
+from preset_groups import bands, format_preset
 
 from filmsim.presets.library import write_atomic
 
@@ -18,10 +18,6 @@ ROOT = Path(__file__).resolve().parents[1] / "presets"
 
 def env(t, pid, name, inherits=None):
     return {"schema_version": 1, "type": t, "id": pid, "name": name, "inherits": inherits}
-
-
-def bands(*b):
-    return {"model": "bands", "bands": [{"peak_nm": p, "fwhm_nm": w, "gain": g} for p, w, g in b]}
 
 
 def pop(pid, d, s, n, qe=0.4, hits=4, sens=None, ar=None):
