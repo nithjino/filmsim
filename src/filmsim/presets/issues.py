@@ -26,7 +26,3 @@ class Issue:
         where = f"{self.preset_id}: " if self.preset_id else ""
         tgt = f"[{self.target}] " if self.target else ""
         return f"{self.severity.upper():7} {tgt}{where}{self.path}: {self.message}"
-
-
-def has_errors(issues: list[Issue]) -> bool:
-    return any(i.is_error for i in issues)

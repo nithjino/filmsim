@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
+from functools import cache
+
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QDialog,
     QHeaderView,
@@ -16,23 +19,49 @@ from PySide6.QtWidgets import (
 )
 
 from ...presets.issues import Issue
+from ...presets.paths import Ident, IdPath
+from ...schema import models
 from .. import theme
+from .form import CHOICE_LABELS, FIELD_LABELS, choice_label, field_label
 
 
 def _count(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
+@cache
+def _field_names() -> set[str]:
+    return {f for m in vars(models).values() if isinstance(m, type) and issubclass(m, models.Base) for f in m.model_fields}
+
+
+def readable(message: str, name_of: Callable[[str], str]) -> str:
+    """A message as the window says it: presets and settings by the names they have there, not by those in the files."""
+    def setting(m: re.Match) -> str:
+        key = m[0]
+        return f'"{choice_label(key) if key in CHOICE_LABELS else field_label(key)}"' if key in CHOICE_LABELS or key in FIELD_LABELS or key in _field_names() else key
+
+    message = re.sub(r"(?<![\w'/.])[a-z0-9]+(?:_[a-z0-9]+)+(?![\w'/.])", setting, message)
+    return re.sub(r"'([\w.-]+)'", lambda m: f'"{name}"' if (name := name_of(m[1])) != m[1] else m[0], message)
+
+
+def where(path: IdPath) -> str:
+    """"Layers, blue, Grain": the steps to a setting, which the window has as headings."""
+    steps = (s.key if isinstance(s, Ident) else s for s in path)
+    return ", ".join(" > ".join(s) if isinstance(s, tuple) else str(s + 1) if isinstance(s, int) else field_label(s) if s in _field_names() else s for s in steps)
+
+
 class ValidationPanel(QWidget):
     activated = Signal(object)  # Issue
 
-    def __init__(self) -> None:
+    def __init__(self, name_of: Callable[[str], str] = str) -> None:
         super().__init__()
+        self.name_of = name_of
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         self.summary = QLabel()
         lay.addWidget(self.summary)
         self.tree = QTreeWidget()
+        self.tree.setAccessibleName("Problems")
         self.tree.setColumnCount(5)
         self.tree.setHeaderLabels(["", "part", "preset", "field", "message"])
         self.tree.setRootIsDecorated(False)
@@ -51,12 +80,14 @@ class ValidationPanel(QWidget):
             "No problems" if not issues else f"{_count(n_err, 'error')}, saving and rendering are blocked" if n_err
             else f"{_count(n_warn, 'warning')}, nothing is blocked"
         )
-        self.summary.setStyleSheet(f"color: {theme.ERROR}; font-weight: bold;" if n_err else "")
+        self.summary.setStyleSheet(f"{theme.ERROR} font-weight: bold;" if n_err else "")
         for i in self.issues:
-            it = QTreeWidgetItem(["✖" if i.is_error else "⚠", i.target or "", i.preset_id or "", i.path, i.message])
-            it.setForeground(0, QColor(theme.ERROR if i.is_error else theme.WARNING))
+            message = readable(i.message, self.name_of)
+            it = QTreeWidgetItem(["✖" if i.is_error else "⚠", field_label(i.target or ""), self.name_of(i.preset_id or ""), where(i.idpath) or i.path, message])
+            it.setForeground(0, self.palette().brightText() if i.is_error else self.palette().linkVisited())  # theme.ERROR and WARNING
             it.setData(0, Qt.ItemDataRole.UserRole, i)
-            it.setToolTip(4, i.message)
+            for c, text in ((2, i.preset_id or ""), (3, i.path), (4, message)):  # with the names in the files
+                it.setToolTip(c, text)
             self.tree.addTopLevelItem(it)
         for c in range(4):
             self.tree.resizeColumnToContents(c)
@@ -71,13 +102,13 @@ class ValidationPanel(QWidget):
 class ValidationWindow(QDialog):
     """Stays open beside the main window, which it belongs to."""
 
-    def __init__(self, parent: QWidget):
+    def __init__(self, parent: QWidget, name_of: Callable[[str], str]):
         super().__init__(parent)
         self.setWindowTitle("Problems")
         self.resize(760, 260)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.panel = ValidationPanel()
+        self.panel = ValidationPanel(name_of)
         lay.addWidget(self.panel)
         self.notice = QToolButton()
         self.notice.setAutoRaise(True)
@@ -96,4 +127,4 @@ class ValidationWindow(QDialog):
         n_warn = len(issues) - n_err
         parts = [_count(n, what) for n, what in ((n_err, "error"), (n_warn, "warning")) if n]
         self.notice.setText(", ".join(parts) or "No problems")
-        self.notice.setStyleSheet(f"color: {theme.ERROR}; font-weight: bold;" if n_err else f"color: {theme.WARNING};" if n_warn else "")
+        self.notice.setStyleSheet(f"{theme.ERROR} font-weight: bold;" if n_err else theme.WARNING if n_warn else "")

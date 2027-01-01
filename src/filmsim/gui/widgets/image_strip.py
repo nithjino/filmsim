@@ -1,4 +1,4 @@
-"""Strip of thumbnails: the images of a folder, one click to open.
+"""Strip of thumbnails: the images of a folder, a double click opens one.
 
 The thumbnails are the camera's own previews from the RAW files, read in the
 background.  They don't show the film.
@@ -6,7 +6,9 @@ background.  They don't show the film.
 
 from __future__ import annotations
 
+import logging
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,26 +24,42 @@ from PySide6.QtCore import (
     QThreadPool,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QImage,
+    QImageReader,
+    QKeySequence,
+    QPainter,
+    QPen,
+    QPixmap,
+    QTransform,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QSizePolicy,
     QStackedLayout,
     QWidget,
 )
 
 from ...batch import find_images
-from ...io.raw import RAW_EXTS
+from ...io.raw import RASTER_EXTS, RAW_EXTS
 from ...presets import sidecar
 from ...render.interface import CancelToken
+from .. import theme
 
+LOG = logging.getLogger(__name__)
 THUMB = QSize(150, 100)
 THREADS = 2  # the preview needs the rest
 PATH = Qt.ItemDataRole.UserRole
-IMAGE_FILTER = "Images (*.arw *.cr2 *.cr3 *.nef *.nrw *.raf *.orf *.rw2 *.pef *.dng *.srw *.tif *.tiff *.png *.jpg *.jpeg);;All files (*)"
+_PATTERNS = sorted(f"*{ext}" for ext in RAW_EXTS | RASTER_EXTS)
+if sys.platform == "linux":  # its file dialogs tell capitals apart, and cameras write them
+    _PATTERNS += [p.upper() for p in _PATTERNS]
+IMAGE_FILTER = f"Images ({' '.join(_PATTERNS)});;All files (*)"
 MARK = QColor(255, 150, 0)
 LIST_STYLE = "QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
 STATE_TEXT = {
@@ -105,13 +123,13 @@ def marked(pic: QPixmap) -> QPixmap:
     return out
 
 
-class _Signals(QObject):
-    done = Signal(object, object, object)  # token, path, QImage
+class StripSignals(QObject):
+    done = Signal(object, object, object)  # token, path, QImage, or None if the file has no picture that can be read
     state = Signal(object, object, int, object)  # token, path, number of the request, sidecar.state()
 
 
 class _StateJob(QRunnable):
-    def __init__(self, path: Path, token: CancelToken, number: int, signals: _Signals):
+    def __init__(self, path: Path, token: CancelToken, number: int, signals: StripSignals):
         super().__init__()
         self.path, self.token, self.number, self.signals = path, token, number, signals
 
@@ -120,16 +138,20 @@ class _StateJob(QRunnable):
             self.signals.state.emit(self.token, self.path, self.number, sidecar.state(self.path))
 
 
-class _ThumbJob(QRunnable):
-    def __init__(self, path: Path, token: CancelToken, signals: _Signals):
+class ThumbJob(QRunnable):
+    def __init__(self, path: Path, token: CancelToken, signals: StripSignals):
         super().__init__()
         self.path, self.token, self.signals = path, token, signals
 
     def run(self) -> None:
         if self.token.cancelled:
             return
-        img = thumbnail(self.path)
-        if img is not None and not self.token.cancelled:
+        try:
+            img = thumbnail(self.path)
+        except Exception:  # a damaged file can go wrong in many ways: it has no picture, and the others follow
+            LOG.exception("background job failed")
+            img = None
+        if not self.token.cancelled:
             self.signals.done.emit(self.token, self.path, img)
 
 
@@ -137,11 +159,19 @@ def _key(p: Path) -> str:
     return os.path.normcase(os.path.abspath(p))
 
 
+class EnterList(QListWidget):
+    def keyPressEvent(self, ev) -> None:  # noqa: N802 - Qt API
+        super().keyPressEvent(ev)
+        if sys.platform == "darwin" and ev.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
+            self.itemActivated.emit(self.currentItem())  # Qt does this itself on other systems
+
+
 class ImageStrip(QWidget):
     open_requested = Signal(object)  # Path
     batch_requested = Signal(list)  # Paths
     moved = Signal()  # another image is open, or the strip has other images
     copy_requested = Signal(list)  # Paths: give them the open image's settings
+    reading = Signal(str)  # how far the thumbnails are, "" when all are read
 
     def __init__(self, preset_look: Callable[[str], str | None] = lambda _pid: None) -> None:
         """``preset_look``: ``sidecar.preset_look`` with the library."""
@@ -149,11 +179,15 @@ class ImageStrip(QWidget):
         self.preset_look = preset_look
         self._looks: dict[str, str | None] = {}
         self.stack = QStackedLayout(self)
-        self.hint = QLabel("Open an image (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window")
+        image, folder = (QKeySequence(k).toString(QKeySequence.SequenceFormat.NativeText) for k in ("Ctrl+O", "Ctrl+Shift+O"))  # ⌘O on macOS
+        self.hint = QLabel(f"Open an image ({image}) or a folder ({folder}), or drop one on the window")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.hint.setStyleSheet("color: #888;")
+        self.hint.setStyleSheet(theme.QUIET)
+        self.hint.setWordWrap(True)
+        self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # one long line would widen the window
         self.stack.addWidget(self.hint)
-        self.list = QListWidget()
+        self.list = EnterList()
+        self.list.setAccessibleName("Images")
         self.list.setViewMode(QListWidget.ViewMode.IconMode)
         self.list.setFlow(QListWidget.Flow.LeftToRight)
         self.list.setWrapping(False)
@@ -180,7 +214,7 @@ class ImageStrip(QWidget):
         self._current: Path | None = None
         self._items: dict[str, QListWidgetItem] = {}
         self._token = CancelToken()
-        self._signals = _Signals()
+        self._signals = StripSignals()
         self._signals.done.connect(self._thumb)
         self._signals.state.connect(self._state)
         self.pool = QThreadPool(self)
@@ -204,6 +238,7 @@ class ImageStrip(QWidget):
         self._token = CancelToken()
         self.list.clear()
         self._items, self._pics, self._states = {}, {}, {}
+        self._read = 0
         for p in images:
             it = QListWidgetItem(QIcon(self._blank), p.name)
             it.setData(PATH, p)
@@ -212,7 +247,8 @@ class ImageStrip(QWidget):
             self._show(_key(p))
         self.refresh_marks()  # before the pictures, which take longer
         for p in images:
-            self.pool.start(_ThumbJob(p, self._token, self._signals))
+            self.pool.start(ThumbJob(p, self._token, self._signals))
+        self._tell()
         self.stack.setCurrentIndex(1 if images else 0)
         if current is not None and _key(current) in self._items:
             self.show_current(current)
@@ -279,8 +315,11 @@ class ImageStrip(QWidget):
         pic = self._pics.get(k, self._blank)
         is_open = self._current is not None and _key(self._current) == k
         if is_open:
-            pic = framed(pic, self.palette().highlight().color())
-        it.setIcon(QIcon(marked(pic) if state == sidecar.ADJUSTED else pic))
+            pic = framed(pic, self.palette().accent().color())
+        pic = marked(pic) if state == sidecar.ADJUSTED else pic
+        icon = QIcon(pic)
+        icon.addPixmap(pic, QIcon.Mode.Selected)  # without the tint Qt gives it
+        it.setIcon(icon)
         it.setToolTip("\n".join(x for x in (str(it.data(PATH)), "Open now" if is_open else "", STATE_TEXT.get(state or "")) if x))
 
     @property
@@ -305,10 +344,18 @@ class ImageStrip(QWidget):
         i = keys.index(_key(self._current)) + step
         return images[i] if 0 <= i < len(images) else None
 
-    def _thumb(self, token: CancelToken, path: Path, img: QImage) -> None:
-        if token is self._token and _key(path) in self._items:
+    def _thumb(self, token: CancelToken, path: Path, img: QImage | None) -> None:
+        if token is not self._token:
+            return
+        self._read += 1
+        self._tell()
+        if img is not None and _key(path) in self._items:
             self._pics[_key(path)] = QPixmap.fromImage(img)
             self._show(_key(path))
+
+    def _tell(self) -> None:
+        n = self.list.count()
+        self.reading.emit(f"Reading thumbnails, {self._read} of {n}" if self._read < n else "")
 
     def stop(self) -> None:
         self._token.cancel()
@@ -330,8 +377,8 @@ class ImageStrip(QWidget):
         m = QMenu(self)
         m.setToolTipsVisible(True)
         m.addAction("Open", lambda: self.open_requested.emit(it.data(PATH)))
-        m.addAction(f"Add {len(chosen)} images to the batch" if len(chosen) > 1 else "Add to the batch", lambda: self.batch_requested.emit(chosen))
-        m.addAction("Add all to the batch", lambda: self.batch_requested.emit(self.images()))
+        m.addAction(f"Add {len(chosen)} images to Shoot" if len(chosen) > 1 else "Add to Shoot", lambda: self.batch_requested.emit(chosen))
+        m.addAction("Add all to Shoot", lambda: self.batch_requested.emit(self.images()))
         m.addSeparator()
         m.addAction("Select all", self.list.selectAll)
         others = [p for p in chosen if self._current is None or _key(p) != _key(self._current)]
@@ -340,5 +387,5 @@ class ImageStrip(QWidget):
             text = f"Copy settings of {self._current.name} to {others[0].name if len(others) == 1 else f'{len(others)} images'}"
         a = m.addAction(text, lambda: self.copy_requested.emit(others))
         a.setEnabled(self._current is not None and bool(others))
-        a.setToolTip("All settings of the open image, except those on the Input tab")
+        a.setToolTip("Film, development, output and render settings of the open image. Exposure, tone, white balance and lens stay as they are")
         return m

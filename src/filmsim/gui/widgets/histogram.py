@@ -27,10 +27,22 @@ def count_levels(img: QImage) -> np.ndarray:
     return np.sum(parts, axis=0)
 
 
+def in_words(levels: np.ndarray | None) -> str:
+    """For a screen reader."""
+    if levels is None or not levels.any():
+        return "No picture"
+    share = 100 * levels / levels.sum(axis=1, keepdims=True)
+    quarters = share.mean(axis=0).reshape(4, 64).sum(axis=1)
+    mean = share @ np.arange(256) / 255
+    return ("From dark to bright, the quarters hold {:.0f}, {:.0f}, {:.0f} and {:.0f}% of the picture. ".format(*quarters)
+            + "On average red is at {:.0f}, green at {:.0f} and blue at {:.0f}%".format(*mean))
+
+
 class Histogram(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.levels: np.ndarray | None = None
+        self.setAccessibleName("Histogram")
         self.setMinimumHeight(80)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.setToolTip("Red, green and blue in the picture shown, from black on the left to white on the right")
@@ -40,6 +52,7 @@ class Histogram(QWidget):
 
     def set_levels(self, levels: np.ndarray | None) -> None:
         self.levels = levels
+        self.setAccessibleDescription(in_words(levels))
         self.update()
 
     def heights(self) -> np.ndarray | None:

@@ -10,14 +10,18 @@ from __future__ import annotations
 import copy
 import marshal
 import os
-import tempfile
+import re
+import shutil
+import stat
 import time
+import uuid
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
 
-from ..schema.models import PRESET_TYPES, SCHEMA_VERSION, TYPE_DIRS
+from ..schema.models import PRESET_ID_PATTERN, PRESET_TYPES, SCHEMA_VERSION, TYPE_DIRS
 from . import jsonio
 from .issues import Issue
 from .migrate import MigrationError, migrate
@@ -126,7 +130,7 @@ class Library:
         elif existing.builtin and not entry.builtin:
             entry.shadows = existing
             entry.load_issues.append(
-                Issue("warning", f"user preset shadows built-in {entry.id!r}", "$.id", ("id",), entry.id, scope="file")
+                Issue("warning", f"user preset replaces built-in {entry.id!r}", "$.id", ("id",), entry.id, scope="file")
             )
             self.entries[entry.id] = entry
         else:
@@ -228,7 +232,11 @@ class Library:
         elif type_name in PRESET_TYPES:
             pass
         if validate and entries:
-            res.issues += validate_resolution(self, res)
+            try:
+                res.issues += validate_resolution(self, res)
+            except Exception:  # a list where a name belongs, for example
+                if res.model is not None:
+                    raise  # else the errors above say what is wrong
         return res
 
     # ------------------------------------------------------------ saving
@@ -237,6 +245,8 @@ class Library:
         root = root or self.user_root
         if root is None:
             raise PermissionError("no writable preset directory")
+        if not re.fullmatch(PRESET_ID_PATTERN, entry.id):  # an imported file may say "../x", which is outside the folder
+            raise PermissionError(f"{entry.id!r} can't be a preset id: use lowercase letters, digits and single hyphens")
         return root.path / TYPE_DIRS[entry.type or "stock"] / f"{entry.id}.json"
 
     def save(self, entry: PresetEntry, path: Path | None = None) -> Path:
@@ -250,8 +260,10 @@ class Library:
             path = entry.path if entry.path is not None else self.path_for(entry)
         if self.factory_root(path) is not None:
             raise PermissionError(f"{path} is in the built-in preset folder (read-only)")
+        if entry.path is None and path.exists():  # one that could not be read, so its id looks free
+            raise FileExistsError(f"{path} already exists")
         text = jsonio.format_preset(entry.data)
-        write_atomic(path, text)
+        write_atomic(path, text, like=entry.image)
         entry.saved_text = text
         if entry.path is None or entry.root is None or entry.root.builtin:
             entry.path = path
@@ -274,12 +286,16 @@ def patiently(fn: Callable[[], T], seconds: float = 1.0) -> T:
             time.sleep(0.01)
 
 
-def write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str, like: Path | None = None) -> None:
+    """Replace a file, with the same rights.  ``like``: the photo it belongs to, which others may read."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        with open(tmp, "x", encoding="utf-8", newline="\n") as fh:  # not mkstemp: its files are for the user alone
             fh.write(text)
+        with suppress(FileNotFoundError):
+            if not (like and stat.S_IMODE(path.stat().st_mode) == 0o600 and like.stat().st_mode & 0o077):  # settings files were written like that until 2027
+                shutil.copymode(path, tmp)
         patiently(lambda: os.replace(tmp, path))
     except BaseException:
         try:
@@ -294,7 +310,7 @@ def load_file(path: Path, root: SearchRoot | None = None, expected_type: str | N
     stem = path.stem
     try:
         text = patiently(lambda: path.read_text(encoding="utf-8-sig"))
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         return PresetEntry(stem, None, {}, path, root, None, [Issue("error", f"cannot read: {e}", "$", (), stem, scope="file")])
     try:
         data = jsonio.loads(text)
@@ -331,7 +347,7 @@ def entry_from_data(
     t = data.get("type")
     if not isinstance(pid, str):
         return PresetEntry(stem, None, data, path, root, None, [Issue("error", "missing string 'id'", "$.id", ("id",), stem, scope="file")])
-    if t not in PRESET_TYPES:
+    if not isinstance(t, str) or t not in PRESET_TYPES:
         return PresetEntry(pid, None, data, path, root, None, [Issue("error", f"unknown type {t!r}", "$.type", ("type",), pid, scope="file")])
     try:
         data, migrated = migrate(copy.deepcopy(data))
@@ -343,8 +359,11 @@ def entry_from_data(
         issues.append(Issue("warning", f"file name {path.name!r} does not match id {pid!r}", "$.id", ("id",), pid, scope="file"))
     # saved_text is the canonical text of what was loaded, so a freshly loaded
     # (even non-canonical) file is not dirty; a migrated file is.
-    saved = None if migrated else jsonio.format_preset(data)
-    return PresetEntry(pid, t, data, path, root, saved, issues)
+    try:
+        saved = jsonio.format_preset(data)
+    except ValueError as e:  # NaN or infinity
+        return PresetEntry(pid, None, data, path, root, None, [Issue("error", f"invalid number: {e}", "$", (), pid, scope="file")])
+    return PresetEntry(pid, t, data, path, root, None if migrated else saved, issues)
 
 
 def new_entry(data: dict) -> PresetEntry:

@@ -324,7 +324,7 @@
         },
         "hold_mid_grey": {
           "default": false,
-          "description": "The mid-grey point is not adjusted when the developer changes",
+          "description": "Keeps mid-grey equally bright when the film is pushed or developed differently",
           "title": "Hold Mid Grey",
           "type": "boolean"
         },

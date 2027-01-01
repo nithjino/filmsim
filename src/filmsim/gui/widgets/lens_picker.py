@@ -38,6 +38,7 @@ class LensPicker(QDialog):
         lay = QVBoxLayout(self)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search")
+        self.search.setAccessibleName("Search lenses")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._fill)
         lay.addWidget(self.search)

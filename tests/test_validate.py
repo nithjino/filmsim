@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import copy
 
+import pytest
+
 from conftest import child
-from filmsim.presets.library import Library, load_file
+from filmsim.presets.library import Library, load_file, new_entry
 from filmsim.presets.paths import Ident
 from filmsim.presets.search_paths import SearchRoot
 from filmsim.presets.session import resolve_session
@@ -217,7 +219,7 @@ def test_shadowed_builtin_warning(tmp_path, colour_neg):
     lib = Library()
     e = lib.get("generic-colour-neg-400")
     assert not e.builtin and e.shadows is not None and e.shadows.builtin
-    assert any("shadows built-in" in i.message for i in warnings(lib, e.id))
+    assert any("replaces built-in" in i.message for i in warnings(lib, e.id))
 
 
 def test_file_curve_found_and_missing(make_lib, colour_neg):
@@ -226,3 +228,43 @@ def test_file_curve_found_and_missing(make_lib, colour_neg):
     lib2 = make_lib(colour_neg, child("c", "generic-colour-neg-400", layers=[{
         "id": "red", "dye": {"spectral_density": {"model": "file", "path": "curves/nope.csv", "column": "x"}}}]))
     assert any("not found" in i.message for i in errors(lib2, "c"))
+
+
+@pytest.mark.parametrize("text", [
+    '{"schema_version": 1, "type": "stock", "id": "x", "name": "für"}'.encode("latin-1"),
+    b'{"schema_version": 1, "type": "stock", "id": "x", "name": "x", "box_iso": NaN}',
+    b'{"schema_version": 1, "type": [1], "id": "x", "name": "x"}',
+    b"[" * 100_000,
+])
+def test_a_file_that_is_no_preset_is_listed_as_broken(text):
+    f = Library().user_root.path / "stocks" / "x.json"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(text)
+    lib = Library()
+    assert [e.path for e in lib.broken] == [f] and lib.get("x") is None
+    with pytest.raises(FileExistsError):  # its id looks free
+        lib.save(new_entry(child("x", "gold-200-style")))
+    assert f.read_bytes() == text
+
+
+@pytest.mark.parametrize("body", [{"layers": -5}, {"layers": [1, 2]}, {"layers": [{"id": [1], "role": "emulsion"}]},
+                                  {"couplers": {"dir": [{"from": [1], "to": {}}]}}])
+def test_values_of_the_wrong_kind_are_errors_of_that_preset(make_lib, body):
+    res = make_lib(child("x", "gold-200-style", **body), with_builtins=True).resolve("x")
+    assert not res.ok and any(i.is_error for i in res.issues)
+
+
+def test_numbers_that_are_none(make_lib, colour_neg):
+    lib = make_lib(colour_neg)
+    lib.get(colour_neg["id"]).data["layers"][0]["response"] = {"mode": "target", "points": [[-4, 0.1], [-2, float("nan")], [0, 2.0]]}
+    r = lib.resolve(colour_neg["id"])
+    assert r.model is None and any("finite" in i.message for i in r.issues)
+
+
+def test_curve_file_outside_the_presets_folder(make_lib, colour_neg, tmp_path):
+    f = tmp_path / "elsewhere.csv"
+    f.write_text("nm,value\n380,0\n550,1\n780,0\n")
+    layer = next(lay for lay in colour_neg["layers"] if lay["role"] == "emulsion")
+    layer["sensitivity"]["sensitised"] = {"model": "file", "path": str(f), "column": "value"}
+    r = make_lib(colour_neg).resolve(colour_neg["id"])
+    assert r.model is not None and any("only works on this computer" in i.message for i in r.issues)

@@ -26,7 +26,6 @@ from ..settings import spectral_grid
 from . import colour, dye, gpu, grain, mc, optics, passthrough, positive, printing, scan, upsample
 from .clump import explicit_needed
 from .develop import first_developer_inhibition
-from .emulsion import exposure_weights
 
 F, I, L = np.float32, np.int32, np.int64  # noqa: E741
 OPTIONS = "-cl-mad-enable -cl-no-signed-zeros"
@@ -234,10 +233,7 @@ class Film:
         sens = p.hal_sens if back else p.sens
         if isinstance(up, upsample.Faces):
             return sens.tobytes(), sens
-        if up is None:
-            w = (p.hal_weights, p.hal_tail_blue, p.hal_tail_red) if back else (p.weights, p.tail_blue, p.tail_red)
-        else:
-            w = exposure_weights(sens, spectral_grid(), up.basis)
+        w = (p.hal_weights, p.hal_tail_blue, p.hal_tail_red) if back else (p.weights, p.tail_blue, p.tail_red)
         return np.r_[w[0], w[1], w[2]].tobytes(), w
 
     def _expose(self, x: Plane, hw, h_white: float, up, how) -> Plane:
@@ -247,7 +243,7 @@ class Film:
             self.run("expose_faces", n, x.buf, out.buf, self.table(up.nodes), self.table(up.spectra @ photons), I(len(up.nodes)))
             return out
         w, t_blue, t_red = how
-        tl = upsample.tails() if up is None else upsample.tails(spectral_grid(), up.basis)
+        tl = upsample.tails()
         self.run("expose", n, x.buf, out.buf, f4(w), np.array([t_blue, t_red], F), f4(tl.b_blue), f4(tl.b_red), F(h_white))
         return out
 

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from ...presets import stock_ops
 from ...presets.groups import is_paper
 from ...presets.paths import Ident, IdPath
-from ...render.estimate import estimate_curve
+from ...render.estimate import daylight_shift, estimate_curve
 from ...schema.models import (
     Clumping,
     ColourScreen,
@@ -47,7 +47,14 @@ from ..document import Document
 from ..widgets.coupler_matrix import CouplerMatrix
 from ..widgets.curve_editor import PointsEditor
 from ..widgets.film_format import FilmFormatEditor
-from ..widgets.form import FieldEditor, ModelForm, section_label
+from ..widgets.form import (
+    FieldEditor,
+    ModelForm,
+    choice_label,
+    edit_name,
+    field_label,
+    section_label,
+)
 from ..widgets.layer_stack import LayerStackWidget
 from ..widgets.population_table import PopulationTable
 from ..widgets.spectral_editor import SpectralCurveEditor
@@ -79,6 +86,8 @@ class ModeSwitch(QWidget):
         lab.setFixedWidth(150)
         lay.addWidget(lab)
         self.combo = QComboBox()
+        self.combo.setAccessibleName(label)
+        lab.setBuddy(self.combo)  # as in FieldEditor
         self.combo.addItems(list(options))
         self.combo.currentTextChanged.connect(self._changed)
         lay.addWidget(self.combo, 1)
@@ -86,9 +95,12 @@ class ModeSwitch(QWidget):
         self.reset_btn.setText("↺")
         self.reset_btn.setAutoRaise(True)
         self.reset_btn.setToolTip("Reset to parent")
-        self.reset_btn.clicked.connect(lambda: self.doc.target(self.kind).reset(self.path))
+        self.reset_btn.clicked.connect(lambda: self.doc.target(self.kind).reset(self.path, f"Reset {self._name()}"))
         lay.addWidget(self.reset_btn)
         doc.register(kind, path, self)
+
+    def _name(self) -> str:
+        return edit_name(self.path, field_label(self.path[-1]))
 
     def mode(self) -> str | None:
         t = self.doc.target(self.kind)
@@ -108,10 +120,7 @@ class ModeSwitch(QWidget):
         t = self.doc.target(self.kind)
         if t is None or mode == self.mode():
             return
-        t.set(self.path, self.options[mode](), text=f"{self.path[-1]} > {mode}", merge=False)
-
-
-ModeSwitch.__name__ = "ModeSwitch"
+        t.set(self.path, self.options[mode](), text=f"{self._name()}: {choice_label(mode)}", merge=False)
 
 
 class LayerEditor(QWidget):
@@ -227,11 +236,11 @@ class ResponseEditor(QWidget):
         })
         lay.addWidget(self.switch)
         self.points = PointsEditor(doc, kind, (*lp, "response", "points"), "log₁₀ H (lux·s)", "density",
-                                   (-4.5, 1.0), (0, 3.5), overlays=self._overlays)
+                                   (-4.5, 1.0), (0, 3.5), overlays=self._overlays, shift=self._shift)
         lay.addWidget(self.points)
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #888;")
+        self.note.setStyleSheet(theme.QUIET)
         lay.addWidget(self.note)
 
     def _layer(self) -> dict:
@@ -242,17 +251,23 @@ class ResponseEditor(QWidget):
     def _estimate(self):
         t = self.doc.target(self.kind)
         process = str(t.get(("process_type",)) if t else "")
-        return estimate_curve(self._layer(), reversal=process.endswith("_reversal"))
+        return estimate_curve(self._layer(), reversal=process.endswith("_reversal"),
+                              stock=t.data if t else None, roots=self.doc.library.curve_roots)
 
     def _overlays(self):
         x, d = self._estimate()
-        return [(x, d, "estimate")]
+        return [(x + self._shift(), d, "estimate")]
+
+    def _shift(self) -> float:
+        """Old curves keep their exposures in daylight, and are shown in the film's own light."""
+        t = self.doc.target(self.kind)
+        return daylight_shift(self._layer(), t.data, self.doc.library.curve_roots) if t else 0.0
 
     def _target_from_estimate(self) -> dict:
         x, d = self._estimate()
         xs = np.linspace(x[0] + 0.5, x[-1] - 0.5, 7)
         ys = np.interp(xs, x, d)
-        return {"mode": "target", "points": [[round(float(a), 2), round(float(b), 3)] for a, b in zip(xs, ys, strict=True)]}
+        return {"mode": "target", "light": "balanced", "points": [[round(float(a), 2), round(float(b), 3)] for a, b in zip(xs, ys, strict=True)]}
 
     def refresh(self) -> None:
         self.switch.refresh()
@@ -261,7 +276,7 @@ class ResponseEditor(QWidget):
         self.points.table.setVisible(mode == "target")
         self.points.refresh()
         self.note.setText(
-            "Dashed: this layer on its own\n"
+            "Dashed: this layer behind the ones above it, without couplers\n"
             + ("Emergent mode: the curve comes from the grains"
                if mode != "target"
                else "Target mode: grains are fitted to these points")
@@ -465,10 +480,10 @@ class StockPanel(QWidget):
             lay.addWidget(FieldEditor(doc, "session", ("film", "exposure_time_s"), Film, "exposure_time_s", "exposure time on film"))
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.note.setStyleSheet("color: #888;")
+        self.note.setStyleSheet(theme.QUIET)
         lay.addWidget(self.note)
         self.invalid = QLabel()
-        self.invalid.setStyleSheet(f"color: {theme.ERROR};")
+        self.invalid.setStyleSheet(theme.ERROR)
         lay.addWidget(self.invalid)
 
         self.tabs = QTabWidget()
@@ -505,7 +520,8 @@ class StockPanel(QWidget):
         btns.addStretch(1)
         sb.addLayout(btns)
         self.stack_box = stack_box
-        split.addWidget(scrolled(stack_box))
+        self.stack_scroll = scrolled(stack_box)
+        split.addWidget(self.stack_scroll)
         self.layer_editor = LayerEditor(doc, self)
         split.addWidget(scrolled(self.layer_editor))
         split.setStretchFactor(0, 0)
@@ -552,6 +568,7 @@ class StockPanel(QWidget):
 
     def _layer_selected(self, lid: str) -> None:
         self.layer_editor.sync(lid)
+        self.stack_scroll.ensureVisible(0, self.stack.mapTo(self.stack_box, self.stack.middle_of(lid)).y(), 0, 30)
 
     def _add(self, role: str) -> None:
         t = self.target

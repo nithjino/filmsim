@@ -10,10 +10,13 @@ its decodes differ a little, from this one and from each other.
 
 from __future__ import annotations
 
+import platform
+
 import numpy as np
 from numba import njit
 
 from .. import parallel
+from .raf import xtrans_pattern
 
 TILE = 192  # small enough for a core's own cache
 MARGIN = 16  # of a tile, on each side, that its neighbours fill in: with less, the picture depends on the tiles
@@ -30,12 +33,21 @@ PATTERNS = ((0, 1, 0, -1, 2, 0, -1, 0, 1, 1, 1, -1, 0, 0, 0, 0), (0, 1, 0, -2, 1
 F = np.float32
 # In single precision, as LibRaw's: the last digit decides now and then which direction a pixel is taken from
 _t = np.arange(0x10000, dtype=F) / F(65535)
-CUBE_ROOT = np.where(_t > F(0.008856), np.power(_t, F(1) / F(3)), F(7.787) * _t + F(16) / F(116))
+# the power in double precision: on Linux, NumPy's own single one is less exact on processors with AVX-512
+CUBE_ROOT = np.where(_t > F(0.008856), np.power(_t, float(F(1) / F(3)), dtype=float).astype(F), F(7.787) * _t + F(16) / F(116))
+
+
+# LibRaw's builds for ARM processors, so for every new Mac, round once where a product is added, those for others round twice
+MATH = {"contract"} if platform.machine().lower() in ("arm64", "aarch64") else set()
+
+
+def _is_pattern(cfa: np.ndarray) -> bool:
+    return [int((cfa == c).sum()) for c in range(3)] == [8, 20, 8]
 
 
 def _hexagons(cfa: np.ndarray) -> tuple[np.ndarray, int, int]:
     """(row and column steps from each kind of pixel to the hexagon of the other kind around it, row and column of the lone green pixel)."""
-    if [int((cfa == c).sum()) for c in range(3)] != [8, 20, 8]:
+    if not _is_pattern(cfa):
         raise ValueError("not an X-Trans pattern")
     hexes = np.zeros((3, 3, 8, 2), np.int64)
     lone = None
@@ -83,7 +95,7 @@ def _div(a, b):
     return q if a >= 0 else -q
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, fastmath=MATH)
 def _tile(m, cfa, hexes, sgrow, sgcol, xyz_cam, cube_root, top, left, T, margin, out):
     h, w = m.shape
     bottom, right = min(top + T, h - EDGE), min(left + T, w - EDGE)
@@ -313,7 +325,7 @@ def _border(m, cfa, out):
             x += 1
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, fastmath=MATH)
 def _to_srgb(rgb, m):
     """Camera RGB → linear sRGB in place, cut to whole numbers as LibRaw does."""
     for y in range(rgb.shape[0]):
@@ -347,7 +359,7 @@ def _xyz_matrix(camera_to_srgb: np.ndarray) -> np.ndarray:
 def scale(raw: np.ndarray, cfa: np.ndarray, black: int, mul) -> np.ndarray:
     out = np.empty(raw.shape, np.uint16)
     mul = np.asarray(mul, np.float32)
-    parallel.strips(lambda s: _scale(raw, cfa, black, mul, out, s.start, s.stop), raw.shape[0], raw.size, plain=True)
+    parallel.strips(lambda s: _scale(raw, cfa, black, mul, out, s.start, s.stop), raw.shape[0], raw.size)
     return out
 
 
@@ -362,7 +374,7 @@ def demosaic(mosaic: np.ndarray, cfa: np.ndarray, camera_to_srgb: np.ndarray, ti
     out = np.empty((h, w, 3), np.uint16)
     step = tile - 2 * margin
     corners = [(y, x) for y in range(EDGE, h - EDGE - 2 * margin, step) for x in range(EDGE, w - EDGE - 2 * margin, step)]
-    parallel.each(lambda c: _tile(mosaic, cfa, hexes, sgrow, sgcol, xyz, CUBE_ROOT, c[0], c[1], tile, margin, out), corners, plain=True)
+    parallel.each(lambda c: _tile(mosaic, cfa, hexes, sgrow, sgcol, xyz, CUBE_ROOT, c[0], c[1], tile, margin, out), corners)
     _border(mosaic, cfa, out)
     return out
 
@@ -378,15 +390,18 @@ def camera_matrix(raw) -> np.ndarray | None:
     return np.linalg.inv(m / m.sum(axis=1, keepdims=True))
 
 
-def decode(raw, wb, to_srgb: bool, half_size: bool, turns: int) -> np.ndarray | None:
+def decode(raw, wb, to_srgb: bool, half_size: bool, turns: int, path=None) -> np.ndarray | None:
     """As ``postprocess`` of rawpy's ``raw``, float32 with 65535 = white; ``None`` if this RAW isn't of a kind known here.
 
     ``to_srgb``: linear sRGB, white where the first channel clips; otherwise camera RGB with nothing clipped.
-    ``turns``: quarter turns, as for ``np.rot90``.
+    ``turns``: quarter turns, as for ``np.rot90``.  ``path``: the file, for the pattern in a RAF.
     """
     sensor = raw.raw_image_visible
     cfa = np.asarray(raw.raw_colors_visible[:6, :6]).astype(np.int64)
     cfa[cfa == 3] = 1  # a second green
+    if path is not None and not _is_pattern(cfa):  # LibRaw 0.22 decodes RAFs with a crop from the camera rightly, but tells nonsense here
+        found = xtrans_pattern(path, raw.sizes.top_margin, raw.sizes.left_margin)
+        cfa = cfa if found is None else found.astype(np.int64)
     black = {int(b) for b in raw.black_level_per_channel}
     camera_to_srgb = camera_matrix(raw)
     if camera_to_srgb is None or sensor.ndim != 2 or sensor.dtype != np.uint16 or min(sensor.shape) < MIN_SIDE or cfa.shape != (6, 6) or len(black) != 1:
@@ -400,17 +415,17 @@ def decode(raw, wb, to_srgb: bool, half_size: bool, turns: int) -> np.ndarray | 
         return None
     if to_srgb:
         m = np.asarray(camera_to_srgb, F)
-        parallel.strips(lambda s: _to_srgb(rgb[s], m), rgb.shape[0], rgb.size, plain=True)
+        parallel.strips(lambda s: _to_srgb(rgb[s], m), rgb.shape[0], rgb.size)
     rgb = np.rot90(rgb, turns)
     h, w, _ = rgb.shape
     if half_size:
         out = np.empty(((h + 1) // 2, (w + 1) // 2, 3), F)
-        parallel.strips(lambda s: _half(rgb, out, s.start, s.stop), out.shape[0], rgb.size, plain=True)
+        parallel.strips(lambda s: _half(rgb, out, s.start, s.stop), out.shape[0], rgb.size)
     else:
         out = np.empty((h, w, 3), F)
 
         def copy(s):
             out[s] = rgb[s]
 
-        parallel.strips(copy, h, rgb.size, plain=True)
+        parallel.strips(copy, h, rgb.size)
     return out

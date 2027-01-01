@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from ... import settings
 from ...schema.models import Render
+from .. import theme
 from ..document import Document
 from ..preferences import size_box
 from ..widgets.form import CHOICE_LABELS, ModelForm
@@ -33,11 +34,12 @@ class RenderPanel(QWidget):
         lay.addWidget(b)
         note = QLabel("Monte Carlo draws every grain at the chosen resolution. Only exported images use it, as fast previews use analytic mode.")
         note.setWordWrap(True)
-        note.setStyleSheet("color: #888;")
+        note.setStyleSheet(theme.QUIET)
         lay.addWidget(note)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Export size"))
+        row.addWidget(label := QLabel("Export size"))
         self.export_size = size_box()
+        label.setBuddy(self.export_size)
         row.addWidget(self.export_size, 1)
         lay.addLayout(row)
         self.export_btn = QToolButton()  # shows the File menu's action, which the main window gives it
@@ -45,7 +47,7 @@ class RenderPanel(QWidget):
         lay.addWidget(self.export_btn)
         self.export_note = QLabel()
         self.export_note.setWordWrap(True)
-        self.export_note.setStyleSheet("color: #888;")
+        self.export_note.setStyleSheet(theme.QUIET)
         lay.addWidget(self.export_note)
         lay.addStretch(1)
 
@@ -58,5 +60,5 @@ class RenderPanel(QWidget):
     def refresh(self) -> None:
         refresh_tree(self)
         g = self.export_grain()
-        why = "" if settings.export().grain == "image" else " for every image, as set in Edit > Preferences"
+        why = "" if settings.export().grain == "image" else " for every image, as set in Preferences"
         self.export_note.setText(f"Exports with {CHOICE_LABELS[g]} grain{why}" if g else "")

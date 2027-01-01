@@ -27,21 +27,21 @@ from __future__ import annotations
 
 import json
 import math
-import sys
 from dataclasses import dataclass
 
 import make_colour_stocks as cs
 import make_film_stocks as fs
 import make_reversal_stocks as rs
 import numpy as np
-from make_colour_stocks import AREA, DATA, GRAINS, LAYERS, RGB, ROOT, sampled
-from preset_groups import format_preset
+from make_colour_stocks import AREA, DATA, GRAINS, LAYERS, RGB
+from preset_groups import ROOT, format_preset, sampled, to_fit
 
 from filmsim.presets.library import write_atomic
 from filmsim.schema.models import Development, Stock
 from filmsim.sim.calibrate import analytic_granularity
 from filmsim.sim.fit import nelder_mead
 from filmsim.sim.pipeline import clear_cache, mean_density, prepare
+from filmsim.sim.positive import dyes_for
 
 START = {"log_sigma": [0.5, 0.5, 0.5], "per_um2": [20.0, 60.0, 150.0], "quantum_efficiency": [0.2, 0.06, 0.015]}  # at ISO 400
 FOG = 0.005
@@ -141,13 +141,8 @@ def amounts(name: str, data: dict) -> tuple[np.ndarray, np.ndarray]:
     want = want - want[-1]
     if not FILMS[name].colour:
         return x, want
-    spectra, q = np.array([dyes()[c] for c in RGB]), want.copy()
-    for _ in range(30):
-        step = 1e-3
-        f = rs.status_a(q @ spectra)
-        jac = np.stack([(rs.status_a((q + step * e) @ spectra) - f) / step for e in np.eye(3)], axis=2)
-        q = q + np.linalg.solve(jac, (want - f)[..., None])[..., 0]
-    return x, np.maximum(q, 0.0)
+    spectra = np.array([dyes()[c] for c in RGB])
+    return x, np.maximum(dyes_for(lambda q: rs.status_a(q @ spectra), want), 0.0)
 
 
 def emulsion(c: str, fit: dict, sens: dict, dye: dict, mtf: list, **more) -> dict:
@@ -258,7 +253,7 @@ def fit_film(name: str, data: dict) -> dict:
 
 
 def main() -> None:
-    refit = sys.argv[2:] or list(FILMS) if "--fit" in sys.argv else []
+    refit = to_fit(FILMS)
     for pid, dev in DEVELOPMENTS.items():
         write_atomic(ROOT / "presets/development" / f"{pid}.json", format_preset(dev))
     for name, film in FILMS.items():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ import pytest
 import tifffile
 from PIL import Image
 
-from filmsim import batch
+from filmsim import batch, settings
 from filmsim.cli import main
 from filmsim.gui.main_window import TAB_INPUT
 from filmsim.presets.library import Library
@@ -44,7 +45,7 @@ def names(d):
 
 
 def test_find_images(photos):
-    for n in ("z.RAF", "Y.raf", "z.RAF.rdv"):
+    for n in ("z.RAF", "Y.raf", "z.RAF.rdv", "._Y.raf"):
         (photos / n).write_bytes(b"")
     (photos / "sub.raf").mkdir()
     found = batch.find_images([photos, photos / "a.tif", photos / "z.RAF.rdv", photos / "a.tif"])
@@ -211,6 +212,7 @@ def test_exports_overlap_but_are_told_in_order(photos, tmp_path, monkeypatch, ah
         return run
 
     monkeypatch.setattr(gpu, "available", lambda: ahead == 2)
+    monkeypatch.setattr(gpu, "film", lambda: None)  # there may be no card
     monkeypatch.setattr(batch, "_open", slow("open", batch._open, 0.1))
     monkeypatch.setattr(batch, "_save", slow("save", batch._save, 0.3))
     told, started = [], []
@@ -220,6 +222,18 @@ def test_exports_overlap_but_are_told_in_order(photos, tmp_path, monkeypatch, ah
     assert rep.summary() == "3 done, 1 failed" and [i.message for i in rep.of("done")] == ["a.png", "b.png", "a_2.png"]
     assert most == {"open": ahead, "save": ahead}
     assert log.index("open", 2) < log.index("/save")  # overlapped
+
+
+def test_an_export_takes_images_that_are_added_meanwhile(photos, tmp_path):
+    lib, (a, b_, c) = Library(), names(photos)
+    batch.apply_preset(lib, [a, b_, c], BW)
+    images, more, told = [a], [b_, c], []
+
+    def progress(n, total, item):
+        told.append((n, total, item.image.name))
+
+    rep = batch.export(lib, images, tmp_path / "out", progress=progress, started=lambda n: images.append(more.pop(0)) if more else None)
+    assert rep.summary() == "3 done" and told == [(1, 3, "a.tif"), (2, 3, "b.tif"), (3, 3, "c.tif")]
 
 
 def test_a_picture_that_cannot_be_saved_does_not_stop_the_rest(photos, tmp_path, monkeypatch):
@@ -272,7 +286,7 @@ def test_cli(photos, tmp_path, capsys):
 
 
 def test_time_left_of_a_batch():
-    from filmsim.gui.batch_window import BatchTime
+    from filmsim.gui.batch_page import BatchTime
 
     t = BatchTime(12, 100.0)
     assert t.left(101, 1, 0.5) == ""  # too early
@@ -312,7 +326,10 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert not b.apply_box.isEnabled()
     b.add(names(photos)[:2])
     b.add(names(photos)[1:])  # no duplicates
-    assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3
+    assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3 and b.counts.text() == "3 photos, reading 3 thumbnails"
+    picture = lambda i: b.list.topLevelItem(i).icon(0).pixmap(72, 48).toImage().pixelColor(36, 24).alpha()  # noqa: E731
+    qtbot.waitUntil(lambda: all(picture(i) for i in range(3)), timeout=10000)
+    qtbot.waitUntil(lambda: b.counts.text() == "3 photos", timeout=2000)
     b.preset.setCurrentIndex(b.preset.findData(BW))
     b.apply_btn.click()
     assert column(b, 1) == ["not adjusted"] * 3 and column(b, 2) == ["done"] * 3
@@ -321,6 +338,7 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert w.doc.session_entry.image == photos / "b.tif"
     ev(w, TAB_INPUT)
     w.doc.set_session_value(("input", "exposure_offset_ev"), 2.0)
+    w.set_mode("shoot")
     b.folder.setText(str(tmp_path / "out"))
     b.format.setCurrentIndex(b.format.findData(".png"))
     b.export_btn.click()
@@ -328,11 +346,21 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     texts = []
     b.signals.step.connect(lambda *_: texts.append(b.status.text()))
     assert not b.apply_box.isEnabled() and b.cancel_btn.isVisibleTo(b)
+    (photos / "late").mkdir()
+    shutil.copy(photos / "a.tif", photos / "late" / "d.tif")
+    b.add([photos / "late" / "d.tif"])
+    assert column(b, 2)[3] == "Not in this export"  # it has no settings
+    for end in ("", ".rdv"):
+        shutil.copy(photos / f"a.tif{end}", photos / "late" / f"e.tif{end}")
+    b.add([photos / "late" / "e.tif"])
+    assert column(b, 2)[4] == "" and b.bar.maximum() == 4000
+    b.list.topLevelItem(3).setSelected(True)
     qtbot.waitUntil(lambda: b.token is None, timeout=60000)
     assert any(t.startswith("Exporting image ") and t.endswith(" left") for t in texts)
-    assert "3 done" in b.status.text() and b.export_box.isEnabled()
+    b._remove()
+    assert "4 done" in b.status.text() and b.export_box.isEnabled() and b.counts.text() == "4 photos, 1 adjusted, 4 done"
     means = [np.asarray(Image.open(p)).mean() for p in sorted((tmp_path / "out").iterdir())]
-    assert means[1] > means[0] + 40 and abs(means[2] - means[0]) < 5
+    assert means[1] > means[0] + 40 and abs(means[2] - means[0]) < 5 and means[3] == means[0]
 
 
 def test_replacing_settings_of_the_open_image_can_be_undone(b, photos):
@@ -381,3 +409,70 @@ def test_applying_asks_first_and_can_be_cancelled(b, photos, monkeypatch):
     n = len(asked)
     b.apply_btn.click()
     assert len(asked) == n and column(b, 2)[0].startswith("skipped")
+
+
+def test_films_in_anothers_development_get_their_own(b, photos, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    w, lib = b.main, b.main.library
+    a, second, third = names(photos)
+    batch.apply_preset(lib, [a, second, third], "session-example")
+    for p in (a, second):
+        side = p.with_name(p.name + ".rdv")
+        d = read(side)
+        d["film"]["stock"], d["overrides"]["development"] = "velvia-100-style", {"time_scale": 1.2}
+        side.write_text(json.dumps(d), encoding="utf-8")
+    assert w.open_image(str(a))
+    b.add(names(photos))
+    asked, answer = [], [QMessageBox.StandardButton.Cancel]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *q, **k: asked.append(q[2]) or answer[0]))
+    b.own_btn.click()
+    assert asked[0].startswith("2 images will get") and "2 × " in asked[0] and read(second.with_name("b.tif.rdv"))["film"]["development"] == "c41-standard"
+    answer[0] = QMessageBox.StandardButton.Yes
+    b.own_btn.click()
+    assert column(b, 2) == ["done", "done", ""]
+    for p in (a, second):
+        d = read(p.with_name(p.name + ".rdv"))
+        assert d["film"]["development"] == "e6-standard" == d["presets"]["development"]["id"] and not d["overrides"]["development"]
+    assert read(third.with_name("c.tif.rdv"))["film"]["development"] == "c41-standard"
+    b.own_btn.click()
+    assert len(asked) == 2 and b.status.text().startswith("Every image")
+    w.doc.undo_stack.undo()
+    assert w.doc.sres.session.data["film"]["development"] == "c41-standard"
+
+
+def test_changing_many_images_can_be_stopped(b, photos, monkeypatch):
+    from filmsim.gui import batch_page
+
+    class Box(batch_page.QProgressDialog):
+        def setValue(self, n):  # noqa: N802
+            self.canceled.emit()
+
+    monkeypatch.setattr(batch_page, "QProgressDialog", Box)
+    b.add(names(photos))
+    b.apply_btn.click()
+    assert column(b, 1) == ["not adjusted", "none yet", "none yet"] and "(cancelled)" in b.status.text()
+
+
+def test_the_progress_bar_learns_how_long_the_steps_take(photos, monkeypatch):
+    lib = Library()
+    batch.apply_preset(lib, names(photos)[:1], BW)
+    rs = batch.image_session(names(photos)[0], lib)
+    now = [0.0]
+    monkeypatch.setattr("filmsim.render.interface.time.monotonic", lambda: now[0])
+
+    def export() -> dict[str, float]:
+        """The shares of the steps, which take 1, 2, 3, 4 and 0 s."""
+        begins, tok = {}, CancelToken(lambda step, share: begins.setdefault(step, share))
+        batch._plan(rs, "a.jpg", tok, 1.0)
+        for s, step in enumerate(("open", "light", "grain", "scan", "save"), 1):
+            tok.begin(step)
+            now[0] += s % 5
+        batch._learn(rs, "a.jpg", tok, 1.0)
+        return begins
+
+    assert export()["scan"] != pytest.approx(0.6, abs=0.05)
+    assert export() == pytest.approx({"open": 0, "light": 0.1, "grain": 0.3, "scan": 0.6, "save": 1.0}, abs=0.001)
+    assert set(settings.pace()) == {"open", "light", "grain analytic_preview", "scan", "save"}  # still known after a restart
+    (settings.user_data_dir() / "config.json").write_text('{"pace": {"open": "?", "light": -1, "scan": 2}}', encoding="utf-8")
+    assert settings.pace() == {"scan": 2.0} and export()

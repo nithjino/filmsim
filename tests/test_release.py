@@ -8,6 +8,7 @@ import pytest
 from conftest import REPO
 
 sys.path.insert(0, str(REPO / "tools"))
+import package  # noqa: E402
 import release_windows  # noqa: E402
 
 
@@ -48,9 +49,22 @@ def test_released(repo, capsys):
 def test_stops_at_a_released_version(repo, monkeypatch, capsys):
     made = []
     monkeypatch.setattr(sys, "argv", ["release_windows.py", "--skip-tests"])
-    monkeypatch.setattr(release_windows.package_windows, "main", lambda *a: made.append(a) or 0)
+    monkeypatch.setattr(release_windows.package, "main", lambda *a: made.append(a) or 0)
     repo("tag", "0.3.0")
     assert release_windows.main() == 0 and len(made) == 1  # the tagged commit itself
     repo("commit", "-q", "--allow-empty", "-m", "second")
     assert release_windows.main() == 1 and len(made) == 1
     assert "Version 0.3.0 is already released" in capsys.readouterr().err
+
+
+def test_libraries_of_the_system_bring_their_licence(tmp_path, capsys):
+    """As PyInstaller lists them: from pip, which has its own, and from Homebrew with and without a text."""
+    files = [tmp_path / f for f in ("venv/lib/a.so", "Cellar/zstd/1.5/lib/libzstd.dylib", "Cellar/sqlite/3.5/lib/libsqlite3.dylib", "Cellar/odd/1/lib/libodd.dylib")]
+    for f in files:
+        f.parent.mkdir(parents=True)
+        f.write_text("")
+    (tmp_path / "Cellar/zstd/1.5/LICENSE").write_text("BSD")
+    (tmp_path / "toc").write_text(repr(([(f.name, str(f), "BINARY") for f in files] + [("b.txt", "nowhere", "DATA")],)))
+    lines = package.add_system_licences(tmp_path / "toc", [tmp_path / "venv"], tmp_path / "out")
+    assert [x.split(":")[0] for x in lines] == ["sqlite", "zstd", "Without a licence text, add it before you pass the package on"]
+    assert (tmp_path / "out/zstd/LICENSE").read_text() == "BSD" and "libodd.dylib" in capsys.readouterr().err

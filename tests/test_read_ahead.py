@@ -124,8 +124,9 @@ def test_a_broken_neighbour_is_tried_once_and_reported_when_opened(monkeypatch):
     cache.read_ahead(key, CancelToken())
     cache.read_ahead(key, CancelToken())
     assert len(calls) == 1
-    img, msg = cache.get(key)
-    assert len(calls) == 2 and msg.startswith("cannot decode") and img.source == "<test chart>"
+    with pytest.raises(ImageLoadError, match="cannot decode"):
+        cache.get(key)
+    assert len(calls) == 2
 
 
 def test_cancelled_before_it_began(opened):
@@ -172,5 +173,5 @@ def test_what_counts_as_loaded(monkeypatch):
     assert cache.loaded("x.raf", False) is large
     assert cache.loaded("x.tif", False) is None
     assert cache.source("x.tif", True)[0] is cache.loaded("x.tif", False)
-    cache._use_chart("bad.raf", False, "cannot decode")
-    assert cache.loaded("bad.raf", False) is None  # an export must fail, not save the chart
+    cache.source(None, False)
+    assert cache.loaded(None, False) is None  # the test chart isn't a file

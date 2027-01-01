@@ -12,11 +12,13 @@ from ...presets.groups import grouped
 from ...presets.library import Library, PresetEntry
 from ...presets.paths import IdPath
 from ..document import Document
+from ..widgets.form import FieldEditor, sentence
 
 REFRESHABLE = ("FieldEditor", "PointsEditor", "SpectralCurveEditor", "PopulationTable", "CouplerMatrix",
-               "SpectralOverview", "RefCombo", "WhiteBalanceEditor", "LensEditor", "VariationRow")
+               "SpectralOverview", "RefCombo", "WhiteBalanceEditor", "LensEditor", "VariationRow", "Fold")
 
 
+NOT_DEVELOPED = "Passthrough has no film, so nothing is developed"
 ITEM_FLAGS = Qt.ItemDataRole.UserRole - 1  # where Qt's standard item model keeps an item's flags
 
 
@@ -38,9 +40,7 @@ def scrolled(w: QWidget) -> QScrollArea:
 
 
 def preset_label(e: PresetEntry) -> str:
-    lock = "🔒 " if e.builtin else ""
-    warn = " ⚠" if e.shadows is not None else ""
-    return f"{lock}{e.id}{warn}"
+    return e.name + (" ⚠" if e.shadows is not None else "")
 
 
 def fill_combo(combo: QComboBox, lib: Library, entries: Iterable[PresetEntry]) -> None:
@@ -56,6 +56,13 @@ def fill_combo(combo: QComboBox, lib: Library, entries: Iterable[PresetEntry]) -
             combo.addItem(preset_label(e), e.id)
 
 
+def narrow(combo: QComboBox) -> QComboBox:
+    """A long entry doesn't widen the panel: it is cut off, and whole in the open list."""
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(10)
+    return combo
+
+
 class RefCombo(QWidget):
     """Combo box choosing a preset id, written to ``path`` of an edit target."""
 
@@ -65,11 +72,13 @@ class RefCombo(QWidget):
         self.doc, self.kind, self.path, self.ptype, self.accept = doc, kind, path, ptype, accept
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lab = QLabel(label)
-        lab.setFixedWidth(150)
+        lab = QLabel(sentence(label))
+        lab.setFixedWidth(FieldEditor.LABEL_WIDTH)
+        lab.setWordWrap(True)
         lay.addWidget(lab)
-        self.combo = QComboBox()
-        self.combo.setMinimumWidth(200)
+        self.combo = narrow(QComboBox())
+        self.combo.setAccessibleName(lab.text())
+        lab.setBuddy(self.combo)  # as in FieldEditor
         self.combo.currentIndexChanged.connect(self._changed)
         self.combo.activated.connect(self._activated)  # also sent when the same entry is picked again
         self._just_chosen: str | None = None
@@ -91,14 +100,16 @@ class RefCombo(QWidget):
             i = self.combo.count() - 1
         self.combo.setCurrentIndex(i)
         self.combo.blockSignals(False)
-        self.setEnabled(t is not None)
+        unused = self.path == ("film", "development") and not self.doc.develops
+        self.setEnabled(t is not None and not unused)
+        self.combo.setToolTip(NOT_DEVELOPED if unused else "")
 
     def _changed(self, i: int) -> None:
         t = self.doc.target(self.kind)
         v = self.combo.itemData(i)
         if t is not None and v is not None and v != t.get(self.path):
             self._just_chosen = v
-            text = f"Choose {self.ptype} {v}"
+            text = f"Choose {self.doc.name_of(v)}"
             if self.kind == "session":
                 self.doc.use_preset(self.path, v, text)
             else:

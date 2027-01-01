@@ -103,6 +103,67 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Fixes after an audit of the code** (user, 2027-01-01). What was wrong is in `docs/limits.md` under "Solved".
+  - The placeholder renderer and its red badge are gone. The checks of the presets already stop everything that it was for: `select_renderer` raises an error if one gets past them.
+  - JPEGs and PNGs are converted to sRGB by their colour profile. Pillow can only convert 8 bits per colour, so TIFFs with more are converted by Qt (since 2027-01-01, see "The limits, second round").
+  - Nothing in a preset file may stop the program. What can't be read is listed as broken, and a value of the wrong kind is an error of that preset alone.
+  - GitHub Actions runs the tests on macOS too.
+- **Work on the known limits** (user, 2026-12-31). What stays open is in `docs/limits.md`.
+  - The groups of the preset lists close with a click on their heading or with the left and right arrow keys, and all at once from the right-click menu. All are open at first, and the program remembers the closed ones.
+    A search or a filter lists every match, also those in closed groups. A closed group says "In use" if what is in use is in it.
+  - The film list's *Tags* menu also has the processes that come with a film (`tags.PROCESSES`). They aren't tags, so they don't appear in the menu that gives a film its tags.
+  - If the development isn't one of the film's own, *Basic* shows a button with the film's own. Crossing film and development stays possible, so nothing changes by itself.
+  - An unreadable photo is tried again when the window becomes the active one.
+  - Every control has a name for screen readers, and a test checks that. A field is called by its label and unit, since Qt calls a list by its value otherwise.
+- **Dark look and three modes** (user, 2026-12-31), the second part of `reports/Interface redesign.md`. The look is the sketch called "The usual".
+  - *Photo*: presets, picture, histogram above the adjustments, thumbnails. *Shoot*: the former batch window as a page of the main window. *Stock*: the film's layers in a wide panel, without the preset list.
+    Each mode keeps its own arrangement of the panels, and the program starts in Photo. Changing modes changes neither the settings nor where edits go.
+  - Whatever needs a field or a picture brings its mode: a problem in a layer opens Stock, opening an image leaves Shoot. Images dropped on Shoot join its list.
+    *Next image*, *Previous image* and *Export* are off in Shoot, which shows no picture. A running batch shows its progress in the status bar in every mode.
+  - The choice of where edits go moved from the toolbar to below the settings it applies to. It isn't shown on the Input and Render tabs, as those settings always belong to the image.
+  - Qt's Fusion style draws the controls on every system, with the colours in `theme.py`. Widgets take theirs from the palette (`theme.QUIET`, `ERROR`, `WARNING`), so they follow a change of theme. A test checks that all text has a contrast of 4.5:1.
+  - The panel on the right needs 364 pixels instead of 560, and 560 only for layers. At 1280 pixels the picture gets 590 instead of 380.
+  - The buttons above the picture have shorter names, *100%*, *200%* and *Clipping*. Their menu entries keep the long ones.
+  - Return opens the selected thumbnail on macOS too.
+- **The limits, second round** (user, 2027-01-01). What was solved is listed in [limits.md](limits.md). The choices:
+  - *`imagecodecs` is a new dependency*, for packed TIFFs: `tifffile` needs it for LZW, JPEG and others, and Pillow reads 16-bit colour with 8 bits. The package only takes the kinds that TIFFs have (`packaging/hooks/hook-imagecodecs.py`).
+  - *Profiles that are tables* go through Qt, which keeps decimal numbers and colours outside sRGB. Against the true colours of made-up profiles it is off by 0.0001 on average and 0.006 at most, on the 0 to 1 scale of sRGB.
+    16-bit CMYK is worked out between the nodes of a table that Qt fills, as Qt only takes 8 bits there.
+  - *LogLuv* (`io/logluv.py`) is our own, with the colour table from libtiff. Checked against files that libtiff wrote, which are in `tests/data`.
+  - *Camera SSF with real cameras:* the measurements of six (Canon 5D Mark II, Nikon D700, D90 and D7000, Pentax K-5, Sony NEX-5N) and 24 measured colour patches. The spectra gave the camera's colours back, but for
+    strong colours they went below zero and left layers of Portra 400 without light. Now they are fitted as those of Jakob and Hanika are, which can't happen: a layer's exposure is off by 0.16 stops on average and at most 0.64,
+    Jakob and Hanika without the camera 0.15 and 1.04. So it helps with the worst colours only. Images that use it render differently now. No photo from one of these cameras was at hand. The data may not be bundled (CC BY-NC-SA).
+  - *How long steps take* is kept in `config.json` (`pace`).
+- **Labels that misled** (user, 2027-01-01), found by comparing the app's text with what the code does.
+  - Passthrough's label says "the picture as it came in" only if no adjustment or scan setting changes it, otherwise "no film, your adjustments only".
+  - With passthrough, the development can't be chosen and isn't named below the picture, as it has no effect.
+  - A fold says "In use" only for values that have an effect: a colour temperature counts only with the white balance mode *Temperature*.
+  - The undo list names a setting by its label ("Set Brightness"), with its layer or colour channel, not by its name in the files.
+  - *Shoot* is the only name of that page, *Save as preset* the only one of saving changes as presets. *Reset film* says that it leaves the photo's adjustments alone.
+- **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
+- **Nothing waits for another loop on macOS** (user, 2027-01-01; `parallel.njit`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once, for example a preview during an export.
+  So each loop is compiled twice, for all threads and for one. The second is used there when another loop is running, and inside the threads of `parallel.each`. On Macs with Apple's processors both give the same picture, tests compare them.
+  On Linux with an x86 processor they differed by up to 0.00004, so where two loops can run at once only the first is used.
+  Monte Carlo grain is shared out tile by tile over threads of its own, which can take minutes, and the system divides the processor between them and a preview. Until then loops took turns, and OpenMP from Homebrew was faster.
+- **A film brings its own development** (user, 2026-12-31), the first of its `developers`, in the same undo step. The present one stays if the new film lists it too, or if it was chosen by hand, which is when the previous film doesn't list it:
+  push processing and cross-processing stay. It was left alone before, so a slide film came out cross-processed after a negative film. The small previews show the same. Files and session presets are not changed.
+- **Film list, folds, start page and Shoot's thumbnails** (user, 2026-12-31), the rest of `reports/Interface redesign.md`.
+  - *The preset list shows names,* with the speed at the right and a check mark for what is in use. Ids stay in the tooltip and the search, and files still refer to presets by id. The same names are in the drop-down lists.
+    Below the list is what is known of the selected preset, with *Use* or *Reset* and *Edit in Stock*. This replaces the padlocks and the developers behind each name.
+  - *Using a film again no longer resets it.* A double click too many dropped edits. *Reset* does it now, in the same place as *Use*. Picking the same entry in a drop-down list still resets.
+  - *Small previews* (`gui/film_pictures.py`): the open photo on each film in view, 144 pixels wide, made one by one while the preview is idle. They use the settings that choosing the film would give (`Document.with_film`), with its
+    own development. They are kept by everything that decides them, up to 1000 pictures, so going back to a photo or a film shows them at once. *Previews* above the list turns them off, which also gives low rows.
+  - *The Input tab is called Basic.* Film process, exposure and tone are always in view, the three pickers are together below them. More tone, white balance, lens, noise and spectrum fold away; a closed one says "In use" if something in it isn't as in a new session.
+    This replaces the picker beside the exposure offset. Development and output can also be chosen here, which repeats the first line of their tabs.
+  - *Labels start with a capital* and choices are words: "As shot", not `as_shot`. The files keep their names.
+  - *A start page* instead of the test chart, which is one of its buttons. The chart is still rendered behind it, so that the first photo finds the film ready. Stock shows the chart when no photo is open.
+  - *An unreadable photo* leaves the picture empty, with the reason. The chart in its place passed for the photo.
+  - *Shoot* has thumbnails and counts: photos, adjusted, done, skipped, failed. The thumbnail strip says how many it has read.
+- **Feedback below the picture** (user, 2026-12-31), the first part of `reports/Interface redesign.md`, in the old layout. This replaces the preview state in the status bar.
+  - A caption says what the picture is: "Up to date" with image, film, development and output, or during a render the film still on screen and the one that is coming. *Refresh preview* is there too.
+  - Previews report their steps like exports (`CancelToken`), with a progress bar after a quarter of a second. Opening a file can't tell how far it is, so the bar only moves there.
+  - Opening another image takes the last picture and its histogram away at once and stops its render. Changing settings of the same image keeps the picture until the next one is ready.
+  - The red placeholder badge needs a picture: it used to show in the empty window at launch.
 - **Edit as temperature is always visible** (user, 2026-12-30), and greyed out while there is no filter to convert, so that the panel doesn't move.
 - **Low rows in the preset list** (user, 2026-12-30): Qt 6.12 makes them 30 pixels high, a delegate keeps the 18 they had.
 - **Python 3.15 and PySide6 6.12** (user, 2026-12-30). Python 3.11 to 3.15 are allowed, 3.15 from python.org is the one used and tested. PySide6 is `>=6.12,<6.13`.
@@ -151,7 +212,7 @@ the file is the history, by phase. Where they disagree, this section wins.
   - *Jakob and Hanika:* fitted with the brightest channel at ½ and scaled, because their spectra depend on brightness. A table over the colours, within 0.0003 of a direct fit; about 1 s when first used.
   - *Seen on a RAF with a leaf against the light:* foliage is clearly greener with `jakob_hanika` than with `smooth`, which leans to yellow. Which one is right is for the correctness phase.
   - *Camera SSF:* a CSV with wavelength, red, green, blue, per unit of energy, in any scale. The curves are copied into the sidecar (`camera_ssf_curves`), so the image stands alone. RAWs only; otherwise
-    `smooth` is used and the render and the checks say so. No camera data is bundled, and none was found for the user's Fujifilm cameras. It was tested with made-up curves only.
+    `smooth` is used and the render and the checks say so. No camera data is bundled, and none was found for the user's Fujifilm cameras. Since tried with real measurements, see "The limits, second round".
     Colours outside sRGB are clipped at decoding, before this step, which limits what it can gain.
 - **Polaroid films** (2026-12-23, `tools/make_instant_stocks.py`): 600, 669, 690, 667 and 55 (print and negative), from Polaroid's sheets. Prints are reversal film on paper: the dye that developed grains
   don't hold back moves to the paper.
@@ -210,7 +271,7 @@ the file is the history, by phase. Where they disagree, this section wins.
     paper's sheet is needed. Its curves are the paper's own, turned around (assumed). Very contrasty. The printer took unexposed paper for white, also in reversal; fixed.
   - *Paper negatives:* paper as film is simulated now. The film `paper-negative-multigrade` is Multigrade in the camera, in the *film* list on purpose: it is for taking pictures, while papers
     stay out of that list. ISO 6 and the metering are assumed. Prints from it always go through a scan, since an enlarger can't shine through paper.
-    Only film or paper without an emulsion layer still goes to the placeholder.
+    Only film or paper without an emulsion layer can't be simulated.
   - *Crystal Archive* (`crystal-archive-style`): dyes and sensitivities from the sheet, read by colour (`colours` in `tools/trace_datasheet.py`). Tones and the paper's speed are Endura's, and the notes say so.
     The sensitivity axis is read as logarithmic: same footnote as Fujifilm's film bulletins, and the layers' heights lie closer to Endura's; the curves' shapes don't settle it. Read as linear, the
     pictures look nearly the same. Foliage leans a little redder than on Endura.
@@ -664,7 +725,7 @@ the file is the history, by phase. Where they disagree, this section wins.
   curve at one time, with relative exposure. The FP4 file is for respooled cine film and has only a table of times.
   Acros 100 II (D-76, Microfine) and Delta 3200 (DD-X, Microphen) have curves, but as images.
 - **D9: batch work, with a sidecar per image** (built 2026-12-22). `batch.py` does the work;
-  `filmsim batch apply` / `batch export` and *File → Batch…* use it.
+  `filmsim batch apply` / `batch export` and *File → Shoot* use it.
   - Applying a session preset writes each image its own complete `.rdv`. Existing ones stay
     unless replacing is asked for; one that can't be read is never replaced.
   - Export renders each image with its own sidecar, as `<image>.jpg` (user, 2026-12-24; it was `<image>_<stock>.jpg`). An image without
@@ -775,7 +836,7 @@ Pictures stay within 0.00004 of the range, and tiles still give exactly the whol
 ### Progress of exports (user, 2026-12-24)
 
 - The export and batch windows show how far an export is, and what it is doing, and about how long is left. `CancelToken` carries it, since it goes along with a render anyway: `plan` (steps and
-  their rough cost, in `batch.render_file`), `begin` and `advance`. Previews have no plan, so they report nothing.
+  their rough cost, in `batch.render_file`), `begin` and `advance`. Since 2026-12-31 previews have a plan too, without opening and saving.
 - Development counts finished tiles. Monte Carlo grain counts finished blocks within each layer, on the card and on the CPU, where a tile alone can take many minutes.
 - Opening a RAW and saving can't tell how far they are, so the bar stands still for up to 3.5 s there. The costs were measured on one computer: elsewhere the bar may move unevenly.
 - **Exporting doesn't block the main window** (user, 2026-12-30; `gui/export_window.py`): export an image, then open another folder and go on editing there. An export started meanwhile waits for those before it.
@@ -820,16 +881,26 @@ Decided by the user: the graphics card is used through OpenCL only, so that NVID
   - *Quality:* on made-up RAWs that fit into one of LibRaw's tiles, 99.98% of the pixels are identical (99.8% on a smooth clipped gradient); the rest is rounding. The distance to the true picture is the same as LibRaw's.
   - *LibRaw's tiles* overwrite margins that their neighbours still read, and 16 shared pixels are too few. So along their edges its picture differs a little, about 1% of all pixels, and with several threads on every decode.
     Here nothing is overwritten and tiles share 32 pixels: the result is always the same, whatever the tile size or number of threads.
-  - *Speed,* 40 MP on Windows with 16 threads: 0.9 to 1.2 s, LibRaw 2.0 s. Unpacking a compressed RAF stays with LibRaw: 0.2 s, with one thread 1.3 s. Not measured on a Mac yet.
-  - It works with numba's simplest scheduler too, which Macs without `libomp` get. LibRaw takes over for patterns it doesn't know. Bayer RAWs always go to LibRaw.
+  - *Speed,* 40 MP on Windows with 16 threads: 0.9 to 1.2 s, LibRaw 2.0 s. Unpacking a compressed RAF stays with LibRaw: 0.2 s, with one thread 1.3 s.
+    26 MP on a Mac with an M5: 1.3 s with unpacking, LibRaw on its one thread 7 to 8 s.
+  - *ARM processors* (2026-12-31): LibRaw's builds for them round once where a product is added (`fastmath` "contract"), others round twice. `_tile` and `_to_srgb` follow the processor, else 0.35% of the pixels
+    of the finest test picture differ instead of 0.01%. Neither is closer to the true picture. Two real RAFs (X-T3, X-T4) pass `test_real_raws`; away from LibRaw's tile edges 0.02 and 0.03% of their pixels differ.
+  - *The camera's own crop* (2027-01-01): LibRaw 0.22 opens some RAFs of 40 MP cameras with the crop that the file names. It decodes them rightly, but the colour pattern it tells is nonsense, so our decoder left them to LibRaw.
+    The pattern is now read from the RAF then (`raf.xtrans_pattern`). 14 files from an X100VI pass `test_real_raws`, which now also fails if LibRaw took over.
+  - It works with numba's simplest scheduler too, which Macs get. LibRaw takes over for patterns it doesn't know. Bayer RAWs always go to LibRaw.
   - `SRGB_TO_XYZ` now has the digits of LibRaw 0.22, before those of an older version. White balance filters change by about 1 part in 1000 at most.
   - Building `rawpy` with Homebrew's LibRaw, the earlier decision, is still described in `docs/install.md`. Its macOS 27 build (0.22.3) was checked: demosaic and Fuji's decompression run in parallel. Not tried on a Mac yet.
 - **LibRaw's X-Trans decode isn't repeatable:** two decodes of one RAF differ in about 1 pixel in 3000, by up to 0.06 in a few. So two exports of a RAF are not the same file. The render itself repeats exactly.
-- **Windows package** (user, 2026-12-24; `tools/package_windows.py`, `packaging/`): PyInstaller, one folder with `filmsim-gui.exe` and `filmsim.exe`, 128 MB as a zip, not signed. The app's code is in it as `.py` files, since numba
+- **Packages for macOS and Linux too** (user, 2027-01-01; `tools/package.py`, before `package_windows.py`): one script that makes the package of the system it runs on, as PyInstaller can't make others. Not signed for now.
+  - *macOS:* `filmsim.app` with both programs inside. numba keeps its compiled loops in `~/Library/Caches/filmsim`, since a file added to the app would break its seal.
+  - *Icon* (user, 2027-01-01; made by GPT-Astra-6.3): three curled sheets of film, blue, green and red, for the layers. `gui/icon.svg`, and `gui/icon-small.svg` up to 24 pixels, without perforation, as four holes looked like a face.
+    The files that Windows and macOS want are made from these while packaging.
+  - *Linux:* a folder in a tar.gz. It leaves out libstdc++ and libgcc, which graphics drivers need as new as the system has them.
+- **Windows package** (user, 2026-12-24; `tools/package.py`, `packaging/`): PyInstaller, one folder with `filmsim-gui.exe` and `filmsim.exe`, 128 MB as a zip, not signed. The app's code is in it as `.py` files, since numba
   only keeps compiled loops for those; the first render on a computer compiles them (17 s here). Instructions: `docs/install.md`. The user tests Linux on a machine without a screen.
 - **Releases** (user, 2026-12-26): `do-windows-release.cmd` runs `tools/release_windows.py`: everything committed, ruff, all tests, then the package from a clean copy of the commit, with the commit in the zip's name.
-  `filmsim-gui.exe --check` opens the packaged window unseen and waits for its first render. It doesn't tag or upload; there is no remote.
-- The old CUDA code is kept in `tools/opencl_prototype/` to compare with.
+  `filmsim-gui.exe --check` opens the packaged window unseen and waits for its first render. It doesn't tag or upload.
+- The old CUDA code, `tools/opencl_prototype/`, is in the git history, last in commit 41ac73e.
 
 ### Faster Monte Carlo grain, and the developed film is kept (user, 2026-12-24)
 
@@ -897,10 +968,8 @@ sidecars store settings, not the engine.
 - The native blue sensitivity is an approximate curve that reaches too far (half at 485 nm, a measured film has it at 447). Stocks made from datasheets don't use it.
 - Dye clouds were measured only in C-41 film. Those of slides are assumed.
 - No reciprocity data beyond 1 s for today's Portra, Ektar, Gold and Vision3.
-- `camera_ssf` has not been tried with a real camera's measurements.
-- Sidecars don't freeze a CSV curve chosen as an edit on the image itself, or the
-  simulation: fixing the engine can change how old settings render.
-- Paper edits made on an image can be kept only with "Save as session preset…".
+- `camera_ssf` has been tried with real cameras' measurements, but not with a photo from one of them.
+- Settings files hold the values of all curves, but not the simulation: fixing the engine can change how old settings render.
 
 ### Settled questions that older entries still mention
 
@@ -944,7 +1013,7 @@ Confirmed with the user on 2026-12-21 (brief §2), before Phase 1 started.
   length). That's the §4.9 "length doesn't match the grid" error.
 - **`hits_to_develop` is an integer ≥ 0.** A value of 0 triggers the `< 1`
   warning.
-- **Placeholder exposure mapping.** The placeholder maps linear scene value
+- (Removed 2027-01-01, with the placeholder renderer.) **Placeholder exposure mapping.** The placeholder maps linear scene value
   `v` to `log10 H = log10(v / 0.18) + log10(8 / box_iso)`. Mid-grey sits about
   one decade above the ISO speed point. This is only so that target curves are
   drawn in plausible logH units. It is not physics.
@@ -957,7 +1026,7 @@ under "Start here".
 ### Engine and scope
 
 - **The engine lives in `src/filmsim/sim/`** (headless). `render/physical.py`
-  wraps it in the Renderer protocol.
+  renders pictures with it.
 - **The physical renderer handles film stocks whose emulsion layers all form
   `silver`, with `scan` output.** That covers single- and multi-layer B&W,
   negative or reversal-processed. Colour dyes (Phase 3), paper stocks and print
@@ -1034,7 +1103,11 @@ under "Start here".
 - **Response target mode:** the populations' diameter, log σ and count are
   fitted by Nelder–Mead to the points. Points are `[log H (lux·s), D above
   base]` under standard development, before adjacency effects. QE and
-  `hits_to_develop` are kept.
+  `hits_to_develop` are kept. H is in the light the film is balanced for,
+  through its lens filter, if the response has `"light": "balanced"`, as the
+  editor writes since 2027-01-01. Without it H is in daylight, as in all curves
+  made before, so that films made with them stay the same. The editor shows
+  those on the film's own scale (`render/estimate.py`, `daylight_shift`).
 
 ### Development (all constants in `sim/develop.py`; D7 replaces them where a stock has published curves)
 

@@ -6,10 +6,11 @@ from PySide6.QtWidgets import QGroupBox, QLabel, QVBoxLayout, QWidget
 
 from ...schema.models import Development, LayerOverride
 from ...sim import published, variation
+from .. import theme
 from ..document import Document
 from ..widgets.form import FieldEditor, ModelForm
 from ..widgets.variation import VariationRow
-from .common import RefCombo, refresh_tree
+from .common import NOT_DEVELOPED, RefCombo, refresh_tree
 
 
 class DevelopmentPanel(QWidget):
@@ -22,13 +23,13 @@ class DevelopmentPanel(QWidget):
         self.variation = VariationRow(doc, "development_variation", "development variation", self._describe_variation)
         lay.addWidget(self.variation)
         self.note = QLabel()
-        self.note.setStyleSheet("color: #888;")
+        self.note.setStyleSheet(theme.QUIET)
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         self.match = FieldEditor(doc, "development", ("match_published",), Development, "match_published", "match published curves")
         lay.addWidget(self.match)
         self.match_note = QLabel()
-        self.match_note.setStyleSheet("color: #888;")
+        self.match_note.setStyleSheet(theme.QUIET)
         self.match_note.setWordWrap(True)
         lay.addWidget(self.match_note)
         self.form = ModelForm(doc, "development", Development, (), exclude=("schema_version", "type", "id", "name", "notes", "inherits", "match_published",
@@ -75,7 +76,7 @@ class DevelopmentPanel(QWidget):
     def _refresh_match(self) -> None:
         """The checkbox is usable where the stock has curves, if need be those of another developer."""
         stock, dev = (getattr(self.doc.sres.parts.get(k), "model", None) for k in ("stock", "development"))
-        if stock is None or dev is None:
+        if stock is None or dev is None or not self.doc.develops:
             self.match.setEnabled(False)
             self.match_note.setText("")
             return
@@ -90,10 +91,12 @@ class DevelopmentPanel(QWidget):
 
     def refresh(self) -> None:
         t = self.doc.target("development")
-        self.form.setEnabled(t is not None)
-        self.ov_box.setEnabled(t is not None)
+        develops = self.doc.develops
+        for w in (self.form, self.ov_box):
+            w.setEnabled(t is not None and develops)
+        self.variation.setEnabled(develops)
         if t is not None:
-            self.note.setText(t.note)
+            self.note.setText(t.note if develops else NOT_DEVELOPED)
         self._rebuild_overrides()
         refresh_tree(self)
         self._refresh_match()

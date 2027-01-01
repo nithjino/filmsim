@@ -383,7 +383,7 @@
   ]
  },
  "passthrough": {
-  "notes": "Special passthrough that does no development or film simulation"
+  "notes": "No film or development, only your adjustments"
  },
  "plus-x-2002-style": {
   "notes": "HC-110 / T-MAX, based on datasheet Kodak Plus-X Pan F-8 (2002); grain and colour sensitivity are estimated",
@@ -642,7 +642,7 @@
   "notes": "Ilford Microphen, undiluted, 20 °C"
  },
  "passthrough-development": {
-  "notes": "No development effects. For use with passthrough film stock"
+  "notes": "Leaves out exhaustion, solvent action and DIR couplers of a real film. The passthrough film isn't developed, so there it has no effect"
  },
  "ra4-reversal": {
   "notes": "Prints slides directly on RA-4 paper: high contrast. Based on the paper's normal curves, not measured"

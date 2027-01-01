@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
 from .. import parallel, settings
-from ..batch import render_file, same_file
+from ..batch import render_costs, render_file, same_file
 from ..io.raw import (
     ImageLoadError,
     PickError,
@@ -31,7 +31,7 @@ from ..io.raw import (
     needs_full_size,
     open_source,
 )
-from ..presets import sidecar
+from ..presets import paths, sidecar
 from ..presets.library import load_file
 from ..render.input_stage import plain_view
 from ..render.interface import Cancelled, CancelToken, LinearImage
@@ -47,11 +47,13 @@ from .widgets.preview import clip_overlay, to_qimage
 LOG = logging.getLogger(__name__)
 
 DEBOUNCE_MS = 150
-CHART_INSTEAD = ", showing the test chart"
+UNREADABLE = "This photo can't be read: "
 
 
 class _Signals(QObject):
     done = Signal(int, object, str)  # generation, DisplayImage | None, message
+    progress = Signal(int, str, float)  # generation, step (one of STEPS), share done
+    reading = Signal(int, float)  # generation, seconds that reading the file takes, by how long the last ones took
     picked = Signal(object, str, object, str)  # image path, what was picked, result | None, message
     plain = Signal(object, object)  # image path, (picture, overlay, share clipped)
 
@@ -101,6 +103,12 @@ class ImageCache:
         with self.lock:
             return self.sources.setdefault((_name(path), half), _Decoded())
 
+    def state(self, path: str | None, half: bool) -> str:
+        """"" if nobody has asked for the file yet, "begun" or "read"."""
+        with self.lock:
+            d = self.sources.get((_name(path), half))
+        return "" if d is None else "begun" if d.source is None else "read"
+
     def source(self, path: str | None, half: bool) -> tuple[Source, str]:
         d = self._place(path, half)
         with d.lock:
@@ -119,7 +127,7 @@ class ImageCache:
             if d is None:
                 continue
             with d.lock:
-                src = d.source if not d.message else None  # with a message it is the test chart
+                src = d.source if path is not None else None
             if src is not None and (size == half or not size or not src.is_raw):  # only RAWs have a half size
                 return src
         return None
@@ -140,27 +148,18 @@ class ImageCache:
             except (ImageLoadError, OSError, ValueError, MemoryError):
                 d.source, d.failed = None, True
 
-    def _use_chart(self, path: str | None, half: bool, msg: str) -> Source:
-        d = self._place(path, half)
-        with d.lock:
-            d.source, d.message = chart_source(), msg
-            return d.source
-
     def get(self, key: tuple) -> tuple[LinearImage, str]:
+        """Raises ImageLoadError where the file can't be read.  The next call tries again."""
         path, wb, highlights, half = key
-        try:
-            src, msg = self.source(path, half)
-            if key != self.key or self.image is None:
-                self.image = None  # frees it before the next one is made
-                self.image = src.develop(wb, highlights)
-                self.key = key
-        except ImageLoadError as e:
-            msg = f"{e}{CHART_INSTEAD}"
-            self.image, self.key = self._use_chart(path, half, msg).develop(wb, highlights), key
+        if key != self.key or self.image is None:
+            self.key = self.image = None  # frees it before the next one is made
+            self.image = self.source(path, half)[0].develop(wb, highlights)
+            self.key = key
+        msg = self.source(path, half)[1]
         if not msg:
             fh, fw = self.image.full_hw
             msg = f"{Path(path).name}: {fw}×{fh}, decoded at {'half' if half else 'full'} size"
-        return self.image, msg
+        return self.image, ", ".join(filter(None, (msg, self.image.note)))
 
 
 class RenderJob(QRunnable):
@@ -178,21 +177,39 @@ class RenderJob(QRunnable):
                 self.cache.clear()
                 pipeline.clear_cache()
                 fit.clear_cache()
-            img, msg = self.cache.get(self.image_key)
+            if self.cache.key != self.image_key:
+                self.signals.progress.emit(self.gen, "open", 0.0)
+            img, msg = self._read()
             self.token.check()
-            renderer, why = select_renderer(self.rs, self.roots)
-            out = renderer.render(self.rs, img, None, self.rs.session.render.preview_scale, self.token)
-            if why:
-                out.note = "; ".join(x for x in (f"{why}, so this is not a simulation", out.note) if x)
+            self.signals.progress.emit(self.gen, "prepare", 0.0)
+            self.token.plan(**render_costs(self.rs, self.rs.session.render.preview_scale))
+            out = select_renderer(self.rs, self.roots).render(self.rs, img, None, self.rs.session.render.preview_scale, self.token)
             self.token.check()
             out.screen = tuple(None if a is None else to_qimage(a) for a in (out.data, out.before))  # here, so that the window doesn't wait
             out.levels = count_levels(out.screen[0])
             self.signals.done.emit(self.gen, out, msg)
         except Cancelled:
             return
+        except ImageLoadError as e:
+            self.signals.done.emit(self.gen, None, f"{UNREADABLE}{e}")
         except Exception as e:  # noqa: BLE001 - report renderer bugs in the UI
             LOG.exception("background job failed")
             self.signals.done.emit(self.gen, None, f"render failed: {e}")
+
+
+    def _read(self) -> tuple[LinearImage, str]:
+        """The readers can't tell how far they are, so the progress bar goes by the time that files of this kind and size took."""
+        path, _, _, half = self.image_key
+        state = self.cache.state(path, half)
+        if path is None or state == "read" or not os.path.isfile(path):
+            return self.cache.get(self.image_key)
+        kind, mb, began = f"read {Path(path).suffix.lower()} {'half' if half else 'full'}", os.path.getsize(path) / 1e6, time.monotonic()
+        if usual := settings.pace().get(kind):
+            self.signals.reading.emit(self.gen, usual * mb)
+        found = self.cache.get(self.image_key)
+        if not state:  # else it was read ahead, in part
+            settings.learn_pace({kind: (time.monotonic() - began) / max(mb, 0.1)})
+        return found
 
 
 def image_key(path: str | None, session: Session) -> tuple:
@@ -270,7 +287,7 @@ class PlainJob(QRunnable):
             LOG.exception("background job failed")
 
 
-STEPS = {"open": "Opening the image", "light": "Exposing the film", "grain": "Developing the grain", "scan": "Scanning", "print": "Printing", "save": "Saving"}
+STEPS = {"open": "Opening the image", "prepare": "Preparing the film", "light": "Exposing the film", "grain": "Developing the grain", "scan": "Scanning", "print": "Printing", "save": "Saving"}
 
 
 def time_left(elapsed_s: float, share: float) -> str:
@@ -313,10 +330,9 @@ class ExportJob(QRunnable):
         try:
             self.token.check()  # cancelled while it waited for another export
             path = self.image_key[0]
-            (h, w), why = render_file(self.rs, path, self.out_path, self.roots, self.scale, cancel=self.token, grain=self.grain,
-                                      source=self.cache.loaded(path, not needs_full_size(self.scale)))
-            note = f" Placeholder render ({why}): not a simulation" if why else ""
-            self.signals.done.emit(str(self.out_path), f"Exported {Path(self.out_path).name} ({w}×{h}).{note}")
+            h, w = render_file(self.rs, path, self.out_path, self.roots, self.scale, cancel=self.token, grain=self.grain,
+                               source=self.cache.loaded(path, not needs_full_size(self.scale)))
+            self.signals.done.emit(str(self.out_path), f"Exported {Path(self.out_path).name} ({w}×{h}).")
         except Cancelled:
             self.signals.done.emit("", f"Export of {Path(self.out_path).name} cancelled.")
         except Exception as e:  # noqa: BLE001 - report in the UI
@@ -331,7 +347,10 @@ class RenderController(QObject):
     export_progress = Signal(float, str)  # share done, what it is doing
     picked = Signal(str, object, str)  # what was picked, gains or brightness | None, message
     plain = Signal(object)  # the open image without exposure, tone and film: (picture, overlay, share clipped)
-    state = Signal(str, str)  # "busy", "done", "blocked" or "failed"; text for the status bar
+    opening = Signal(str)  # another image, by its file name, "" for the test chart: what is on screen belongs to the last one
+    state = Signal(str, str, str)  # "busy", "done", "blocked" or "failed"; two lines for below the picture
+    progress = Signal(str, float)  # what the preview is doing, share done, 0 while that can't be told
+    settled = Signal()  # the preview is done and nothing else is due
 
     def __init__(self, doc: Document, neighbours: Callable[[], list[Path]] = list, start_preset: Callable[[], str] | None = None):
         """``neighbours``: the images that may be opened next, likeliest first.
@@ -349,6 +368,12 @@ class RenderController(QObject):
         self.cache = ImageCache()
         self.signals = _Signals()
         self.signals.done.connect(self._done)
+        self.signals.progress.connect(self._progress)
+        self.signals.reading.connect(self._reading)
+        self._clock = QTimer(self)  # runs while a file is read and it is known how long that takes
+        self._clock.setInterval(100)
+        self._clock.timeout.connect(self._tick)
+        self._read_began, self._read_s = 0.0, 1.0
         self.signals.picked.connect(self._picked)
         self.signals.plain.connect(self._plain)
         self.plain_pool = QThreadPool(self)  # separate, so it doesn't wait for a preview
@@ -359,6 +384,9 @@ class RenderController(QObject):
         self._began = 0.0
         self.last_key: tuple | None = None
         self.shown: str | None = None  # path of the image in the preview
+        self._wanted: str | None = ""  # path of the image last asked for; "" before the first
+        self._film = self._recipe = ""  # names of the film and of everything that is being rendered
+        self._shown_film = ""  # of the one in the preview, "" while that is empty
         self.ahead_pool = QThreadPool(self)  # separate, so an edit doesn't wait for a neighbour's decode
         self.ahead_pool.setMaxThreadCount(1)
         self.ahead_token = CancelToken()
@@ -374,10 +402,49 @@ class RenderController(QObject):
     def schedule(self) -> None:
         if self._stopped:
             return
+        path = self._path()
+        if path != self._wanted:
+            self._wanted, self._shown_film = path, ""
+            self._drop_running()  # its picture must not appear under the new image's name
+            self.opening.emit(Path(path).name if path else "")
+            self.progress.emit(STEPS["open"], 0.0)
+        elif not self._busy:
+            self.progress.emit(STEPS["prepare"], 0.0)
         self._busy = True
         self._stop_reading_ahead()
-        self.state.emit("busy", "Preview: updating…")
+        self._say_busy()
         self.timer.start()
+
+    @property
+    def idle(self) -> bool:
+        return not self._busy and not self._stopped
+
+    def _drop_running(self) -> None:
+        if self.token is not None:
+            self.token.cancel()
+        self._clock.stop()
+        self.gen += 1
+
+    def _showing(self) -> str:
+        return f"Showing {self._shown_film}" if self._shown_film else "No preview yet"
+
+    def _say_busy(self) -> None:
+        rs = self.doc.sres.resolved
+        film = rs.stock.name if rs is not None else ""
+        self.state.emit("busy", "Showing the last preview" if film and film == self._shown_film else self._showing(), f"Rendering {film}".strip())
+
+    def _progress(self, gen: int, step: str, share: float) -> None:
+        if gen == self.gen:
+            self._clock.stop()
+            self.progress.emit(STEPS[step], share)
+
+    def _reading(self, gen: int, seconds: float) -> None:
+        if gen == self.gen:
+            self._read_began, self._read_s = time.monotonic(), max(seconds, 0.1)
+            self._clock.start()
+
+    def _tick(self) -> None:
+        self.progress.emit(STEPS["open"], min((time.monotonic() - self._read_began) / self._read_s, 0.95))
 
     def _stop_reading_ahead(self) -> None:
         """A decode that has begun is finished."""
@@ -403,15 +470,16 @@ class RenderController(QObject):
         self._fresh = True
         self.schedule()
 
+    def _path(self) -> str | None:
+        """The open image, also while the settings have errors."""
+        path = paths.get(self.doc.sres.session.data, ("input", "path"))
+        if not path or not isinstance(path, str):
+            return None
+        p, sp = Path(path), self.doc.session_entry.path
+        return str(p if p.is_absolute() or sp is None else sp.parent / p)
+
     def _image_key(self, rs) -> tuple:
-        path = rs.session.input.path
-        if path:
-            p = Path(path)
-            if not p.is_absolute():
-                sp = self.doc.session_entry.path
-                p = (sp.parent / p) if sp is not None else p
-            path = str(p)
-        return image_key(path, rs.session)
+        return image_key(self._path(), rs.session)
 
     def pick(self, what: str, x: float, y: float) -> None:
         """``what``: neutral, darkest, middle or brightest.  Measure the spot at (x, y), fractions of the picture shown; ``picked`` has the result."""
@@ -439,20 +507,20 @@ class RenderController(QObject):
             self.plain.emit(view)
 
     def _start(self) -> None:
-        if self.token is not None:
-            self.token.cancel()
-        self.gen += 1  # nothing that is still running may be shown as the current settings
+        self._drop_running()  # nothing that is still running may be shown as the current settings
         sres = self.doc.sres
         errs = [i for i in sres.issues if i.is_error]
         rs = sres.resolved
         if errs or rs is None:
             self.blocked.emit(f"Rendering blocked: {len(errs)} error(s), click the notice in the status bar")
-            self.state.emit("blocked", "Preview: out of date, the settings have errors")
+            self.state.emit("blocked", "Preview out of date, the settings have errors", self._showing())
             self._busy = False
             self.read_ahead()
             return
-        self.token = CancelToken()
+        self.token = CancelToken(lambda step, share, gen=self.gen: self.signals.progress.emit(gen, step, share))
         self.last_key = self._image_key(rs)
+        self._film = rs.stock.name
+        self._recipe = " · ".join((Path(self.last_key[0]).name if self.last_key[0] else "Test chart", rs.stock.name, *([rs.development.name] if self.doc.develops else []), rs.output.name))
         self.cache.keep_only([self.last_key[0], *map(str, self.neighbours())])  # before the next one is read: they are large
         rs = copy.deepcopy(rs)
         rs.session.render.grain = "analytic_preview"  # Monte Carlo is for exports: a preview must not take minutes
@@ -495,30 +563,36 @@ class RenderController(QObject):
     def _done(self, gen: int, out, msg: str) -> None:
         if gen != self.gen:
             return  # stale
+        self._clock.stop()
         self.renders += 1
         self.shown = self.last_key[0] if self.last_key else None
+        if out is not None:
+            self._shown_film = self._film
         if self.timer.isActive():
-            pass  # changed again meanwhile: still updating
+            self._say_busy()  # changed again meanwhile: still updating
         elif out is None:
-            self.state.emit("failed", "Preview: failed")
+            self.state.emit("failed", "The photo can't be read" if msg.startswith(UNREADABLE) else "Preview failed, refresh to try again", self._showing())
         else:
-            self.state.emit("done", f"Preview: up to date ({time.monotonic() - self._began:.1f} s)")
+            img = self.current_image()
+            note = f", {img.note}" if img is not None and img.note else ""
+            self.state.emit("done", f"Preview up to date ({time.monotonic() - self._began:.1f} s){note}", self._recipe)
         self.rendered.emit(out, msg)
         if not self.timer.isActive():
             self._busy = False
             self.read_ahead()
+            self.settled.emit()
 
     def stop(self, ms: int = 3000) -> None:
         """The window closes: end what runs, and start nothing more.  The program can't quit before its threads do."""
         self._stopped = True
         self.timer.stop()
+        self._clock.stop()
         self._stop_reading_ahead()  # not waited for here, or the window would hang: see ``finish``
         for t in (self.token, *(j.token for j in self.exports)):
             if t is not None:
                 t.cancel()
-        self.pool.waitForDone(ms)
-        self.plain_pool.waitForDone(ms)
-        self.export_pool.waitForDone(ms)
+        if all([p.waitForDone(ms) for p in (self.pool, self.plain_pool, self.export_pool)]):
+            self.cache.clear()  # its signals keep a closed window in memory, 200 MB each in the tests
 
     def finish(self) -> None:
         """Wait for the last neighbour's decode, once the window is gone."""

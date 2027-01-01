@@ -28,28 +28,32 @@ Windows:
 
 ```sh
 py -3.15 -m venv .venv
-.venv\bin\python -m pip install -e .
-.venv\bin\filmsim-gui
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\filmsim-gui
 ```
 
 Linux, macOS:
 
 ```sh
-py -3.15 -m venv .venv
+python3 -m venv .venv
 .venv/bin/python -m pip install -e .
 .venv/bin/filmsim-gui
 ```
 
 [docs/install.md](docs/install.md) has more, also for Linux and macOS.
 
+**As a program of its own** for Windows, macOS or Linux: `python tools/package.py` makes one for the system it runs on, see [docs/install.md](docs/install.md).
+
 A graphics card makes it faster, but isn't needed. NVIDIA, AMD and Apple cards have been tried so far.
 
 ## Use
 
-1. *File > Open folder...* or, then double-click a photo at the bottom.
-2. Double-click a film stock on the left, and switch to the developer tab of the picker that matches the stock.
-3. Adjust film stock and developer settings on the right panel, exposure control is on the Input tab of the right hand panel.
-4. *File > Export*, or *File > Batch…* for many photos.
+1. *Open folder…* in the middle of the window, then double-click a photo at the bottom.
+2. Double-click a film on the left. The small previews show your photo on each film. The matching development is chosen with it, and can be changed at the top right.
+3. Adjust exposure and tone in the panel on the right.
+4. *Export*, at the top right.
+
+The buttons at the top change what you work on: *Photo* for one picture, *Shoot* to give many photos a preset and export them, *Stock* to change the film itself, layer by layer.
 
 The filmsim editor makes non destructive based edits using sidecar files, the same way as darktable. The settings of an example, `photo.RAW` are saved beside it, as `photo.RAW.rdv`.
 
@@ -60,6 +64,7 @@ There is also a command line program, see `filmsim --help`.
 - [Where each preset's data comes from](docs/preset-sources.md)
 - [Working on the code](docs/development.md)
 - [Design decisions](docs/decisions.md)
+- [Known limits](docs/limits.md)
 
 ## Licence
 

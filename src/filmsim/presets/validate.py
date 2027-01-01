@@ -7,6 +7,7 @@ messages.  Every issue carries an id-path for the GUI to jump to.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -132,6 +133,8 @@ def check_curves(ctx: _Ctx, data: dict, lib: Library) -> None:
             if found is None:
                 ctx.error(f"curve file {p!r} not found in the preset search paths", (*path, "path"))
                 continue
+            if Path(p).is_absolute():
+                ctx.warn("the curve file is outside the presets folder, so the preset only works on this computer: Embed puts the values into the preset", (*path, "path"))
             try:
                 spectral.read_curve_csv(found, str(c.get("column", "value")))
             except spectral.CurveFileError as e:
@@ -358,11 +361,11 @@ def check_session(ctx: _Ctx, data: dict, lib: Library) -> None:
             ctx.error(f"{ref!r} is a {e.type}, not a {want}", path)
     inp = data.get("input") if isinstance(data.get("input"), dict) else {}
     if inp.get("white_balance") == "custom" and not inp.get("custom_wb"):
-        ctx.error("white_balance 'custom' needs custom_wb multipliers", ("input", "custom_wb"))
+        ctx.error("white_balance 'custom' needs custom_wb", ("input", "custom_wb"))
     elif inp.get("white_balance") == "custom" and any(isinstance(v, (int, float)) and v <= 0 for v in inp["custom_wb"]):
-        ctx.error("custom_wb multipliers must be above 0", ("input", "custom_wb"))
+        ctx.error("custom_wb must be above 0", ("input", "custom_wb"))
     if inp.get("spectral_upsampling") == "camera_ssf" and (why := spectral.camera_sensitivity(inp, lib.curve_roots)[1]):
-        ctx.warn(f"camera_ssf can't be used, smooth is used instead: {why}", ("input", "camera_spectral_sensitivity"))
+        ctx.warn(f"Camera SSF can't be used, smooth is used instead: {why}", ("input", "camera_spectral_sensitivity"))
     ov = data.get("overrides")
     if isinstance(ov, dict):
         for kind in ("stock", "development", "output"):

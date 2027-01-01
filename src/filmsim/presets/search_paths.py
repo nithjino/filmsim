@@ -24,7 +24,7 @@ def builtin_root() -> Path:
     env = os.environ.get("FILMSIM_BUILTIN_PRESETS")
     if env:
         return Path(env)
-    if hasattr(sys, "_MEIPASS"):  # the Windows package
+    if hasattr(sys, "_MEIPASS"):  # a package, see tools/package.py
         return Path(sys._MEIPASS) / "presets"
     # src/filmsim/presets/search_paths.py -> repo root
     return Path(__file__).resolve().parents[3] / "presets"

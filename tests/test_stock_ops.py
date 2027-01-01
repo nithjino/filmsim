@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from conftest import child
 from filmsim.presets import stock_ops
-from filmsim.presets.paths import Ident
 
 
 def ids(res):
@@ -71,34 +70,6 @@ def test_estimate_curve_monotonic():
     narrow = {**lay, "grain": {**lay["grain"], "populations": [{**p, "log_sigma": 0.1} for p in lay["grain"]["populations"]]}}
     _, d2 = estimate_curve(narrow)
     assert np.max(np.diff(d2)) > np.max(np.diff(d))  # narrow spread → steeper
-
-
-def test_placeholder_render_all_builtin_stocks():
-    from filmsim.io.raw import synthetic_test_image
-    from filmsim.presets.library import Library
-    from filmsim.presets.session import resolve_session
-    from filmsim.render.interface import CancelToken
-    from filmsim.render.placeholder import PlaceholderRenderer
-
-    lib = Library()
-    img = synthetic_test_image(120, 180)
-    r = PlaceholderRenderer(lib.curve_roots)
-    sess = lib.get("session-example").data
-    outs = {}
-    for e in lib.by_type("stock"):
-        sess["film"]["stock"] = e.id
-        rs = resolve_session(lib, "session-example").resolved
-        assert rs is not None, e.id
-        outs[e.id] = r.render(rs, img, None, 1.0, CancelToken()).data
-    assert not (outs["generic-colour-neg-400"] == outs["impossible-no-yellow-filter"]).all()
-    # every control must change the preview: spot check a few
-    base = outs["generic-colour-neg-400"]
-    sess["film"]["stock"] = "generic-colour-neg-400"
-    sess["overrides"]["output"] = {"scan": {"invert": "never"}}
-    rs = resolve_session(lib, "session-example").resolved
-    neg = r.render(rs, img, None, 1.0, CancelToken()).data
-    assert abs(neg.mean() - base.mean()) > 0.05
-    assert Ident("x") == Ident("x")
 
 
 def test_coupler_that_runs_out_can_be_set_and_cleared(make_lib, colour_neg):

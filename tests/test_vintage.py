@@ -41,7 +41,6 @@ def render(stock, dev, out="scan-neutral", rgb=((0.18, 0.18, 0.18),), size=48, *
     for c in rgb:
         im = LinearImage(np.broadcast_to(np.float32(c), (size, size, 3)).copy(), np.zeros((size, size), bool))
         r = PhysicalRenderer().render(rs, im, None, 1.0, CancelToken())
-        assert not r.placeholder
         got.append(r.data.mean((0, 1)))
         note = r.note
     return np.array(got), note

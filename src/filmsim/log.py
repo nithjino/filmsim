@@ -21,7 +21,7 @@ KEEP_BYTES = 1_000_000  # a larger file becomes filmsim.old.log at the next star
 
 
 def version() -> str:
-    """The version, and in the Windows package the commit it was made from."""
+    """The version, and in a package the commit it was made from."""
     try:
         v = metadata.version("filmsim")
     except metadata.PackageNotFoundError:

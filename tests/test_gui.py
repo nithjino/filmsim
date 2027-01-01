@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import copy
 import json
+import time
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from filmsim.gui import main_window as mw_mod
 from filmsim.gui.main_window import (
@@ -21,6 +23,7 @@ from filmsim.gui.main_window import (
     TAB_STOCK,
     MainWindow,
 )
+from filmsim.gui.panels.common import RefCombo
 from filmsim.gui.panels.output import PAGE_PAPER
 from filmsim.gui.widgets import preset_browser as pb_mod
 from filmsim.gui.widgets.form import FieldEditor
@@ -92,7 +95,7 @@ def test_open_every_panel_and_render(win, qtbot):
         win.stock_panel.tabs.setCurrentIndex(i)
     qtbot.waitUntil(lambda: win.renderer.renders >= 1, timeout=15000)
     c = win.preview.canvas
-    assert c.after is not None and not c.placeholder and "SIMULATION" in c.note
+    assert c.after is not None and "SIMULATION" in c.note
     win.preview.split_btn.setChecked(True)
     win.preview.clip_btn.setChecked(True)
     c.set_zoom(1.0)
@@ -140,11 +143,11 @@ def test_inherited_dim_local_reset_and_provenance(win):
     win.stock_panel.select_layer("green")
     path = ("layers", Ident("green"), "thickness_um")
     fe = field(win, "stock", path)
-    assert fe.reset_btn.isHidden() and "from generic-colour-neg-400" in fe.toolTip()
+    assert fe.reset_btn.isHidden() and "from Generic colour negative 400" in fe.toolTip()
     assert fe.name.font().italic()  # inherited → dimmed
     set_spin(fe, 7.0)
     fe = field(win, "stock", path)
-    assert not fe.reset_btn.isHidden() and f"from session:{win.doc.session_id}" in fe.toolTip()
+    assert not fe.reset_btn.isHidden() and "from the edits to this image or session" in fe.toolTip()
     assert not fe.name.font().italic()
     fe.reset_btn.click()
     assert overrides(win, "stock") == {}
@@ -357,13 +360,11 @@ def test_open_tiff_shows_preview(win, qtbot, tmp_path):
     qtbot.waitUntil(lambda: win.renderer.renders > start and "frame.tif" in win.preview_label.toolTip(), timeout=15000)
     c = win.preview.canvas
     assert (c.after.width(), c.after.height()) == (150, 100)  # 300×200 TIFF at the default preview_scale 0.5
-    assert not c.placeholder
-    # a missing file falls back to the test chart with a message
+    # a missing file shows a message, and no picture that could pass for it
     win.doc.set_session_value(("input", "path"), str(tmp_path / "missing.arw"), "Open image", merge=False)
     start = win.renderer.renders
     qtbot.waitUntil(lambda: win.renderer.renders > start, timeout=15000)
-    assert "not found" in win.preview_label.toolTip()
-    assert "not found" in win.preview.canvas.message  # on the picture
+    assert "not found" in win.preview.canvas.message and win.preview.canvas.after is None
     win.doc.set_session_value(("input", "path"), str(p), "Open image", merge=False)
     qtbot.waitUntil(lambda: "frame.tif" in win.preview_label.toolTip(), timeout=15000)
     assert not win.preview.canvas.message
@@ -453,7 +454,7 @@ def test_export_full_size(win, qtbot, tmp_path, name):
     path, msg = sig.args
     assert path == str(out) and "300×200" in msg
     assert told[0][1] == "Opening the image" and told[-1][1].startswith("Saving")
-    assert bar[-1][0] == round(1000 * told[-1][0]) > 500 and "Saving" in bar[-1][1]
+    assert bar[-1][0] == round(1000 * told[-1][0]) > 0 and "Saving" in bar[-1][1]
     with Image.open(out) as im:
         assert im.size == (300, 200)
         assert im.format == ("JPEG" if name.endswith(".jpg") else "PNG")
@@ -509,7 +510,7 @@ def held(monkeypatch):
             cancel.check()
         if "bad" in str(out):
             raise OSError("disk full")
-        return (4, 6), ""
+        return 4, 6
 
     monkeypatch.setattr(rc, "render_file", render_file)
     yield go, seen
@@ -799,7 +800,11 @@ def test_choosing_the_same_stock_resets_it(win, via, mode):
         if via == "sidebar":
             lw = win.browser.lists["stock"]
             win.browser.select("stock", sid)
-            lw.itemDoubleClicked.emit(lw.currentItem())
+            before = copy.deepcopy(overrides(win, "stock"))
+            lw.itemActivated.emit(lw.currentItem())  # an extra double click must not drop the edits
+            assert overrides(win, "stock") == before
+            assert win.browser.use_btn.text() == "Reset film"
+            win.browser.use_btn.click()
         else:
             _pick(sp.film_ref.combo, sid)
 
@@ -865,7 +870,7 @@ def test_using_the_files_focal_length_turns_correction_on(win):
     assert now().get("correction", "none") == "none"
     lens.use_btn.click()
     assert now()["correction"] == "manual" and now()["focal_length_mm"] == 33
-    assert field(win, "session", ("input", "lens", "correction")).editor.currentText() == "manual"
+    assert field(win, "session", ("input", "lens", "correction")).editor.currentData() == "manual"
     win.doc.undo_stack.undo()  # one step for both
     assert now().get("correction", "none") == "none" and now().get("focal_length_mm") is None
     r = np.array([0.5, 1.0])
@@ -1080,19 +1085,54 @@ def test_preview_status_and_forced_refresh(win, qtbot):
     ev(win, TAB_DEV)
     n = win.renderer.renders
     set_spin(field(win, "development", ("contrast_scale",)), 1.2)
-    assert "updating" in label.text()
+    assert "last preview" in label.text()
     qtbot.waitUntil(lambda: "up to date" in label.text(), timeout=20000)
     assert win.renderer.renders > n
     # nothing changed: F5 still renders, from a fresh decode
     n, src = win.renderer.renders, list(win.renderer.cache.sources.values())[0].source
     win.act_refresh.trigger()
-    assert "updating" in label.text()
+    assert "last preview" in label.text()
     qtbot.waitUntil(lambda: "up to date" in label.text(), timeout=20000)
     assert win.renderer.renders == n + 1 and list(win.renderer.cache.sources.values())[0].source is not src
     # settings with errors: the old picture must not pass for the new settings
     win.doc.set_session_value(("film", "stock"), "no-such-stock")
     win.renderer._start()
     assert "out of date" in label.text()
+
+
+def test_opening_an_image_tells_how_far_it_is(win, qtbot, tmp_path, monkeypatch):
+    from filmsim.gui import render_controller
+
+    read, steps = render_controller.open_source, []
+    monkeypatch.setattr(render_controller, "open_source", lambda *a: time.sleep(0.5) or read(*a))
+    win.renderer.progress.connect(lambda step, share: steps.append(share) if step == "Opening the image" else None)
+    for i in range(2):
+        (tmp_path / f"{i}").mkdir()
+        Image.fromarray(np.random.default_rng(i).integers(0, 255, (300, 400, 3), np.uint8)).save(tmp_path / f"{i}" / "a.png")
+    for i in range(2):
+        steps.clear()
+        win.open_image(str(tmp_path / f"{i}" / "a.png"))
+        qtbot.waitUntil(lambda: "up to date" in win.preview.caption.state.text(), timeout=20000)
+        assert (max(steps) > 0.3) == (i == 1) and max(steps) <= 0.95  # the first has nothing to go by
+    assert not win.renderer._clock.isActive()
+
+
+def test_caption_names_the_film_shown_and_the_one_coming(win, qtbot):
+    c, r = win.preview.caption, win.renderer
+    qtbot.waitUntil(lambda: "up to date" in c.state.text(), timeout=20000)
+    old, steps = win.doc.sres.resolved.stock.name, []
+    r.progress.connect(lambda step, share: steps.append((step, share)))
+    win.use_preset("stock", "generic-bw-pan-400")
+    new = win.doc.sres.resolved.stock.name
+    assert c.state.text() == f"Showing {old}" and c.detail.text() == f"Rendering {new}"
+    qtbot.waitUntil(lambda: "up to date" in c.state.text(), timeout=20000)
+    assert new in c.detail.text() and c.work.isHidden()
+    names, shares = [s for s, _ in steps], [x for _, x in steps]
+    assert "Exposing the film" in names and "Opening the image" not in names  # the same image: not opened again
+    assert shares == sorted(shares) and 0 < shares[-1] <= 1
+    n = len(steps)
+    r._progress(r.gen - 1, "scan", 0.5)  # of a render that was replaced
+    assert len(steps) == n
 
 
 def test_a_fault_in_a_panel_does_not_stop_the_preview(win, monkeypatch):
@@ -1116,7 +1156,7 @@ def test_lists_are_grouped_and_papers_have_their_own_tab(win, ids):
     b.select("stock", "portra-400-style")
     b.derive()
     film, paper = _rows(b.lists["stock"]), _rows(b.lists["paper"])
-    assert b.lists["stock"].sizeHintForRow(1) == b.lists["stock"].fontMetrics().height() + 2  # low rows, the list is long
+    assert b.lists["stock"].sizeHintForRow(1) == b.lists["stock"].fontMetrics().height() + 8  # low rows, the list is long
     headings = [t for t, pid in film if pid is None]
     assert headings == ["My presets", "No simulation", "Generic", "Experimental", "Agfa", "CineStill", "Ferrania", "Foma", "Fujifilm", "Harman", "Ilford", "Kentmere", "Kodak", "Lomography", "Polaroid", "Rollei", "Wolfen", "Vintage"]
     assert film[1][1] == "my-film"
@@ -1132,21 +1172,25 @@ def test_stocks_are_listed_with_their_developers(win, ids):
     ids.append("my-tri-x")
     b.select("stock", "tri-x-400-style")
     b.derive()
-    rows = {pid: t for t, pid in _rows(b.lists["stock"]) + _rows(b.lists["paper"]) if pid}
-    assert rows["tri-x-400-style"].endswith("tri-x-400-style  |  D-76 / T-MAX")  # the name would only repeat the id
-    assert rows["velvia-50-style"].endswith("|  E-6")
-    assert rows["endura-premier-style"].endswith("|  RA-4")
-    assert rows["cinestill-800t-style"].endswith("|  C-41")  # a built-in preset doesn't name its parent
-    assert rows["polaroid-600-style"].endswith("|  Colour print")
-    assert rows["polaroid-55-style"].endswith("|  B&W print") and rows["polaroid-55-negative-style"].endswith("|  B&W negative")
-    assert "no film" in rows["passthrough"]  # it has no developer
-    assert "|  D-76 / T-MAX   ⟵" in rows["my-tri-x"]  # its parent's
+    items = {it.data(pb_mod.PID): it for lw in (b.lists["stock"], b.lists["paper"]) for it in map(lw.item, range(lw.count()))}
+    process = {pid: it.data(pb_mod.PROCESS) for pid, it in items.items()}
+    assert items["tri-x-400-style"].text() == "Tri-X 400 style (35 mm)" and items["tri-x-400-style"].data(pb_mod.SPEED) == "400"
+    assert process["tri-x-400-style"] == "D-76 / T-MAX" and process["velvia-50-style"] == "E-6" and process["endura-premier-style"] == "RA-4"
+    assert process["polaroid-600-style"] == "Colour print"
+    assert process["polaroid-55-style"] == "B&W print" and process["polaroid-55-negative-style"] == "B&W negative"
+    assert process["passthrough"] == ""  # no film, so no developer
+    assert process["my-tri-x"] == "D-76 / T-MAX" and items["my-tri-x"].data(pb_mod.SPEED) == "400"  # its parent's
+    assert "Based on" not in items["cinestill-800t-style"].toolTip() and "Based on tri-x-400-style" in items["my-tri-x"].toolTip()
+    b.select("stock", "velvia-50-style")
+    assert b.name_label.text() == "Velvia 50 style" and b.facts.text() == "Fujifilm · ISO 50 · E-6 · Built-in, read-only"
+    b.edit_btn.click()
+    assert win.mode == "stock" and win.doc.sres.session.data["film"]["stock"] == "velvia-50-style"
 
 
 def _pick_paper(win, pid):
     win.browser.select("stock", pid)
     lw = win.browser.lists[win.browser.current_tab()]
-    lw.itemDoubleClicked.emit(lw.currentItem())
+    lw.itemActivated.emit(lw.currentItem())
 
 
 @pytest.mark.parametrize("tab,pid", [("stock", "portra-400-style"), ("development", "c41-push-1"), ("output", "print-ra4-neutral"),
@@ -1230,6 +1274,16 @@ def test_passthrough_opens_in_every_panel(win):
     for i in range(win.inspector.count()):
         ev(win, i)
     assert "No film" in win.stock_panel.note.text()
+    dev = win.doc.sres.resolved.development.name  # has no effect, so it can't be chosen and isn't named below the picture
+    combos = [c for p in (win.input_panel, win.dev_panel) for c in p.findChildren(RefCombo) if c.path == ("film", "development")]
+    assert len(combos) == 2 and not any(c.isEnabled() for c in combos) and not win.dev_panel.form.isEnabled()
+    win.renderer._start()
+    assert dev not in win.renderer._recipe
+    win.use_preset("stock", "generic-colour-neg-400")
+    ev(win, TAB_DEV)
+    assert win.dev_panel.ref.isEnabled() and win.dev_panel.form.isEnabled()
+    win.renderer._start()
+    assert win.doc.sres.resolved.development.name in win.renderer._recipe
     win.renderer.timer.stop()
     win.renderer.wait()
 
@@ -1314,3 +1368,136 @@ def test_tags_of_own_films(win, ids, monkeypatch):
     assert _films(b) == {"my-film"}
     win.doc.undo_stack.undo()  # the tag is gone, and with it the filter
     assert not b.tags.chosen and "gold-200-style" in _films(b)
+
+
+def test_an_export_gets_an_ending_that_can_be_written(win, monkeypatch, tmp_path):
+    asked, paths, answer = [], [], [QMessageBox.StandardButton.No]
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a: (str(tmp_path / "x.webp"), mw_mod.EXPORT_FILTERS["png"])))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: asked.append(a[2]) or answer[0]))
+    monkeypatch.setattr(win.renderer, "export", lambda path, scale: paths.append(Path(path).name))
+    win.export_image()
+    (tmp_path / "x.webp.png").write_bytes(b"")
+    win.export_image()  # the dialog only asked about x.webp
+    assert paths == ["x.webp.png"] and "x.webp.png already exists" in asked[0]
+
+
+@pytest.mark.parametrize("film", ["aerochrome-style", "vision3-500t-style"])  # a lens filter and layers above others; tungsten light
+def test_switching_to_a_target_curve_keeps_the_film(win, film):
+    from filmsim.sim.pipeline import mean_density, prepare
+
+    win.use_preset("stock", film)
+    dev = win.doc.sres.parts["development"].model
+    win.stock_panel.refresh()  # it is not shown
+    log_h = np.linspace(-4, 2, 121)
+    before = mean_density(prepare(win.doc.sres.parts["stock"].model, dev), log_h)[1]
+    for lid in win.stock_panel.stack.ids():
+        win.stock_panel.select_layer(lid)
+        if win.doc.target("stock").get(("layers", Ident(lid), "role")) == "emulsion":
+            win.stock_panel.layer_editor.response.switch.combo.setCurrentText("target")
+    after = prepare(win.doc.sres.parts["stock"].model, dev)
+    assert sum("fitted to target" in n for n in after.notes) == 3
+    assert np.abs(np.array(mean_density(after, log_h)[1]) - before).max() < 0.03
+
+
+def test_layers_and_couplers_with_the_keyboard(win, qtbot, monkeypatch):
+    from PySide6.QtCore import Qt
+
+    from filmsim.gui.widgets import coupler_matrix
+
+    win.use_preset("stock", "portra-400-style")
+    win.stock_panel.refresh()  # it is not shown
+    stack = win.stock_panel.stack
+    ids = stack.ids()
+    win.stock_panel.select_layer(ids[0])
+    assert stack.focusPolicy() & Qt.FocusPolicy.TabFocus
+    qtbot.keyClick(stack, Qt.Key.Key_Up)
+    assert stack.current == ids[0]
+    qtbot.keyClick(stack, Qt.Key.Key_Down)
+    assert stack.current == ids[1] and win.stock_panel.layer_editor.key[3] == ids[1]
+    assert stack.accessibleDescription().startswith(ids[1])
+    opened = []
+    monkeypatch.setattr(coupler_matrix.CouplerDialog, "exec", lambda self: opened.append(self.windowTitle()))
+    table = win.stock_panel.couplers.table
+    table.setCurrentCell(0, 1)
+    qtbot.keyClick(table, Qt.Key.Key_Return)
+    assert len(opened) == 1
+
+
+def test_a_layer_that_goes_away_while_it_is_dragged(win):
+    stack = win.stock_panel.stack
+    stack._drag_id, stack._drop_index = "gone", 0
+    stack.mouseReleaseEvent(None)
+    assert stack._drag_id is None
+
+
+def test_curve_points_take_only_numbers_a_layer_can_reach(win):
+    from PySide6.QtCore import QPointF
+
+    win.use_preset("stock", "portra-400-style")
+    path = ("layers", Ident("green"), "response")
+    want = [[-4, 0.1], [-2, 1.0], [0, 2.2]]
+    win.doc.target("stock").set(path, {"mode": "target", "points": want})
+    win.stock_panel.select_layer("green")
+    points = win.stock_panel.layer_editor.response.points
+    for text in ("nan", "inf", "1e999", "much"):
+        points.table.item(1, 1).setText(text)
+        assert points.points() == want and points.table.item(1, 1).text() == "1"
+    points.table.item(1, 1).setText("1,5")
+    assert points.points()[1] == [-2, 1.5]
+    points.refresh()  # the panel is not shown
+    points._on_drag(QPointF(-2, 1.5), QPointF(-2, -9), True)
+    assert points.points()[1] == [-2, 0]
+
+
+def test_bands_start_where_the_curve_was():
+    from filmsim.gui.widgets.spectral_editor import default_curve
+
+    blue = {"model": "edge", "cut_nm": 480, "slope_nm": 5, "pass": "below"}
+    assert 400 < default_curve("bands", blue, ())["bands"][0]["peak_nm"] < 460
+    assert default_curve("bands", None, ())["bands"][0]["peak_nm"] == 545
+
+
+def test_an_old_target_curve_is_shown_in_the_films_own_light(win):
+    """Its exposures are in daylight, and stay so in the file."""
+    from filmsim.render.estimate import estimate_curve
+
+    win.use_preset("stock", "vision3-500t-style")  # for tungsten light
+    win.stock_panel.select_layer("blue")
+    lp = ("layers", Ident("blue"))
+    t = win.doc.target("stock")
+    log_h, own = estimate_curve(t.get(lp), stock=t.data)  # by its grains, in tungsten light
+    t.set((*lp, "response"), {"mode": "target", "points": [[-4, 0.1], [-2, 1.0], [0, 2.2]]})
+    points = win.stock_panel.layer_editor.response.points
+    points.refresh()
+    x, y = points.overlay_items[0].getData()
+    assert np.abs(np.interp(log_h[20:-20], x, y) - own[20:-20]).max() < 0.02
+    shown = points.points()
+    assert shown[1][0] + 2 == pytest.approx(0.436, abs=0.01)
+    points.table.item(1, 0).setText("-1.25")
+    points.refresh()
+    stored = win.doc.target("stock").get((*lp, "response", "points"))
+    assert points.table.item(1, 0).text() == "-1.25" and stored[1][0] == pytest.approx(-1.25 - 0.436, abs=0.01)
+    assert stored[0] == [-4, 0.1] and stored[2] == [0, 2.2] and "light" not in win.doc.target("stock").get((*lp, "response"))
+
+
+def test_a_curve_file_from_elsewhere_is_copied_into_the_preset(win, tmp_path, monkeypatch, no_dialogs):
+    from filmsim.gui.widgets.spectral_editor import SpectralCurveEditor
+
+    path = ("layers", Ident("red"), "sensitivity", "sensitised")
+    e = SpectralCurveEditor(win.doc, "stock", path, "Sensitised response")
+    chosen = [tmp_path / "mine.csv"]
+    chosen[0].write_text("nm,mine\n380,0\n500,1\n780,0\n", encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a: (str(chosen[0]), "")))
+    e._browse()
+    now = e.curve_data()
+    assert now["model"] == "sampled" and max(now["values"]) == 1  # the only column, whatever its name
+    inside = win.library.user_root.path / "curves" / "mine.csv"
+    inside.parent.mkdir(parents=True, exist_ok=True)
+    chosen[0] = chosen[0].rename(inside)
+    e._browse()
+    assert e.curve_data()["path"] == "curves/mine.csv" and e.curve_data()["column"] == "mine"
+    chosen[0].write_text("", encoding="utf-8")
+    e._browse()
+    assert "is empty" in no_dialogs[-1] and e.curve_data()["path"] == "curves/mine.csv"
+    win.doc.undo_stack.undo()
+    assert e.curve_data()["model"] == "sampled" and win.doc.sres.ok

@@ -1,4 +1,4 @@
-"""What the lists and panels say about the built-in presets, in one place for all the maker tools.
+"""What the maker tools share: what the lists and panels say about the built-in presets, and a few helpers.
 
 The headings are here (see ``filmsim/presets/groups.py``).  The notes and each stock's developers, tags and film format are in preset_text.json;
 docs/preset-sources.md has the long version: what was measured and what is assumed.
@@ -7,9 +7,15 @@ docs/preset-sources.md has the long version: what was measured and what is assum
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
+import numpy as np
+
 from filmsim.presets import jsonio
+from filmsim.schema.models import Development
+
+ROOT = Path(__file__).resolve().parents[1]
 
 TEXT = Path(__file__).with_name("preset_text.json")
 # From the makers' sheets, see docs/preset-sources.md.  A filter of density d in a layer's light: that layer lost d / 0.301 stops less
@@ -65,3 +71,30 @@ def format_preset(data: dict) -> str:
         if k == "name":
             out |= own
     return jsonio.format_preset(own | out)
+
+
+def to_fit(known) -> list[str]:
+    """What the command line asks to fit again: the names after ``--fit``, or all if there are none."""
+    if len(sys.argv) < 2:
+        return []
+    if sys.argv[1] != "--fit" or not set(sys.argv[2:]) <= set(known):
+        sys.exit(f"Use: {Path(sys.argv[0]).name} [--fit [name …]], with names out of: {', '.join(known)}")
+    return sys.argv[2:] or list(known)
+
+
+def development(pid: str, **changes) -> Development:
+    return Development.model_validate(json.loads((ROOT / f"presets/development/{pid}.json").read_text(encoding="utf-8")) | changes)
+
+
+def curve(points) -> tuple[np.ndarray, np.ndarray]:
+    a = np.array(points, float)
+    return a[:, 0], a[:, 1]
+
+
+def sampled(values, digits: int = 4, least: float = 1e-5) -> dict:
+    """A spectral curve from values at 380, 385 … 780 nm."""
+    return {"model": "sampled", "start_nm": 380, "step_nm": 5, "values": [float(f"{v:.{digits}g}") if v > least else 0.0 for v in values]}
+
+
+def bands(*b) -> dict:
+    return {"model": "bands", "bands": [{"peak_nm": p, "fwhm_nm": w, "gain": g} for p, w, g in b]}

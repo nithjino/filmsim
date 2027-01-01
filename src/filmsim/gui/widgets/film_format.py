@@ -11,6 +11,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QVBoxLayout, QWidget
 
 from ...schema.models import FILM_FORMATS, EmulsionLayer, FilmFormat
+from .. import theme
 from ..document import Document
 from .form import ModelForm
 
@@ -50,6 +51,7 @@ class FilmFormatEditor(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         top = QFormLayout()
         self.preset = QComboBox()
+        self.preset.setAccessibleName("Film format")
         self.preset.addItems([*(f"{k}  ({w:g} × {h:g} mm)" for k, (w, h) in FILM_FORMATS.items()), CUSTOM])
         self.preset.setToolTip("Common camera formats (image area), pick one to set the label and frame size")
         self.preset.activated.connect(self._picked)
@@ -59,7 +61,7 @@ class FilmFormatEditor(QWidget):
         lay.addWidget(self.form)
         self.info = QLabel()
         self.info.setWordWrap(True)
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         lay.addWidget(self.info)
         doc.changed.connect(self.refresh)
         self.refresh()

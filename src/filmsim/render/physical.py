@@ -7,9 +7,7 @@ grain (analytic preview or Monte Carlo) → silver transmittance, or dye clouds 
 masking couplers read by the scanner's channels → scanner (inversion via the
 stock's own curves), or an enlarger and paper (``sim/printing.py``) → display.
 
-What the engine can't simulate (film or paper without an emulsion) goes to
-the PlaceholderRenderer, whose output keeps its PLACEHOLDER badge.  See
-``select_renderer``.
+Film or paper without an emulsion can't be simulated: ``select_renderer`` refuses it.
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ import numpy as np
 from .. import parallel, spectral
 from ..io.raw import linear_to_srgb, srgb_to_linear
 from ..presets.session import ResolvedSession
-from ..schema.models import EmulsionLayer, Scan
+from ..schema.models import Channels, EmulsionLayer, Input, Scan, Tone
 from ..sim import gpu, positive, reciprocity, screen, upsample
 from ..sim.develop import cross_processed, exposure_scale, normal_development
 from ..sim.emulsion import white_exposure
@@ -47,10 +45,9 @@ from ..sim.pipeline import (
 from ..sim.printing import Printer
 from ..sim.scan import C41_PROFILE, finish, ordinary_c41, scan_by, set_up
 from ..sim.variation import vary
-from ..sim.white_balance import daylight_filter
+from ..sim.white_balance import WhiteBalance, daylight_filter
 from .input_stage import KEEP_PX, film_input
 from .interface import CancelToken, DisplayImage, LinearImage, Rect
-from .placeholder import PlaceholderRenderer
 from .tiles import develop_margin, scan_margin, spread_margin, tiles
 
 LOG = logging.getLogger(__name__)
@@ -78,6 +75,13 @@ def support(rs: ResolvedSession) -> tuple[bool, str]:
 def on_paper(stock) -> bool:
     """Is the picture taken on paper (a paper negative)?"""
     return stock.base.material in ("rc_paper", "fibre_paper")
+
+
+def _untouched(inp: Input, sc: Scan) -> bool:
+    """Is every setting that passthrough still applies at its default?"""
+    return (WhiteBalance.of(inp).is_none and inp.exposure_offset_ev == 0 and inp.tone == Tone() and inp.lens.correction == "none"
+            and inp.highlights.reconstruction == "none" and inp.noise.denoise_strength == 0
+            and sc.channels == Channels() and sc.blur_px == 0 and sc.sharpen.amount == 0)
 
 
 def prints_from_scan(rs: ResolvedSession) -> bool:
@@ -306,7 +310,6 @@ class PhysicalRenderer:
             before=before,
             clipped=clip,
             before_clipped=film_in.before_clipped,
-            placeholder=False,
             note="; ".join([head, *notes]),
         )
 
@@ -402,8 +405,8 @@ class PhysicalRenderer:
             head = f"{ENGINE_LABEL} · paper only, no film"
         else:
             img, notes = _by_tile(lin.shape[:2], scan_margin(rs.output.scan, scale), cancel, lambda c, _: finish(lin[c], rs.output.scan, scale)), []
-            head = "NO SIMULATION · passthrough: the picture as it came in"
-        return DisplayImage(data=img, before=film_in.before, clipped=film_in.clipped, before_clipped=film_in.before_clipped, placeholder=False,
+            head = "NO SIMULATION · passthrough: " + ("the picture as it came in" if _untouched(rs.session.input, rs.output.scan) else "no film, your adjustments only")
+        return DisplayImage(data=img, before=film_in.before, clipped=film_in.clipped, before_clipped=film_in.before_clipped,
                             note="; ".join([head, *film_in.notes, *notes]))
 
     def _print_picture(self, rs, lin, px_um, origin, full_hw, scale, cancel, card) -> tuple[np.ndarray, list[str]]:
@@ -503,22 +506,8 @@ class PhysicalRenderer:
         return img, notes
 
 
-def select_renderer(rs: ResolvedSession, curve_roots=()):
-    """(renderer, reason): the physical engine where supported, else the placeholder."""
+def select_renderer(rs: ResolvedSession, curve_roots=()) -> PhysicalRenderer:
     ok, why = support(rs)
-    if ok:
-        return PhysicalRenderer(curve_roots), ""
-    return PlaceholderRenderer(curve_roots), why
-
-
-def estimate_grains(rs: ResolvedSession) -> float:
-    """Grains on the whole frame (a Monte Carlo cost estimate)."""
-    fmt = rs.session.film.format
-    area = fmt.width_mm * fmt.height_mm * 1e6
-    n = 0.0
-    for lay in rs.stock.layers:
-        if isinstance(lay, EmulsionLayer):
-            n += sum(p.per_um2 for p in lay.grain.populations)
-    if rs.stock.screen is not None:  # developed once per colour
-        n *= max(len(rs.stock.screen.elements), 1)
-    return area * n if math.isfinite(n) else float("nan")
+    if not ok:  # the checks of the presets stop these earlier
+        raise ValueError(why)
+    return PhysicalRenderer(curve_roots)

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from .. import parallel, settings
 from ..sim import gpu
+from . import theme
 from .widgets.form import CHOICE_LABELS
 
 
@@ -49,7 +50,7 @@ class _LookForGpu(QRunnable):
 def _note(text: str) -> QLabel:
     lab = QLabel(text)
     lab.setWordWrap(True)
-    lab.setStyleSheet("color: #888;")
+    lab.setStyleSheet(theme.QUIET)
     return lab
 
 
@@ -69,7 +70,7 @@ class PerformancePage(QWidget):
         self.gpu_status = _note("Looking for a GPU")
         self.gpu_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         form.addRow("", self.gpu_status)
-        form.addRow(_note("Analytic grain always uses the CPU, these settings don't change the picture settings"))
+        form.addRow(_note("These settings don't change the picture settings"))
 
         self.own_demosaic = QCheckBox("Use filmsim's own X-Trans demosaic")
         self.own_demosaic.setToolTip("Applies to images opened from now on")
@@ -101,6 +102,7 @@ class PerformancePage(QWidget):
 def size_box() -> QComboBox:
     """For the size of exported pictures, set to the preferences' choice."""
     box = QComboBox()
+    box.setAccessibleName("Size")
     for n in settings.SIZE_CHOICES:
         box.addItem("1x" if n == 1 else f"{n}x", n)
     box.setToolTip("2x, preferred with Monte Carlo for best grain rendering, will take longer")
@@ -111,6 +113,7 @@ def size_box() -> QComboBox:
 def grain_box() -> QComboBox:
     """For the grain of exported pictures, set to the preferences' choice."""
     box = QComboBox()
+    box.setAccessibleName("Grain")
     for g in settings.GRAIN_CHOICES:
         box.addItem("As set for each image" if g == "image" else f"Always {CHOICE_LABELS[g]}", g)
     box.setCurrentIndex(box.findData(settings.export().grain))
@@ -122,6 +125,7 @@ class ExportPage(QWidget):
         super().__init__()
         form = QFormLayout(self)
         self.format = QComboBox()
+        self.format.setAccessibleName("Format")
         for ext, name in (("jpg", "JPEG"), ("png", "PNG"), ("tif", "TIFF 16-bit")):
             self.format.addItem(name, ext)
         form.addRow("Format", self.format)
@@ -129,6 +133,7 @@ class ExportPage(QWidget):
         form.addRow("Size", self.size)
         self.folder = QLineEdit()
         self.folder.setPlaceholderText("Beside the image")
+        self.folder.setAccessibleName("Folder")
         self.folder.setClearButtonEnabled(True)
         browse = QPushButton("Browse…")
         browse.setAutoDefault(False)
@@ -137,7 +142,7 @@ class ExportPage(QWidget):
         row.addWidget(self.folder, 1)
         row.addWidget(browse)
         form.addRow("Folder", row)
-        form.addRow(_note("Defaults for the export and batch windows"))
+        form.addRow(_note("Defaults for the export window and for Shoot"))
         self.grain = grain_box()
         form.addRow("Grain", self.grain)
         form.addRow(_note("Monte Carlo takes minutes per picture with a graphics card, otherwise, will take hours"))

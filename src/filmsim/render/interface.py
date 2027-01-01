@@ -1,15 +1,13 @@
-"""Renderer interface (§5.4).  Headless: no GUI imports."""
+"""What a render takes and gives (§5.4).  Headless: no GUI imports."""
 
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Protocol
 
 import numpy as np
-
-from ..presets.session import ResolvedSession
 
 
 class Cancelled(Exception):
@@ -23,7 +21,7 @@ class CancelToken:
     """Goes along with a render: stops it, and tells how far it is.
 
     ``report`` gets the current step and the share of the whole job that is done, from any thread.
-    Nothing is reported before ``plan``, so previews needn't care.
+    Nothing is reported before ``plan``.
     """
 
     def __init__(self, report: Callable[[str, float], None] | None = None) -> None:
@@ -32,6 +30,8 @@ class CancelToken:
         self._lock = threading.Lock()
         self._plan: dict[str, tuple[float, float]] = {}
         self._step, self._done, self._told = "", 0.0, 0.0
+        self._since = 0.0
+        self.took: dict[str, float] = {}  # seconds per step of the current plan, once the next one begins
 
     def plan(self, **cost: float) -> None:
         """The steps of the job in order, and roughly how long each takes compared with the others."""
@@ -40,19 +40,26 @@ class CancelToken:
             spans[step] = at / total, c / total
             at += c
         with self._lock:
-            self._plan, self._step = spans, ""
+            self._plan, self._step, self.took = spans, "", {}
 
     def begin(self, step: str) -> None:
-        if self._report is not None and step in self._plan:
-            with self._lock:
+        """``step`` "": the last one has ended."""
+        with self._lock:
+            now = time.monotonic()
+            if self._step:
+                self.took[self._step] = self.took.get(self._step, 0.0) + now - self._since
+            self._step, self._since = "", now
+            if self._report is not None and step in self._plan:
                 self._step, self._done, self._told = step, 0.0, self._plan[step][0]
                 self._report(step, self._told)
 
     def advance(self, share: float) -> None:
         """Another ``share`` of the current step is done."""
-        if self._report is None or not self._step:
+        if self._report is None:
             return
         with self._lock:  # also around the report, so that they come in order
+            if not self._step:
+                return
             self._done = min(self._done + share, 1.0)
             start, size = self._plan[self._step]
             now = start + size * self._done
@@ -104,6 +111,7 @@ class LinearImage:
     wb_gains: tuple[float, float, float] = (1.0, 1.0, 1.0)
     wb_from_xyz: np.ndarray | None = None
     camera_to_srgb: np.ndarray | None = None  # RAWs: the matrix that made ``data`` from camera RGB
+    note: str = ""  # what the user should know about how the file was read
 
     # the last preview's input (settings, ``FilmInput``): most edits leave it alone
     prepared: tuple | None = field(default=None, repr=False, compare=False)
@@ -129,19 +137,6 @@ class DisplayImage:
     before: np.ndarray | None = None  # unprocessed input at the same scale
     clipped: np.ndarray | None = None  # saturated photosites, aligned with ``data``
     before_clipped: np.ndarray | None = None  # the same, aligned with ``before``
-    placeholder: bool = True
     note: str = ""
     screen: tuple | None = None  # ``data`` and ``before`` as Qt pictures, if already made
     levels: np.ndarray | None = None  # histogram of ``data``: (red, green, blue) × 256
-
-
-class Renderer(Protocol):
-    def render(
-        self,
-        session: ResolvedSession,
-        image: LinearImage,
-        roi: Rect | None,
-        scale: float,
-        cancel: CancelToken,
-        with_before: bool = True,
-    ) -> DisplayImage: ...

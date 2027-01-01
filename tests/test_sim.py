@@ -222,6 +222,40 @@ def test_target_response_fits_populations(lib):
     assert rms < 0.05
 
 
+@pytest.mark.parametrize(("film", "dev"), [("aerochrome-style", "e6-standard"), ("vision3-500t-style", "ecn2-standard")])  # lens filter; tungsten light
+def test_the_dashed_curve_is_what_the_layer_does_in_the_film(film, dev):
+    from filmsim.render.estimate import estimate_curve
+    from filmsim.schema.models import Stock
+
+    lib = Library()
+    data = lib.resolve(film).data | {"couplers": {"dir": []}}
+    d = lib.resolve(dev).model
+    d = d.model_copy(update={"match_published": False, "developer": d.developer.model_copy(update={"exhaustion": 0.0})})
+    log_h = np.linspace(-4, 2, 61)
+    amounts = pipeline.mean_density(pipeline.prepare(Stock.model_validate(data), d, lib.curve_roots), log_h)[1]
+    layers = [lay for lay in data["layers"] if lay["role"] == "emulsion"]
+    for lay, got in zip(layers, amounts, strict=True):
+        assert np.abs(estimate_curve(lay, 1.0, log_h, d.reversal, data, lib.curve_roots)[1] - got).max() < 0.01
+
+
+def test_a_target_curve_from_before_2027_gives_the_same_film():
+    """Its exposures are in daylight, whatever the film is balanced for."""
+    from filmsim.schema.models import Stock
+    from filmsim.sim.emulsion import light_above
+    from filmsim.sim.fit import layer_curve
+
+    lib, grid, log_h = Library(), spectral_grid(), np.linspace(-4, 2, 61)
+    st, dev = lib.resolve("vision3-500t-style").model, lib.resolve("ecn2-standard").model
+    data, above = st.model_dump(mode="json", by_alias=True), light_above(st, grid, lib.curve_roots)
+    xs = np.linspace(-4.5, 1.5, 7)
+    for lay, out in zip(st.layers, data["layers"], strict=True):
+        if lay.role == "emulsion":
+            ys = layer_curve(lay, lay.grain.populations, above[lay.id], grid, lib.curve_roots, xs)
+            out["response"] = {"mode": "target", "points": [[float(x), float(y)] for x, y in zip(xs, ys, strict=True)]}
+    before, after = (np.array(pipeline.mean_density(pipeline.prepare(s, dev, lib.curve_roots), log_h)[1]) for s in (st, Stock.model_validate(data)))
+    assert np.abs(after - before).max() < 0.03
+
+
 # ---------------------------------------------------------------- renderer
 
 
@@ -229,15 +263,14 @@ def test_physical_renderer_on_test_chart(lib):
     from filmsim.io.raw import synthetic_test_image
     from filmsim.presets.session import resolve_session
     from filmsim.render.interface import CancelToken
-    from filmsim.render.physical import PhysicalRenderer, select_renderer
+    from filmsim.render.physical import select_renderer
 
     rs = resolve_session(lib, "session-bw-example").resolved
     assert rs is not None
-    renderer, why = select_renderer(rs, lib.curve_roots)
-    assert isinstance(renderer, PhysicalRenderer) and why == ""
+    renderer = select_renderer(rs, lib.curve_roots)
     img = synthetic_test_image(360, 540)
     out = renderer.render(rs, img, None, 0.5, CancelToken())
-    assert out.placeholder is False and "SIMULATION" in out.note
+    assert "SIMULATION" in out.note
     assert out.data.shape == (180, 270, 3) and np.isfinite(out.data).all()
     # the step wedge at the top gets brighter left → right (an inverted negative)
     row = out.data[8:24].mean(axis=(0, 2))
@@ -275,24 +308,23 @@ def test_metered_mid_grey_scans_to_mid_grey(lib):
 
 def test_prints_and_paper_as_film_are_simulated_but_nothing_is_not(lib):
     from filmsim.presets.session import resolve_session
-    from filmsim.render.physical import PhysicalRenderer, select_renderer
-    from filmsim.render.placeholder import PlaceholderRenderer
+    from filmsim.render.physical import select_renderer
 
     rs = resolve_session(lib, "session-example").resolved
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = lib.resolve("generic-colour-reversal-100").model
     rs.development = lib.resolve("e6-standard").model
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = lib.resolve("generic-colour-neg-400").model
     rs.output = lib.resolve("print-ra4-neutral").model
     rs.paper_stock = lib.resolve("endura-premier-style").model
     rs.paper_development = lib.resolve("ra4-standard").model
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = rs.paper_stock
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = rs.stock.model_copy(update={"layers": []})
-    renderer, why = select_renderer(rs, lib.curve_roots)
-    assert isinstance(renderer, PlaceholderRenderer) and "emulsion" in why
+    with pytest.raises(ValueError, match="emulsion"):
+        select_renderer(rs, lib.curve_roots)
 
 
 def test_denoise_reduces_noise():

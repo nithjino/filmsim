@@ -1,8 +1,8 @@
 """Work shared out over the processor's threads.
 
 Most of a render is NumPy, which uses one thread but lets others run meanwhile.  So a
-frame is cut up, and every piece is worked on by a thread of its own.  Inside those, numba's own
-parallel loops use one thread, and pieces are not cut up again.
+frame is cut up, and every piece is worked on by a thread of its own.  Inside those, loops of ``njit``
+use one thread, and pieces are not cut up again.
 """
 
 from __future__ import annotations
@@ -11,7 +11,8 @@ import os
 import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from functools import cache
+from functools import cache, wraps
+from types import FunctionType
 
 import numba
 import numpy as np
@@ -22,6 +23,7 @@ MAX_WORKERS = min(os.cpu_count() or 1, numba.config.NUMBA_NUM_THREADS)
 SMALL = 1 << 18  # elements: less than this isn't worth sharing out
 
 _here = threading.local()
+_turn = threading.Lock()
 
 
 @numba.njit(parallel=True, cache=True)
@@ -33,8 +35,39 @@ def _touch(a):
 @cache
 def _numba_allows_threads() -> bool:
     """numba's simplest scheduler, used where neither TBB nor OpenMP is found, stops the program when two threads use it."""
-    _touch(np.empty(64))
+    with _turn:
+        _touch(np.empty(64))
     return numba.threading_layer() != "workqueue"
+
+
+def njit(**options) -> Callable[[Callable], Callable]:
+    """``numba.njit`` for functions with a ``prange``, which is shared out over the threads.
+
+    Compiled twice.  The second, on one thread, is for where numba's scheduler can't run two at once: for calls from
+    ``each``'s threads, and for when another loop is running.  Elsewhere it isn't used, as its last digit can differ.
+    """
+    def wrap(fn: Callable) -> Callable:
+        shared = numba.njit(cache=True, parallel=True, **options)(fn)
+        copy = FunctionType(fn.__code__, fn.__globals__, f"{fn.__name__}_alone", fn.__defaults__)  # numba keeps what it compiled by name
+        copy.__qualname__, copy.__module__ = f"{fn.__qualname__}_alone", fn.__module__
+        alone = numba.njit(cache=True, nogil=True, **options)(copy)
+
+        @wraps(fn)
+        def call(*args):
+            if _numba_allows_threads():
+                return shared(*args)
+            if getattr(_here, "worker", False):
+                return alone(*args)
+            if not _turn.acquire(blocking=False):
+                return alone(*args)
+            try:
+                return shared(*args)
+            finally:
+                _turn.release()
+
+        return call
+
+    return wrap
 
 
 def workers() -> int:
@@ -50,7 +83,8 @@ def limit_here() -> None:
 
 def _start() -> None:
     _here.worker = True
-    numba.set_num_threads(1)
+    if _numba_allows_threads():
+        numba.set_num_threads(1)
 
 
 @cache
@@ -58,16 +92,23 @@ def _pool(n: int) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(n, "filmsim", _start)
 
 
-def each(fn: Callable, items: Iterable, plain: bool = False) -> list:
+def each(fn: Callable, items: Iterable, long: bool = False) -> list:
     """``[fn(i) for i in items]``, side by side.  The first error stops what hasn't started, and is raised.
 
-    ``plain``: ``fn`` runs none of numba's parallel loops, so it is shared out whatever numba's scheduler can do.
+    ``long``: takes minutes, so it gets threads of its own and others don't wait for it.  The system shares out the processor.
     """
     items = list(items)
     n = workers()
-    if len(items) < 2 or n < 2 or getattr(_here, "worker", False) or not (plain or _numba_allows_threads()):
+    if len(items) < 2 or n < 2 or getattr(_here, "worker", False):
         return [fn(i) for i in items]
-    jobs = [_pool(n).submit(fn, i) for i in items]
+    if long:
+        with ThreadPoolExecutor(n, "filmsim-long", _start) as own:
+            return _all(own, fn, items)
+    return _all(_pool(n), fn, items)
+
+
+def _all(pool: ThreadPoolExecutor, fn: Callable, items: list) -> list:
+    jobs = [pool.submit(fn, i) for i in items]
     try:
         return [j.result() for j in jobs]
     except BaseException:
@@ -79,11 +120,11 @@ def each(fn: Callable, items: Iterable, plain: bool = False) -> list:
         raise
 
 
-def strips(fn: Callable[[slice], None], n: int, size: int, plain: bool = False) -> None:
-    """Call ``fn`` with slices that cover ``range(n)``; ``size``: elements in the whole job; ``plain`` as in ``each``."""
+def strips(fn: Callable[[slice], None], n: int, size: int) -> None:
+    """Call ``fn`` with slices that cover ``range(n)``; ``size``: elements in the whole job."""
     parts = 1 if size < SMALL else min(n, 4 * workers())
     edges = [n * i // max(parts, 1) for i in range(parts + 1)]
-    each(fn, [slice(a, b) for a, b in zip(edges, edges[1:], strict=False)], plain)
+    each(fn, [slice(a, b) for a, b in zip(edges, edges[1:], strict=False)])
 
 
 def rfft2(a: np.ndarray) -> np.ndarray:

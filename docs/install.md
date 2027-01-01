@@ -37,7 +37,10 @@ python3 -m venv .venv
 - **Without a screen**, the command line program works by itself. The window's tests need `QT_QPA_PLATFORM=offscreen`, which the tests set, and
   some system libraries: on Debian and Ubuntu `libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1`.
 - **Graphics card on Linux:** the driver's OpenCL part has to be installed. Its `.icd` file must be in `/etc/OpenCL/vendors`; `clinfo -l` shows what is found.
-  NVIDIA's comes with the driver, on Debian and Ubuntu perhaps as a package of its own (`nvidia-opencl-icd`). Intel: `intel-opencl-icd`. AMD: ROCm's OpenCL.
+  NVIDIA's comes with the driver, on Debian and Ubuntu perhaps as a package of its own (`nvidia-opencl-icd`). Intel: `intel-opencl-icd`. AMD: ROCm's OpenCL, on Fedora `rocm-opencl`.
+  Mesa's (`mesa-libOpenCL` on Fedora) works as well and is as fast, but only finds an AMD card with the environment variable `RUSTICL_ENABLE=radeonsi`.
+- **In the menu of programs:** *Help › Add to the menu of programs* on Linux. Do it again if you move the program.
+- **Macs with an Intel processor** need Python 3.11 to 3.13, the last that numba was made for there.
 - To see whether everything works: `.venv/bin/python -m pytest tests/test_gpu.py tests/test_gpu_film.py`. These compare the card with the CPU, and are
   skipped if no card is found.
 
@@ -77,19 +80,37 @@ Nothing to set up on Windows: OpenCL comes with the normal driver. *Edit › Pre
 
 - Before a card is used, it has to draw a few pixels like the CPU does. If it doesn't, the CPU takes over.
 - With more than one card, the environment variable `FILMSIM_GPU_DEVICE` picks one by a part of its name, e.g. `FILMSIM_GPU_DEVICE=Radeon`.
-- Tried so far: NVIDIA RTX 3090, AMD Radeon RX 6800 XT (Linux) and Apple M4 Pro (macOS 27). Not yet: Intel.
+- Tried so far: NVIDIA RTX 3090, AMD Radeon RX 6800 XT and RX 7800 XT (Linux) and Apple M4 Pro (macOS 27). Not yet: Intel.
 
-## Making the Windows package
+## Making a package for Windows, macOS or Linux
+
+```sh
+python tools/package.py
+```
+
+It makes the package for the system it runs on, from the files as they are, committed or not, in about two minutes. It needs Python 3.11 to 3.15 and the internet, nothing else.
+A package for another system can't be made. The workflow on GitHub makes all of them with every push, as `filmsim-Windows`, `filmsim-macOS`, `filmsim-macOS-Intel` and `filmsim-Linux` at the end of the run's page.
+
+| System | Package | Start | Runs on |
+|---|---|---|---|
+| Windows | `filmsim-<version>-windows.zip` | `filmsim-gui.exe` | 64-bit Windows 10 and 11 |
+| macOS | `filmsim-<version>-macos-arm64.zip`, for Intel `…-x86_64.zip` | `filmsim.app` | the macOS of the Python used, 14 at least |
+| Linux | `filmsim-<version>-linux-x86_64.tar.gz` | `filmsim-gui` | the glibc of the computer it was made on, or newer |
+
+- It renders a picture with the package and opens its window unseen, and stops if that fails. The package is put into a new folder in `dist/`.
+- **None is signed.** macOS stops the program the first time, *If filmsim does not start.txt* in the package says how to allow it. Windows warns.
+- **To pass a Mac package on,** it has to be made with a Python for older versions of macOS. Homebrew's is made for yours only. The script then gets another one through [uv](https://docs.astral.sh/uv/), if that is installed. Python from python.org works too.
+- **For Macs with an Intel processor,** run it there, or on an Apple one with a Python for Intel, up to 3.13: `uv run --no-project --python cpython-3.13-macos-x86_64 python tools/package.py`
+- The licences of all libraries in it are copied to `licenses/`. If a library from pip comes without one, it stops: add the text to `packaging/licenses` and to `OWN_TEXTS` in `tools/package.py`,
+  or to `CONDA_TEXTS` if it comes with Anaconda's Python. On macOS and Linux it names libraries of the system whose licence it didn't find.
+
+## Making a Windows release
 
 Double-click `do-windows-release.cmd` in the project's folder, or run it in a terminal. It needs the installation from source with `.[dev]`, see above.
 
 1. It stops if there are changes that aren't committed, or if the version in `pyproject.toml` is already released (it has a tag, here or on GitHub).
 2. It runs ruff and all tests, and stops if one fails. `--skip-tests` leaves this out.
-3. It makes the package from a clean copy of the commit, renders a picture with it and opens its window unseen.
-   The licences of all libraries in it are copied to `licenses/`, from the versions installed. If a library comes without one, it stops: add the text to `packaging/licenses`
-   and to `OWN_TEXTS` in `tools/package_windows.py`, or to `CONDA_TEXTS` if it comes with Anaconda's Python.
+3. It makes the package from a clean copy of the commit, as above.
 
 The zip, `filmsim-<version>-<commit>-windows.zip`, is put into a new folder in `dist/`. Nothing is uploaded or tagged. The version is in `pyproject.toml`.
 The internet is needed for the parts the package is made of.
-
-`python tools/package_windows.py` does only the last step, with the files as they are, committed or not. It takes about two minutes.

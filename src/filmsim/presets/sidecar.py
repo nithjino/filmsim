@@ -115,8 +115,10 @@ def _resolve(lib: Library, data: dict) -> SessionResolution:
 
 
 def sync(data: dict, lib: Library) -> None:
-    """Copy in every preset the sidecar refers to and has no copy of yet, and the camera's curves."""
+    """Copy in every preset the sidecar refers to and has no copy of yet, and the curves from files."""
     _keep_camera(data.get("input"), lib)
+    if isinstance(data.get("overrides"), dict):
+        data["overrides"] = _inline_curves(data["overrides"], lib)
     presets = data.get("presets")
     if not isinstance(presets, dict):
         presets = data["presets"] = {}
@@ -125,7 +127,10 @@ def sync(data: dict, lib: Library) -> None:
         if isinstance(have, dict) and have.get("id") == ref:
             continue
         e = lib.get(ref)
-        presets[kind] = snapshot(lib, ref) if e is not None and e.type == COPY_TYPES[kind] else None
+        there = e is not None and e.type == COPY_TYPES[kind]
+        if not there and presets.get(kind, ...) is None:
+            continue  # looked for already; validation reports it
+        presets[kind] = snapshot(lib, ref) if there else None
         if kind in PARTS:
             sync(data, lib)  # the output decides which paper is used
             return
@@ -165,7 +170,7 @@ def freeze(data: dict, lib: Library) -> dict:
 def use_file_lens(data: dict, image: Path) -> None:
     """Correct the lens with the profile in the file, if it has one and no correction is chosen.
 
-    The same as the button on the Input tab, but without a usable profile nothing changes.
+    The same as the button on the Basic tab, but without a usable profile nothing changes.
     """
     from ..io.raf import focal_length, lens_distortion
     from ..sim.lens import usable
@@ -209,7 +214,7 @@ def rebase(data: dict, preset_id: str, lib: Library, image: Path) -> dict:
 
 
 def with_look_of(data: dict, source: dict) -> dict:
-    """The sidecar ``data`` with all settings of the sidecar ``source``, apart from those of the Input tab."""
+    """The sidecar ``data`` with all settings of the sidecar ``source``, apart from ``input``: exposure, tone, white balance, lens and what else is set on the Basic tab."""
     out = {k: v for k, v in copy.deepcopy(source).items() if k not in KEPT}
     out.update({k: copy.deepcopy(data[k]) for k in (*KEPT, "input") if k in data})
     if isinstance(data.get("start"), str) and data["start"] == fingerprint(data):  # not adjusted, and another lens is no adjustment
@@ -270,7 +275,7 @@ def _old_look(data: dict) -> str | None:
 def state(image: Path) -> tuple[str, tuple[str, str | None] | None]:
     """(state, None).  For an older sidecar also (its preset, its look), to compare with ``preset_look``."""
     try:
-        data = jsonio.loads(patiently(lambda: sidecar_path(image).read_text(encoding="utf-8")))
+        data = jsonio.loads(patiently(lambda: sidecar_path(image).read_text(encoding="utf-8-sig")))
     except FileNotFoundError:
         return UNOPENED, None
     except (OSError, ValueError):

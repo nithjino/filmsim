@@ -1,15 +1,15 @@
 """Cross-section view of a stock's layers.
 
 Bands are drawn proportional to thickness (with a minimum height), light
-enters from the top, the base sits at the bottom.  Click selects; drag
-reorders.  Each band shows a colour chip for its dye (emulsions) or its
+enters from the top, the base sits at the bottom.  Click, or Up and Down,
+selects; drag reorders.  Each band shows a colour chip for its dye (emulsions) or its
 transmitted colour (filters), plus a chip for peak sensitivity.
 """
 
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -67,6 +67,8 @@ class LayerStackWidget(QWidget):
         self.setMinimumHeight(160)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("Layers")
 
     def set_layers(self, layers: list[dict], roots=()) -> None:
         self.layers = [lay for lay in layers if isinstance(lay, dict)]
@@ -76,6 +78,7 @@ class LayerStackWidget(QWidget):
         if self.current not in ids:
             self.current = ids[0] if ids else None
         self.setMinimumHeight(int(self._total_height()) + 8)
+        self._describe()
         self.update()
 
     def ids(self) -> list[str]:
@@ -84,11 +87,28 @@ class LayerStackWidget(QWidget):
     def select(self, lid: str | None, emit: bool = True) -> None:
         if lid != self.current:
             self.current = lid
+            self._describe()
             self.update()
             if emit and lid is not None:
                 self.selected.emit(lid)
 
+    def _describe(self) -> None:
+        """Tell screen readers which layer is selected."""
+        self.setAccessibleDescription(next((f"{lay.get('id')}, {lay.get('role')}, {lay.get('label') or ''}" for lay in self.layers
+                                            if lay.get("id") == self.current), ""))
+
+    def keyPressEvent(self, ev) -> None:  # noqa: N802
+        step = {Qt.Key.Key_Up: -1, Qt.Key.Key_Down: 1}.get(ev.key())
+        ids = self.ids()
+        if step is None or self.current not in ids:
+            super().keyPressEvent(ev)
+            return
+        self.select(ids[min(max(ids.index(self.current) + step, 0), len(ids) - 1)])
+
     # ------------------------------------------------------------ geometry
+
+    def middle_of(self, lid: str) -> QPoint:
+        return self._rects()[self.ids().index(lid)].center().toPoint()
 
     def _band_heights(self) -> list[float]:
         out = []
@@ -171,7 +191,7 @@ class LayerStackWidget(QWidget):
                        f"{lay.get('thickness_um', '?')} µm")
             p.setFont(self.font())
             if lay.get("id") == self.current:
-                p.setPen(QPen(pal.color(pal.ColorRole.Highlight), 2.5))
+                p.setPen(QPen(pal.color(pal.ColorRole.Accent), 4 if self.hasFocus() else 2))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawRect(r.adjusted(1, 1, -1, -1))
         # base
@@ -185,7 +205,7 @@ class LayerStackWidget(QWidget):
         # drop indicator
         if self._drag_id is not None and self._drop_index is not None:
             yy = rects[self._drop_index].top() if self._drop_index < len(rects) else y
-            p.setPen(QPen(pal.color(pal.ColorRole.Highlight), 3))
+            p.setPen(QPen(pal.color(pal.ColorRole.Accent), 3))
             p.drawLine(QPointF(4, yy), QPointF(self.width() - 4, yy))
         p.end()
 
@@ -209,8 +229,8 @@ class LayerStackWidget(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, ev) -> None:  # noqa: N802
-        if self._drag_id is not None and self._drop_index is not None:
-            ids = self.ids()
+        ids = self.ids()
+        if self._drag_id in ids and self._drop_index is not None:  # an undo may have taken the layer away
             old = ids.index(self._drag_id)
             new = self._drop_index - (1 if self._drop_index > old else 0)
             if new != old:

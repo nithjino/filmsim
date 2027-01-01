@@ -40,7 +40,7 @@ def _strip_removes(v: Any, field_name: str | None = None) -> Any:
     if isinstance(v, list):
         if field_name in IDENTITY_KEYS:
             return [
-                {k: _strip_removes(x, k) for k, x in e.items() if k != "remove"}
+                {k: _strip_removes(x, k) for k, x in e.items() if k != "remove"} if isinstance(e, dict) else copy.deepcopy(e)
                 for e in v
                 if not (isinstance(e, dict) and e.get("remove"))
             ]

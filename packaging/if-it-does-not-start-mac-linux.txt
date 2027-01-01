@@ -1,0 +1,56 @@
+If filmsim does not start
+=========================
+
+On a Mac
+--------
+
+The program isn't signed, so macOS stops it the first time.
+
+1. Drag filmsim.app into the folder Applications.
+2. Open it. macOS says that it can't check the program. Close that message with "Done".
+3. Open System Settings, Privacy & Security, scroll down and click "Open Anyway" beside filmsim. This is needed once.
+
+If macOS says that the program is damaged, open Terminal, paste this and press Return:
+       xattr -dr com.apple.quarantine /Applications/filmsim.app
+
+It needs macOS 14 or newer. There is one package for Apple processors (arm64) and one for Intel (x86_64).
+The one for Intel doesn't open on a Mac with an Apple processor from macOS 28 on.
+The command line program is inside: /Applications/filmsim.app/Contents/MacOS/filmsim
+
+On Linux
+--------
+
+1. Unpack the whole tar.gz file:  tar xf filmsim-*.tar.gz
+2. Start filmsim/filmsim-gui. The command line program is filmsim/filmsim.
+3. To have it in the menu of programs, choose Help, "Add to the menu of programs".
+4. If nothing appears, start it from a terminal and read what it says. A missing "xcb" library is solved on Debian and Ubuntu with:
+       sudo apt install libxcb-cursor0 libxkbcommon-x11-0 libegl1
+
+It needs glibc 2.35 or newer, which Ubuntu 22.04, Debian 12 and Fedora 36 have.
+
+The log file
+------------
+
+filmsim.log holds errors and crashes. Send it if you report the problem.
+   Mac:    ~/Library/Application Support/filmsim
+   Linux:  ~/.local/share/filmsim
+
+Running it from its source code
+-------------------------------
+
+The source code is in the folder "source". This needs the internet once, and about 0.5 GB of disk space.
+
+1. Install Python 3.15. Other versions may not work: 3.16 and newer do NOT. A Mac with an Intel processor needs 3.13.
+   Mac: https://www.python.org/downloads/macos/   Linux: your system's package, with "venv"
+2. Copy the folder "source" to where it can stay, and open a terminal in it.
+3. Type these two lines, with Return after each. The second one takes a few minutes.
+       python3.15 -m venv .venv
+       .venv/bin/python -m pip install -c tested-versions.txt -e .
+4. Start filmsim, now and every time after:
+       .venv/bin/filmsim-gui
+
+If the window opens, but pictures fail, leave the graphics card out:
+       FILMSIM_GPU=0 .venv/bin/filmsim-gui
+
+The first pictures take up to a minute.
+Your presets and the settings of your photos (.rdv files) are the same for both ways of running filmsim.

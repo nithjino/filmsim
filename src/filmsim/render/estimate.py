@@ -1,8 +1,8 @@
 """Characteristic-curve estimate shown in the response editor.
 
 When the layer validates, this is the Phase 2 simulation's own large-area
-curve for the layer on its own (``sim.fit.layer_curve``: daylight, no filters
-above, standard development, before adjacency effects).  For half-edited
+curve for the layer in its film (``sim.fit.layer_curve``: behind the layers above it,
+standard development, before adjacency effects).  This is what a target curve is fitted as.  For half-edited
 layers that don't validate, it falls back to the Phase 1 rough model below.
 
 Fallback: Poisson hit-threshold model per population:
@@ -39,25 +39,54 @@ def _poisson_sf(k: int, lam: np.ndarray) -> np.ndarray:
 
 def estimate_curve(
     layer: dict, fog_scale: float = 1.0, log_h: np.ndarray | None = None, reversal: bool = False,
+    stock: dict | None = None, roots=(),
 ) -> tuple[np.ndarray, np.ndarray]:
-    """(log H, density above base) of one layer; ``reversal``: reversal-processed."""
+    """(log H, density above base) of one layer of ``stock``, or of one on its own in daylight; ``reversal``: reversal-processed."""
     if log_h is None:
         log_h = np.linspace(-5.0, 2.0, 141)
     try:
-        return log_h, _model_curve(layer, fog_scale, log_h, reversal)
+        return log_h, _model_curve(layer, fog_scale, log_h, reversal, stock, roots)
     except Exception:  # noqa: BLE001 - invalid/half-edited layer: rough fallback
         d = _rough_curve(layer, fog_scale, log_h)
         return log_h, float((layer.get("dye") or {}).get("max_density", 2.4)) - d if reversal else d
 
 
-def _model_curve(layer: dict, fog_scale: float, log_h: np.ndarray, reversal: bool = False) -> np.ndarray:
-    from ..schema.models import EmulsionLayer
+def _model_curve(layer: dict, fog_scale: float, log_h: np.ndarray, reversal: bool, stock: dict | None, roots) -> np.ndarray:
+    from ..schema.models import EmulsionLayer, Stock
     from ..settings import spectral_grid
+    from ..sim.emulsion import light_above
     from ..sim.fit import layer_curve
 
     lay = EmulsionLayer.model_validate(layer)
     grid = spectral_grid()
-    return layer_curve(lay, lay.grain.populations, np.ones(grid.count), grid, (), log_h, fog_scale, reversal)
+    if stock is None:
+        return layer_curve(lay, lay.grain.populations, np.ones(grid.count), grid, roots, log_h, fog_scale, reversal)
+    film = Stock.model_validate(stock)
+    return layer_curve(lay, lay.grain.populations, light_above(film, grid, roots)[lay.id], grid, roots, log_h, fog_scale, reversal,
+                       film.balance, film.lens_filter)
+
+
+def daylight_shift(layer: dict, stock: dict, roots=()) -> float:
+    """What to add to the log H of a target curve with exposures in daylight, to have them in the light the film is balanced for.
+
+    Exact if all grains of the layer see the same colours, and otherwise their mean.
+    """
+    from ..schema.models import EmulsionLayer, Stock
+    from ..settings import spectral_grid
+    from ..sim.emulsion import light_above, population_models
+    from ..sim.fit import STANDARD
+
+    try:
+        lay, film, grid = EmulsionLayer.model_validate(layer), Stock.model_validate(stock), spectral_grid()
+        if lay.response.mode != "target" or lay.response.light != "daylight":
+            return 0.0
+        above = light_above(film, grid, roots)[lay.id]
+        day = population_models(lay, above, grid, roots, STANDARD)
+        own = population_models(lay, above, grid, roots, STANDARD, balance=film.balance, lens_filter=film.lens_filter)
+        shift = float(np.mean([math.log10(a.neutral_weight / b.neutral_weight) for a, b in zip(day, own, strict=True)]))
+        return round(shift, 3) if math.isfinite(shift) else 0.0  # few digits, so that a typed number is shown as it was typed
+    except Exception:  # noqa: BLE001 - invalid/half-edited film, which has its own message
+        return 0.0
 
 
 def _rough_curve(layer: dict, fog_scale: float, log_h: np.ndarray) -> np.ndarray:

@@ -7,11 +7,12 @@ every edit writes the full list to the edit target.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -26,7 +27,9 @@ from PySide6.QtWidgets import (
 )
 
 from ...presets.paths import IdPath
+from .. import theme
 from ..document import Document
+from .form import edit_name
 
 pg.setConfigOptions(antialias=True, background=None, foreground="#888")
 
@@ -72,15 +75,43 @@ class EditViewBox(pg.ViewBox):
         return float(px[0]), float(px[1])
 
 
+class Plot(pg.PlotWidget):
+    """The numbers and names of the axes have the colour of the other quiet text, in both themes."""
+
+    def __init__(self, view: pg.ViewBox):
+        super().__init__(viewBox=view)
+        self._colour_text()
+
+    def changeEvent(self, ev) -> None:  # noqa: N802
+        super().changeEvent(ev)
+        if ev.type() == QEvent.Type.PaletteChange and self.plotItem is not None:  # not while it is being made
+            self._colour_text()
+
+    def _colour_text(self) -> None:
+        for side in ("left", "bottom"):
+            self.getAxis(side).setTextPen(self.palette().placeholderText().color())
+
+
 def make_plot(height: int = 160, editing: bool = True) -> tuple[pg.PlotWidget, EditViewBox]:
     vb = EditViewBox()
     vb.editing = editing
-    pw = pg.PlotWidget(viewBox=vb)
+    pw = Plot(vb)
     pw.setMinimumHeight(height)
     pw.setMaximumHeight(int(height * 1.6))
     pw.showGrid(x=True, y=True, alpha=0.2)
     pw.getPlotItem().hideButtons()
     return pw, vb
+
+
+def in_words(xs, ys, unit: str = "") -> str:
+    """A curve for a screen reader."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    xs, ys = xs[np.isfinite(ys)], ys[np.isfinite(ys)]
+    if not len(ys):
+        return "No curve"
+    top = ys.max()
+    upper = xs[ys >= top / 2] if top > 0 else xs
+    return f"Highest {top:.3g} at {xs[ys.argmax()]:.4g}{unit}, at least half of that from {upper[0]:.4g} to {upper[-1]:.4g}{unit}"
 
 
 class PointsEditor(QWidget):
@@ -98,11 +129,14 @@ class PointsEditor(QWidget):
         x_range: tuple[float, float],
         y_range: tuple[float, float],
         overlays: Callable[[], list[tuple[np.ndarray, np.ndarray, str]]] | None = None,
+        shift: Callable[[], float] | None = None,  # added to the stored x where they are shown
     ):
         super().__init__()
         self.doc, self.kind, self.path = doc, kind, path
         self.x_range, self.y_range = x_range, y_range
         self.overlays = overlays
+        self.shift = shift
+        self._shift = 0.0
         self._drag_index: int | None = None
         self._pts: list[list[float]] = []
         self._updating = False
@@ -111,6 +145,7 @@ class PointsEditor(QWidget):
         self.plot, self.vb = make_plot()
         self.plot.setLabel("bottom", x_label)
         self.plot.setLabel("left", y_label)
+        self.plot.setAccessibleName(f"Curve of {y_label} by {x_label}, its points are in the table below")
         self.plot.setXRange(*x_range, padding=0.02)
         self.plot.setYRange(*y_range, padding=0.05)
         self.overlay_items: list[pg.PlotDataItem] = []
@@ -119,7 +154,7 @@ class PointsEditor(QWidget):
         self.plot.addItem(self.scatter)
         lay.addWidget(self.plot)
         hint = QLabel("drag points | double-click to add | right click to delete")
-        hint.setStyleSheet("color: #888; font-size: 9pt;")
+        hint.setStyleSheet(f"{theme.QUIET} font-size: 9pt;")
         row = QHBoxLayout()
         row.addWidget(hint)
         row.addStretch(1)
@@ -130,6 +165,7 @@ class PointsEditor(QWidget):
         row.addWidget(self.reset_btn)
         lay.addLayout(row)
         self.table = QTableWidget(0, 2)
+        self.table.setAccessibleName("Points of the curve")
         self.table.setHorizontalHeaderLabels([x_label, y_label])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)
@@ -158,7 +194,7 @@ class PointsEditor(QWidget):
         t = self.doc.target(self.kind)
         v = t.get(self.path) if t is not None else None
         try:
-            return [[float(p[0]), float(p[1])] for p in (v or [])]
+            return [[float(p[0]) + self._shift, float(p[1])] for p in (v or [])]
         except (TypeError, ValueError, IndexError):
             return []
 
@@ -166,17 +202,19 @@ class PointsEditor(QWidget):
         t = self.doc.target(self.kind)
         if t is None:
             return
-        clean = [[_r(x), _r(y)] for x, y in pts]
+        clean = [[_r(x - self._shift), max(_r(y), 0.0)] for x, y in pts]  # densities and responses, which have no negative values
         t.set(self.path, clean, text="Edit curve points", merge=merge)
         self.edited.emit()
 
     def refresh(self) -> None:
         t = self.doc.target(self.kind)
+        self._shift = self.shift() if self.shift is not None else 0.0
         self._pts = self.points()
         xs = [p[0] for p in self._pts]
         ys = [p[1] for p in self._pts]
         self.line.setData(xs, ys)
         self.scatter.setData(xs, ys)
+        self.plot.setAccessibleDescription(in_words(xs, ys))
         for it in self.overlay_items:
             self.plot.removeItem(it)
         self.overlay_items.clear()
@@ -204,7 +242,7 @@ class PointsEditor(QWidget):
     def _reset(self) -> None:
         t = self.doc.target(self.kind)
         if t is not None:
-            t.reset(self.path)
+            t.reset(self.path, f"Reset {edit_name(self.path, 'curve points')}")
 
     # ------------------------------------------------------------ interaction
 
@@ -223,7 +261,7 @@ class PointsEditor(QWidget):
         if self._drag_index is None:
             self._drag_index = self._nearest(start)
         i = self._drag_index
-        if i is not None:
+        if i is not None and i < len(self._pts):  # an undo may have taken the point away
             pts = [list(p) for p in self._pts]
             lo = pts[i - 1][0] + 1e-3 if i > 0 else self.x_range[0] - 10
             hi = pts[i + 1][0] - 1e-3 if i + 1 < len(pts) else self.x_range[1] + 10
@@ -246,8 +284,10 @@ class PointsEditor(QWidget):
         if self._updating:
             return
         try:
-            v = float(item.text())
+            v = float(item.text().strip().replace(",", "."))
         except ValueError:
+            v = math.nan
+        if not math.isfinite(v):
             self.refresh()
             return
         pts = [list(p) for p in self._pts]

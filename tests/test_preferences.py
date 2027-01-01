@@ -281,13 +281,14 @@ def modes(monkeypatch):
         def render(self, rs, img, *a, **k):
             seen.append(rs.session.render.grain)
             scales.append(a[1])
-            return DisplayImage(data=np.zeros((4, 4, 3), np.float32), before=None, clipped=None, before_clipped=None, placeholder=False, note="")
+            return DisplayImage(data=np.zeros((4, 4, 3), np.float32), before=None, clipped=None, before_clipped=None, note="")
 
-    monkeypatch.setattr(physical, "select_renderer", lambda rs, roots: (Quick(), ""))
+    monkeypatch.setattr(physical, "select_renderer", lambda rs, roots: Quick())
     return seen
 
 
 def test_render_tab_exports_and_names_the_grain(win, qtbot, modes, monkeypatch, tmp_path):
+    win.start.chart_btn.click()
     p = win.render_panel
     win.inspector.setCurrentIndex(main_window.TAB_RENDER)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a: (str(tmp_path / "x.png"), "")))

@@ -1,4 +1,4 @@
-"""Lens distortion profile, focal length and sensor size in Fujifilm RAF files, read without opening the RAW itself.
+"""Lens distortion profile, focal length, sensor size and colour pattern in Fujifilm RAF files, read without opening the RAW itself.
 
 The camera writes the lens's own correction into the raw IFD (tag 0xf00b,
 "GeometricDistortionParams"): a scale, n radii (1 = the image corner) and n
@@ -18,6 +18,7 @@ import numpy as np
 MAGIC = b"FUJIFILMCCD-RAW"
 TAG_RAW_IFD = 0xF000
 TAG_DISTORTION = 0xF00B
+TAG_XTRANS = 0x0131  # in the RAF's own directory: 36 colours, the last one first
 SRATIONAL = 10
 EXIF_IFD, FOCAL_LENGTH = 0x8769, 0x920A
 PLANE_X_RESOLUTION, PLANE_UNIT, PIXELS_X, PIXELS_Y = 0xA20E, 0xA210, 0xA002, 0xA003
@@ -73,6 +74,24 @@ def lens_distortion(path: str | Path) -> tuple[np.ndarray, np.ndarray] | None:
             return parse_distortion([v[2 * k] / (v[2 * k + 1] or 1) for k in range(cnt)])
     except (OSError, ValueError, struct.error):
         return None
+
+
+def xtrans_pattern(path: str | Path, top: int, left: int) -> np.ndarray | None:
+    """Colours (0 red, 1 green, 2 blue) of the 6×6 photosites from this place on the sensor, or None if the file doesn't say."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(96)
+            if not head.startswith(MAGIC):
+                return None
+            fh.seek(struct.unpack(">I", head[92:96])[0])
+            for _ in range(struct.unpack(">I", fh.read(4))[0]):
+                tag, size = struct.unpack(">HH", fh.read(4))
+                value = fh.read(size)
+                if tag == TAG_XTRANS:
+                    return np.roll(np.frombuffer(value, np.uint8)[::-1].reshape(6, 6), (-top, -left), (0, 1))
+    except (OSError, ValueError, struct.error):
+        pass
+    return None
 
 
 def _exif(path: str | Path) -> dict:

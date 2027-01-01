@@ -12,16 +12,19 @@ filter and the highlight reconstruction to a decode it keeps.
 
 from __future__ import annotations
 
+import io
 import math
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
-from numba import njit, prange
+from numba import prange
 
 from .. import fast, parallel, settings
 from ..render.interface import LinearImage
 from ..sim.white_balance import NEUTRAL_K, WhiteBalance, light_gains, neutral_gains
-from . import xtrans
+from . import logluv, xtrans
+from .colourspace import PCS_D50, encode, read_profile, to_pcs
 from .raf import lens_distortion, sensor_width
 
 RAW_EXTS = {".arw", ".cr2", ".cr3", ".nef", ".nrw", ".raf", ".orf", ".rw2", ".pef", ".dng", ".srw", ".3fr", ".iiq", ".x3f", ".erf", ".kdc", ".mrw", ".raw", ".rwl"}
@@ -142,6 +145,7 @@ class Source:
 
     is_raw = False
     lens_profile: tuple[np.ndarray, np.ndarray] | None = None
+    note = ""  # see LinearImage
     from_xyz = np.linalg.inv(SRGB_TO_XYZ)  # XYZ → the channels the filter acts on
 
     def __init__(self, name: str, data: np.ndarray, clipped: np.ndarray, clips: bool = True):
@@ -185,12 +189,18 @@ class Source:
         g = self.gains(wb)
         if (g != 1.0).any():
             data = data * g.astype(np.float32)
-        return LinearImage(data, self.clipped, self.name, wb.mode, False,
+        return LinearImage(data, self.clipped, self.name, wb.mode, False, note=self.note,
                            reference=None if data is self.data else self.data, wb_gains=tuple(g / g[1]), wb_from_xyz=self.from_xyz)
 
 
-def _camera_to_srgb(raw) -> np.ndarray:
-    """Camera RGB → linear sRGB, as LibRaw builds it (rows of the inverse sum to 1)."""
+def _camera_to_srgb(raw, dng: bool) -> np.ndarray:
+    """Camera RGB → linear sRGB, as LibRaw builds it (rows of the inverse sum to 1).
+
+    Or the file's own, which LibRaw only takes from DNGs.  It doesn't know the cameras of most phones and drones.
+    """
+    own = np.asarray(raw.color_matrix, float)[:3, :3]
+    if dng and own[0, 0] > 0.125:
+        return own
     m = np.asarray(raw.rgb_xyz_matrix, float)[:3] @ SRGB_TO_XYZ
     if not np.isfinite(m).all() or (np.abs(m.sum(axis=1)) < 1e-6).any():
         raise ImageLoadError("no camera colour matrix, so highlights cannot be reconstructed")
@@ -240,15 +250,16 @@ class RawSource(Source):
                     # multipliers: a daylight-lit grey stays neutral, and tungsten
                     # light stays orange, as on daylight film.  Unit multipliers
                     # would leave the camera's native (green) cast in the image.
-                    self._plain = _decode(raw, self.half_size, user_wb=daylight, output_color=rawpy.ColorSpace.sRGB) / 65535.0
+                    self._plain = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.sRGB) / 65535.0
                 else:
                     # Ignore scales by the largest multiplier, so nothing overflows
-                    cam = _decode(raw, self.half_size, user_wb=daylight, output_color=rawpy.ColorSpace.raw,
+                    cam = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.raw,
                                   highlight_mode=rawpy.HighlightMode.Ignore)
                     cam *= np.float32(max(daylight) / 65535.0)
                     self._camera = cam
         except Exception as e:  # rawpy raises several LibRaw error types
-            raise ImageLoadError(f"cannot decode RAW {self.path.name}: {e}") from e
+            why = e.args[0].decode(errors="replace") if e.args and isinstance(e.args[0], bytes) else e  # LibRaw's are bytes
+            raise ImageLoadError(f"cannot decode RAW {self.path.name}: {why}") from e
 
     def _metadata(self, raw, daylight: list[float]) -> None:
         self.focal, self.lens_name = _lens_info(raw)
@@ -257,8 +268,8 @@ class RawSource(Source):
         self.daylight = np.asarray(daylight[:3], float)
         self.as_shot = np.asarray(_as_shot_wb(raw)[:3], float) / self.daylight
         try:
-            self.to_srgb: np.ndarray | None = _camera_to_srgb(raw)
-            self.from_xyz = np.asarray(raw.rgb_xyz_matrix, float)[:3]
+            self.to_srgb: np.ndarray | None = _camera_to_srgb(raw, self.path.suffix.lower() == ".dng")
+            self.from_xyz = np.linalg.inv(SRGB_TO_XYZ @ self.to_srgb)
         except (ImageLoadError, np.linalg.LinAlgError):
             self.to_srgb = None  # as LibRaw: camera RGB is taken for sRGB
         # read before decoding: a half-size decode halves the "visible" view's
@@ -339,7 +350,7 @@ class RawSource(Source):
         return _apply_filter(cam, np.ones(3), np.inf, to_srgb)
 
 
-@njit(parallel=True, cache=True)
+@parallel.njit()
 def _apply_filter(cam, gain, ceiling, m):
     h, w, _ = cam.shape
     out = np.empty((h, w, 3), np.float32)
@@ -395,7 +406,7 @@ def _is_xtrans(raw) -> bool:
     return p is not None and p.shape == (6, 6)
 
 
-def _decode(raw, half_size: bool, **kwargs) -> np.ndarray:
+def _decode(raw, half_size: bool, path: Path | None = None, **kwargs) -> np.ndarray:
     """Linear 16-bit-scaled decode (float32, 65535 = white).
 
     X-Trans always gets the 3-pass Markesteijn demosaic (what LibRaw's quality
@@ -414,7 +425,7 @@ def _decode(raw, half_size: bool, **kwargs) -> np.ndarray:
     kwargs = dict(gamma=(1, 1), no_auto_bright=True, adjust_maximum_thr=0.0, output_bps=16, user_flip=None) | kwargs
     if _is_xtrans(raw):
         if settings.performance().own_demosaic:
-            out = xtrans.decode(raw, kwargs["user_wb"], kwargs["output_color"] == rawpy.ColorSpace.sRGB, half_size, ROT90.get(int(raw.sizes.flip), 0))
+            out = xtrans.decode(raw, kwargs["user_wb"], kwargs["output_color"] == rawpy.ColorSpace.sRGB, half_size, ROT90.get(int(raw.sizes.flip), 0), path)
             if out is not None:
                 return out
         full = raw.postprocess(half_size=False, demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, **kwargs)
@@ -435,30 +446,235 @@ def _clip_mask(photosites: np.ndarray, flip: int, h: int, w: int) -> np.ndarray:
     return np.ascontiguousarray(m) if m.shape == (h, w) else np.zeros((h, w), bool)
 
 
+def _upright(arr: np.ndarray, orientation: int | None) -> np.ndarray:
+    """Turned, and mirrored first, as the orientation tag says."""
+    if orientation in (2, 4, 5, 7):
+        arr = arr[:, ::-1]
+    return np.rot90(arr, {3: 2, 4: 2, 6: 3, 7: 3, 8: 1, 5: 1}.get(orientation, 0))
+
+
+FAX_LAB = (0.0, 100.0, -85.0, 85.0, -75.0, 125.0)  # lowest and highest L, a and b in ITU-T T.42, unless the file has others
+
+
+def _lab_to_srgb(lab: np.ndarray, signed: bool, spans: Sequence[float] | None = None) -> np.ndarray:
+    """A TIFF in Lab as sRGB with 16 bits.  ``signed``: how its a and b are written, else zero is in the middle.
+    ``spans``: instead, the lowest and highest L, a and b that its numbers stand for."""
+    if lab.dtype not in (np.uint8, np.uint16) or lab.shape[-1] < 3:
+        raise ImageLoadError("this kind of Lab TIFF can't be read, save it as RGB")
+    if spans is not None:
+        low, high = np.reshape(spans, (3, 2)).T
+        spans = low, (high - low) / np.iinfo(lab.dtype).max
+    out = np.empty((*lab.shape[:2], 3), np.uint16)
+    deep, m = lab.dtype == np.uint16, np.linalg.inv(to_pcs("sRGB")).T
+    white = (65535 if signed else 65280) if deep else 255  # ICC's 16 bits are its 8 bits with zeros behind
+
+    def part(s):
+        if spans is not None:
+            star = lab[s][..., :3] * spans[1] + spans[0]
+            fy, ab = (star[..., 0] + 16) / 116, star[..., 1:]
+        else:
+            ab = lab[s][..., 1:3]
+            ab = ab.view(np.int16 if deep else np.int8) if signed else ab - (32768.0 if deep else 128.0)
+            fy = (lab[s][..., 0] / white * 100 + 16) / 116
+            ab = ab / (256.0 if deep else 1.0)
+        f = np.stack([fy + ab[..., 0] / 500, fy, fy - ab[..., 1] / 200], axis=-1)
+        xyz = np.where(f > 6 / 29, f**3, (f - 4 / 29) * 3 * (6 / 29) ** 2) * PCS_D50
+        out[s] = np.round(encode(xyz @ m, "sRGB") * 65535)
+
+    parallel.strips(part, len(out), out.size)
+    return out
+
+
+def _read_tiff(p: Path) -> tuple[np.ndarray, bytes | None, bool]:
+    """(the first page, colour profile, is it CMYK)."""
+    import tifffile
+
+    with tifffile.TiffFile(p) as tif:
+        page = tif.pages[0]
+        icc, kind = page.tags.valueof("InterColorProfile"), page.photometric
+        if page.compression in (logluv.SGILOG, logluv.SGILOG24):
+            return _upright(logluv.read(page), page.tags.valueof("Orientation")), None, False
+        arr = page.asarray()
+        if page.axes.startswith("S"):  # one plane per colour
+            arr = np.moveaxis(arr, 0, -1)
+        if arr.dtype == bool:
+            arr = arr.astype(np.uint8) * 255
+        if kind == tifffile.PHOTOMETRIC.PALETTE:
+            arr = np.moveaxis(page.colormap[:, arr], 0, -1)
+        elif kind == tifffile.PHOTOMETRIC.MINISWHITE:
+            arr = (np.iinfo(arr.dtype).max if arr.dtype.kind in "iu" else 1) - arr
+        elif kind in (tifffile.PHOTOMETRIC.CIELAB, tifffile.PHOTOMETRIC.ICCLAB):
+            arr, icc = _lab_to_srgb(arr, kind == tifffile.PHOTOMETRIC.CIELAB), None
+        elif kind == tifffile.PHOTOMETRIC.ITULAB:
+            spans = page.tags.valueof(433)  # Decode
+            arr, icc = _lab_to_srgb(arr, False, [a / b for a, b in zip(spans[::2], spans[1::2], strict=True)] if spans else FAX_LAB), None
+        elif kind in (tifffile.PHOTOMETRIC.LOGL, tifffile.PHOTOMETRIC.LOGLUV):
+            raise ImageLoadError("this kind of LogLuv TIFF can't be read, save it as RGB")
+        arr = _upright(arr, page.tags.valueof("Orientation"))
+    return arr, icc, kind == tifffile.PHOTOMETRIC.SEPARATED
+
+
+def _png16(p: Path) -> np.ndarray:
+    """All 16 bits of a colour PNG, which Pillow can't read."""
+    from PySide6.QtGui import QImage, QImageReader
+
+    QImageReader.setAllocationLimit(0)  # the default stops at 32 megapixels
+    im = QImage(str(p)).convertToFormat(QImage.Format.Format_RGBX64)
+    if im.isNull():
+        raise ImageLoadError("damaged PNG")
+    return np.frombuffer(im.constBits(), np.uint16).reshape(im.height(), im.bytesPerLine() // 8, 4)[:, : im.width(), :3].copy()
+
+
+def _read_picture(p: Path) -> tuple[np.ndarray, bytes | None, bool]:
+    """(a PNG or JPEG, colour profile, is it CMYK)."""
+    from PIL import Image
+
+    with Image.open(p) as im:
+        deep = any("16B" in str(t) for t in im.tile)  # before the picture is loaded, which getexif may do
+        icc, orientation = im.info.get("icc_profile"), im.getexif().get(274)
+        if im.mode.startswith("I"):  # 16-bit grey, which convert("RGB") would cut off at 255
+            arr = np.asarray(im).astype(np.uint16)
+        elif deep:
+            arr = _png16(p)
+        else:
+            arr = np.asarray(im if im.mode in ("RGB", "L", "CMYK") else im.convert("RGB"))
+        return _upright(arr, orientation), icc, im.mode == "CMYK"
+
+
+def _by_table(arr: np.ndarray, icc: bytes) -> np.ndarray | None:
+    """Linear sRGB of a picture whose profile has a table, or None if Qt doesn't know this kind."""
+    try:
+        from PySide6.QtCore import QByteArray
+        from PySide6.QtGui import QColorSpace, QImage
+    except ImportError:  # the command line program on a Linux without a screen may lack libraries for it
+        return None
+
+    space, linear = QColorSpace.fromIccProfile(QByteArray(icc)), QColorSpace(QColorSpace.NamedColorSpace.SRgbLinear)
+    cmyk, floats = arr.shape[-1] == 4, QImage.Format.Format_RGBX32FPx4
+    if not space.isValid() or arr.shape[-1] < 3 or (space.colorModel() == QColorSpace.ColorModel.Cmyk) != cmyk:
+        return None
+
+    def convert(a: np.ndarray) -> np.ndarray:
+        h, w = a.shape[:2]
+        if cmyk:
+            im = QImage(np.ascontiguousarray(a).data, w, h, 4 * w, QImage.Format.Format_CMYK8888)
+        else:
+            four = np.ones((h, w, 4), np.float32)
+            four[..., :3] = a if a.dtype.kind == "f" else a / np.float32(np.iinfo(a.dtype).max)
+            im = QImage(four.data, w, h, 16 * w, floats)
+        im.setColorSpace(space)
+        im = im.convertedToColorSpace(linear, floats)
+        if im.isNull():
+            raise ImageLoadError("not enough memory")
+        return np.maximum(np.frombuffer(im.constBits(), np.float32).reshape(h, im.bytesPerLine() // 16, 4)[:, :w, :3], 0.0)
+
+    if cmyk and arr.dtype != np.uint8:  # Qt reads 8 bits of these: every fifth, and what is between them by hand
+        few = np.stack(np.meshgrid(*[np.arange(0, 256, 5, np.uint8)] * 4, indexing="ij"), axis=-1)
+        nodes = linear_to_srgb(convert(few.reshape(len(few) ** 2, -1, 4))).reshape(few.shape[:-1] + (3,))
+        return srgb_to_linear(_between(arr, nodes))
+    out = np.empty((*arr.shape[:2], 3), np.float32)
+
+    def part(s):
+        out[s] = convert(arr[s])
+
+    parallel.strips(part, len(arr), out.size)
+    return out
+
+
+@parallel.njit()
+def _between(arr, nodes):
+    """16-bit CMYK between the colours in ``nodes``, a table with an axis per channel and the results in the last."""
+    n, out = len(nodes), np.empty((arr.shape[0], arr.shape[1], 3), np.float32)
+    for y in prange(arr.shape[0]):
+        low, rest = np.empty(4, np.intp), np.empty(4)
+        for x in range(arr.shape[1]):
+            for i in range(4):
+                at = arr[y, x, i] * ((n - 1) / 65535)
+                low[i] = min(int(at), n - 2)
+                rest[i] = at - low[i]
+            r = g = b = 0.0
+            for corner in range(16):
+                share = 1.0
+                for i in range(4):
+                    share *= rest[i] if corner >> i & 1 else 1.0 - rest[i]
+                node = nodes[low[0] + (corner & 1), low[1] + (corner >> 1 & 1), low[2] + (corner >> 2 & 1), low[3] + (corner >> 3 & 1)]
+                r, g, b = r + share * node[0], g + share * node[1], b + share * node[2]
+            out[y, x, 0], out[y, x, 1], out[y, x, 2] = r, g, b
+    return out
+
+
+def _with_profile(arr: np.ndarray, icc: bytes) -> tuple[np.ndarray | None, str]:
+    """(linear sRGB, note) of a picture in the colours of this profile; None to take it as sRGB."""
+    from PIL import Image, ImageCms
+
+    try:
+        profile = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+        name = ImageCms.getProfileDescription(profile).strip()
+    except (ImageCms.PyCMSError, OSError):
+        return None, "colour profile not readable, taken as sRGB"
+    whole = arr.dtype.kind == "u"
+    if whole and "srgb" in name.lower():
+        return None, ""
+    own = read_profile(icc)
+    if own is not None and arr.shape[-1] == (3 if len(own[0]) == 3 else 1):
+        curves, m = own
+        out = np.empty((*arr.shape[:2], 3), np.float32)
+        tables = [c(np.linspace(0.0, 1.0, np.iinfo(arr.dtype).max + 1)).astype(np.float32) for c in curves] if whole else []
+
+        def part(s):
+            light = np.stack([t[arr[s][..., i]] for i, t in enumerate(tables)] if whole else [c(arr[s][..., i]) for i, c in enumerate(curves)], axis=-1)
+            out[s] = np.maximum(light @ m.T.astype(np.float32), 0.0) if len(curves) == 3 else light
+
+        parallel.strips(part, len(arr), out.size)
+        return out, ""
+    data = _by_table(arr, icc)
+    if data is not None:
+        return data, f"colour profile {name} ends at white, brighter parts are cut off" if not whole and arr.max(initial=0.0) > 1.0 else ""
+    eight = arr
+    if arr.dtype != np.uint8:  # which is all that Pillow converts
+        if arr.shape[-1] > 1:
+            return None, f"colour profile {name} not used, save it as sRGB"
+        eight = np.arange(256, dtype=np.uint8)[None, :, None]  # every grey there is, and what is between them by hand
+    try:
+        im = Image.fromarray(np.ascontiguousarray(eight[..., 0] if eight.shape[-1] == 1 else eight), {1: "L", 3: "RGB", 4: "CMYK"}[eight.shape[-1]])
+        im = ImageCms.profileToProfile(im, profile, ImageCms.createProfile("sRGB"), outputMode="RGB")
+    except (ImageCms.PyCMSError, OSError):
+        return None, "colour profile not readable, taken as sRGB"
+    data = np.asarray(im).astype(np.float32) / np.float32(255.0)
+    if eight is not arr:
+        at = arr[..., 0] / (np.iinfo(arr.dtype).max if whole else 1.0) * 255.0
+        data = np.stack([np.interp(at, np.arange(256), data[0, :, i]) for i in range(3)], axis=-1).astype(np.float32)
+    return srgb_to_linear(data), ""
+
+
 def _open_raster(p: Path) -> Source:
-    ext = p.suffix.lower()
-    if ext in (".tif", ".tiff"):
-        import tifffile
-
-        arr = tifffile.imread(str(p))
-    else:
-        from PIL import Image
-
-        with Image.open(p) as im:
-            arr = np.asarray(im.convert("RGB"))
+    try:
+        arr, icc, cmyk = (_read_tiff if p.suffix.lower() in (".tif", ".tiff") else _read_picture)(p)
+    except ImageLoadError:
+        raise
+    except Exception as e:  # noqa: BLE001 - a damaged file can go wrong in many ways
+        raise ImageLoadError(str(e) or type(e).__name__) from e
     if arr.ndim == 2:
-        arr = np.stack([arr] * 3, axis=-1)
-    arr = arr[..., :3]
-    if arr.dtype == np.uint8:
-        data, maxv, linear = arr.astype(np.float32) / 255.0, 1.0, False
-    elif arr.dtype == np.uint16:
-        data, maxv, linear = arr.astype(np.float32) / 65535.0, 1.0, False
+        arr = arr[..., None]
+    if arr.dtype.kind in "iu" and arr.dtype not in (np.uint8, np.uint16):
+        arr = (np.maximum(arr, 0) / np.iinfo(arr.dtype).max * 65535).astype(np.uint16)
+    arr = arr[..., : 4 if cmyk else 3 if arr.shape[-1] >= 3 else 1]  # without transparency
+    data, note = _with_profile(arr, icc) if icc else (None, "")
+    whole = arr.dtype.kind == "u"  # float: scene-linear
+    if data is None:
+        data = arr.astype(np.float32) / np.float32(np.iinfo(arr.dtype).max) if whole else arr.astype(np.float32)
+        if cmyk:
+            data = (1.0 - data[..., :3]) * (1.0 - data[..., 3:])
+        if whole:
+            data = srgb_to_linear(data)
+        data = np.repeat(data, 3, axis=-1) if data.shape[-1] == 1 else data
+    if whole:
+        clipped = (arr == 0).all(axis=-1) if cmyk else (arr >= 0.999 * np.iinfo(arr.dtype).max).any(axis=-1)
     else:
-        data, maxv, linear = arr.astype(np.float32), None, True  # float TIFF: scene-linear
-    clipped = (data >= 0.999).any(axis=-1) if maxv is not None else np.zeros(data.shape[:2], bool)
-    if not linear:
-        data = srgb_to_linear(np.clip(data, 0, 1))
-    return Source(str(p), np.ascontiguousarray(data, dtype=np.float32), clipped, clips=maxv is not None)
+        clipped = np.zeros(data.shape[:2], bool)
+    src = Source(str(p), np.ascontiguousarray(data, dtype=np.float32), clipped, clips=whole)
+    src.note = note
+    return src
 
 
 # The 24 patches of a ColorChecker Classic, row by row: nominal sRGB, 0 to 255

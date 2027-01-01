@@ -146,8 +146,8 @@ def resolve_session(lib: Library, session_id: str) -> SessionResolution:
 
     # development layer overrides must name layers of the stock
     st, dv = out.parts.get("stock"), out.parts.get("development")
-    if st is not None and dv is not None:
-        layer_ids = {lay.get("id") for lay in st.data.get("layers") or [] if isinstance(lay, dict)}
+    if st is not None and st.model is not None and dv is not None:
+        layer_ids = {lay.id for lay in st.model.layers}
         lo = dv.data.get("layer_overrides")
         if isinstance(lo, dict):
             for lid in lo:

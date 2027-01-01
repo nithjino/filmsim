@@ -132,6 +132,21 @@ def _print_issues(issues) -> bool:
 
 
 def cmd_render(args: argparse.Namespace) -> int:
+    from .io.export import EXPORT_FORMATS, ExportError
+    from .io.raw import ImageLoadError
+
+    for f in filter(None, (args.out, args.before)):  # before the render, which takes a while
+        if Path(f).suffix.lower() not in EXPORT_FORMATS:
+            print(f"{f}: unsupported export format, use .png, .jpg or .tif", file=sys.stderr)
+            return 1
+    try:
+        return _render(args)
+    except (ImageLoadError, ExportError) as e:
+        print(e, file=sys.stderr)
+        return 1
+
+
+def _render(args: argparse.Namespace) -> int:
     import numpy as np
 
     from .io.raw import chart_source, load_image, needs_full_size
@@ -166,10 +181,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     else:
         img = chart_source().develop(WhiteBalance.of(inp), inp.highlights.reconstruction)
     roi = Rect(*[int(v) for v in args.roi.split(",")]) if args.roi else None
-    renderer, why = select_renderer(rs, lib.curve_roots)
-    out = renderer.render(rs, img, roi, scale, CancelToken())
-    if why:
-        print(f"PLACEHOLDER RENDER ({why}): not a simulation", file=sys.stderr)
+    out = select_renderer(rs, lib.curve_roots).render(rs, img, roi, scale, CancelToken())
     print(out.note, file=sys.stderr)
     _save_image(Path(args.out), out.data, rs.output.colourspace)
     if args.before and out.before is not None:

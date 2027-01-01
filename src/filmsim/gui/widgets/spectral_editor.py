@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -24,19 +27,21 @@ from ...presets.paths import IdPath
 from ...schema.fields import field_meta
 from ...schema.models import Band, EdgeCurve, FileCurve, NeutralCurve
 from ...settings import spectral_grid
+from .. import theme
 from ..document import Document
-from .curve_editor import make_plot
-from .form import ModelForm, PreciseSpinBox, no_preview_label
+from .curve_editor import in_words, make_plot
+from .form import ModelForm, PreciseSpinBox, edit_name, no_preview_label
 
 MODELS = ("bands", "sampled", "edge", "neutral", "file")
 
 
 def default_curve(model: str, current: dict | None, roots) -> dict:
     grid = spectral_grid()
-    if model == "bands":
-        return {"model": "bands", "bands": [{"peak_nm": 545, "fwhm_nm": 60, "gain": 1.0}]}
+    vals = spectral.evaluate(current, grid, roots) if current else None
+    if model == "bands":  # in the middle of what the curve has now
+        peak = round(float(np.average(grid.wavelengths, weights=vals))) if vals is not None and vals.sum() > 0 else 545
+        return {"model": "bands", "bands": [{"peak_nm": peak, "fwhm_nm": 60, "gain": 1.0}]}
     if model == "sampled":
-        vals = spectral.evaluate(current, grid, roots) if current else None
         if vals is None or not vals.any():
             vals = spectral.evaluate({"model": "bands", "bands": [{"peak_nm": 545, "fwhm_nm": 60, "gain": 1.0}]}, grid)
         return {"model": "sampled", "start_nm": _n(grid.start_nm), "step_nm": _n(grid.step_nm),
@@ -70,9 +75,11 @@ class SpectralCurveEditor(QWidget):
             head.addWidget(no_preview_label())
         head.addStretch(1)
         self.prov = QLabel()
-        self.prov.setStyleSheet("color: #888;")
+        self.prov.setStyleSheet(theme.QUIET)
         head.addWidget(self.prov)
         self.model_combo = QComboBox()
+        self.model_combo.setAccessibleName("How the curve is described")
+        self.model_combo.setAccessibleDescription("How the curve is described")  # Qt gives the name on Windows only, and there is no label
         self.model_combo.addItems(MODELS)
         self.model_combo.currentTextChanged.connect(self._model_changed)
         head.addWidget(self.model_combo)
@@ -80,13 +87,14 @@ class SpectralCurveEditor(QWidget):
         self.reset_btn.setText("↺")
         self.reset_btn.setToolTip("Reset this curve to the parent's")
         self.reset_btn.setAutoRaise(True)
-        self.reset_btn.clicked.connect(lambda: self.target and self.target.reset(self.path))
+        self.reset_btn.clicked.connect(lambda: self.target and self.target.reset(self.path, f"Reset {edit_name(path, title)}"))
         head.addWidget(self.reset_btn)
         lay.addLayout(head)
 
         self.plot, self.vb = make_plot(130)
         self.plot.setLabel("bottom", "nm")
         self.plot.setLabel("left", y_label)
+        self.plot.setAccessibleName(f"Curve: {title}")
         g = spectral_grid()
         self.plot.setXRange(g.start_nm, g.end_nm, padding=0)
         self.curve = self.plot.plot([], [], pen=pg.mkPen("#3a7bd5", width=2))
@@ -99,6 +107,7 @@ class SpectralCurveEditor(QWidget):
         bl = QVBoxLayout(bands)
         bl.setContentsMargins(0, 0, 0, 0)
         self.band_table = QTableWidget(0, 3)
+        self.band_table.setAccessibleName("Bands")
         self.band_table.setHorizontalHeaderLabels(["peak nm", "FWHM nm", "gain"])
         self.band_table.verticalHeader().setVisible(False)
         self.band_table.setMaximumHeight(120)
@@ -117,7 +126,7 @@ class SpectralCurveEditor(QWidget):
         # sampled
         s = QLabel("Sampled on the app grid, click and drag on the plot to draw values")
         s.setWordWrap(True)
-        s.setStyleSheet("color: #888;")
+        s.setStyleSheet(theme.QUIET)
         self.pages.addWidget(s)
         # edge / neutral / file
         self.edge_form = ModelForm(doc, kind, EdgeCurve, path, exclude=("model",))
@@ -172,6 +181,7 @@ class SpectralCurveEditor(QWidget):
         g = spectral_grid()
         ys = spectral.evaluate(c, g, self.roots)
         self.curve.setData(g.wavelengths, ys)
+        self.plot.setAccessibleDescription(in_words(g.wavelengths, ys, " nm"))
         top = float(ys.max()) if ys.size else 1.0
         self.plot.setYRange(0, max(1.0, top) * 1.08, padding=0)
         self.vb.editing = model == "sampled"
@@ -184,7 +194,7 @@ class SpectralCurveEditor(QWidget):
         local = t.has_parent and t.is_local(self.path)
         inherited = t.has_parent and not local and not any(t.is_local(self.path + (k,)) for k in c)
         self.prov.setText(f"from {t.provenance(self.path + ('model',))}" if t.has_parent else "")
-        self.prov.setStyleSheet("color: #888; font-style: italic;" if inherited else "color: #888;")
+        self.prov.setStyleSheet(f"{theme.QUIET} font-style: italic;" if inherited else theme.QUIET)
         self.reset_btn.setVisible(bool(t.has_parent and (local or any(t.is_local(self.path + (k,)) for k in c))))
 
     # ------------------------------------------------------------ bands
@@ -200,6 +210,7 @@ class SpectralCurveEditor(QWidget):
                     w = PreciseSpinBox()
                     w.setRange(m.hard_min if m.hard_min is not None else 0.0, m.hard_max if m.hard_max is not None else 1e6)
                     w.setSingleStep(m.step or 0.01)
+                    w.setAccessibleName(tbl.horizontalHeaderItem(j).text())
                     w.setToolTip(f"{m.description} Range {m.hard_min:g}–{m.hard_max:g}"
                                  + (f" {m.unit}" if m.unit else "") + ".")
                     w.setKeyboardTracking(False)
@@ -260,17 +271,23 @@ class SpectralCurveEditor(QWidget):
         fn, _ = QFileDialog.getOpenFileName(self, "Curve CSV", start, "CSV (*.csv)")
         if not fn or self.target is None:
             return
-        from pathlib import Path
-
-        p = Path(fn)
-        rel = str(p)
-        for r in self.roots:
-            try:
-                rel = p.resolve().relative_to(Path(r).resolve()).as_posix()
-                break
-            except ValueError:
-                continue
-        self.target.set(self.path + ("path",), rel, text="Set curve file", merge=False)
+        p = Path(fn).resolve()
+        inside = next((p.relative_to(r.resolve()).as_posix() for r in map(Path, self.roots) if p.is_relative_to(r.resolve())), None)
+        try:
+            column, there = self.curve_data().get("column", "value"), spectral.curve_columns(p)
+            if column not in there and there:
+                column, ok = (there[0], True) if len(there) == 1 else QInputDialog.getItem(self, "Curve CSV", "Column", there, editable=False)
+                if not ok:
+                    return
+            curve = {**self.curve_data(), "model": "file", "path": inside or str(p), "column": column}
+            if inside is None:  # the path means nothing on another computer
+                curve = spectral.embed_curve(curve, self.roots)
+        except spectral.CurveFileError as e:
+            QMessageBox.warning(self, "Curve CSV", str(e))
+            return
+        self.target.set(self.path, curve, text="Set curve file", merge=False)
+        if inside is None:
+            self.doc.message.emit("The values were copied into the preset, as the file is not in the presets folder")
 
     def _embed(self) -> None:
         c = self.curve_data()
@@ -281,5 +298,3 @@ class SpectralCurveEditor(QWidget):
             return
         self.target.set(self.path, new, text="Embed curve file", merge=False)  # type: ignore[union-attr]
 
-
-__all__ = ["SpectralCurveEditor", "Qt"]

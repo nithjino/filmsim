@@ -1,28 +1,40 @@
-"""Main window: preset browser and histogram (left), preview (centre), inspector (right),
-thumbnails (bottom).  Problems are in the status bar and a window of their own."""
+"""Main window.  Three modes arrange the same panels around one document:
+
+photo: preset browser (left), preview (centre), histogram and inspector (right), thumbnails (bottom)
+shoot: the batch page instead of the preview
+stock: the film's layers in a wide inspector, without the preset browser
+
+Problems are in the status bar and a window of their own.
+"""
 
 from __future__ import annotations
 
 import copy
 import os
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence
+from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
     QComboBox,
     QDockWidget,
     QFileDialog,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
     QTabWidget,
     QToolBar,
     QToolButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -35,10 +47,11 @@ from ..presets.library import Library, PresetEntry, load_file, new_entry
 from ..presets.paths import Ident
 from ..presets.templates import new_preset
 from ..sim import gpu
-from . import theme
-from .batch_window import BatchWindow, confirm
+from . import linux_menu, theme
+from .batch_page import BatchPage, confirm, with_progress
 from .document import Document
 from .export_window import ExportWindow
+from .film_pictures import FilmPictures
 from .panels.common import scrolled
 from .panels.development import DevelopmentPanel
 from .panels.input import InputPanel
@@ -46,17 +59,25 @@ from .panels.output import PAGE_PAPER, PAGE_SETTINGS, OutputPanel
 from .panels.render import RenderPanel
 from .panels.stock import StockPanel
 from .preferences import PreferencesDialog
-from .render_controller import CHART_INSTEAD, RenderController
+from .render_controller import UNREADABLE, RenderController
+from .widgets.form import Fold
 from .widgets.histogram import Histogram
 from .widgets.image_strip import IMAGE_FILTER, ImageStrip
 from .widgets.preset_browser import PresetBrowser, ask_id
 from .widgets.preview import PreviewPane
+from .widgets.start_page import StartPage
 from .widgets.validation_panel import ValidationWindow
 
 TAB_INPUT, TAB_STOCK, TAB_DEV, TAB_OUTPUT, TAB_RENDER = range(5)
 AUTOSAVE_MS = 800
 POSITION_WIDTH = 400  # pixels for folder and file name in the status bar
-LAYOUT_VERSION = 2  # of the panels: a saved layout with another number is not used
+SAVED_WIDTH = 150  # for the save state: a fixed width, so that nothing beside it moves with every edit
+INSPECTOR_WIDTH = {False: 364, True: 560}  # at least; True: with the film's or paper's layers
+LAYOUT_VERSION = 3  # of the panels: a saved layout with another number is not used
+MODES = {"photo": ("Photo", "Choose a film and adjust the open image"),
+         "shoot": ("Shoot", "Give many images a preset and export them"),
+         "stock": ("Stock", "Change the film itself, layer by layer")}
+HIDDEN = {"photo": (), "shoot": ("presets", "histogram", "inspector", "images"), "stock": ("presets", "histogram")}  # panels a mode starts without
 PREVIEW_TIP = "Shows if the preview is up to date. Press Enter or Tab after typing a value"
 IMAGE_EXTS = RAW_EXTS | {".tif", ".tiff", ".png", ".jpg", ".jpeg", sidecar.SUFFIX}
 EXPORT_FILTERS = {"jpg": "JPEG (*.jpg *.jpeg)", "png": "PNG (*.png)", "tif": "TIFF 16-bit (*.tif *.tiff)"}
@@ -79,6 +100,34 @@ def untitled_session(lib: Library) -> PresetEntry:
     return e
 
 
+class Application(QApplication):
+    """On a Mac the system tells the program which photos to open, also when it runs already, and one by one."""
+
+    given = Signal(list)
+
+    def __init__(self, argv: list[str]) -> None:
+        super().__init__(argv)
+        self._files: list[Path] = []
+        self._soon = QTimer(self)
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(200)
+        self._soon.timeout.connect(self._give)
+
+    def event(self, ev: QEvent) -> bool:
+        if ev.type() != QEvent.Type.FileOpen or not ev.file():
+            return super().event(ev)
+        self._files.append(Path(ev.file()))
+        self._soon.start()
+        return True
+
+    def _give(self) -> None:
+        if self.activeModalWidget() is not None:  # a question is open: after that
+            self._soon.start()
+            return
+        files, self._files = self._files, []
+        self.given.emit(files)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, library: Library | None = None, session_id: str | None = None):
         super().__init__()
@@ -90,7 +139,15 @@ class MainWindow(QMainWindow):
 
         # centre
         self.preview = PreviewPane()
-        self.setCentralWidget(self.preview)
+        self.start = StartPage()
+        self.start.photo_btn.clicked.connect(self.ask_image)
+        self.start.folder_btn.clicked.connect(self.ask_folder)
+        self.start.chart_btn.clicked.connect(self._use_chart)
+        self._at_start = True  # no photo is open, and the test chart wasn't asked for
+        self.centre = QStackedWidget()  # the batch page joins it below
+        self.centre.addWidget(self.start)
+        self.centre.addWidget(self.preview)
+        self.setCentralWidget(self.centre)
 
         # inspector
         self.inspector = QTabWidget()
@@ -100,62 +157,94 @@ class MainWindow(QMainWindow):
         self.output_panel = OutputPanel(self.doc)
         self.render_panel = RenderPanel(self.doc)
         self.panels = [self.input_panel, self.stock_panel, self.dev_panel, self.output_panel, self.render_panel]
-        for p, title in zip(self.panels, ("Input", "Stock", "Development", "Output", "Render"), strict=True):
+        for p, title in zip(self.panels, ("Basic", "Stock", "Development", "Output", "Render"), strict=True):
             self.inspector.addTab(p if p in (self.stock_panel, self.output_panel) else scrolled(p), title)
-        self.inspector.currentChanged.connect(lambda *_: self.refresh_current_panel())
-        self.inspector.setMinimumWidth(560)
+        self.inspector.currentChanged.connect(self._tab_changed)
+        self.output_panel.pages.currentChanged.connect(self._fit_inspector)
+        self.inspector.setTabVisible(TAB_STOCK, False)  # the Stock mode shows it
+        for p in (self.stock_panel, self.output_panel.paper_panel):
+            p.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # the narrow tabs must not get the width of this one
+        self.target_row = QWidget()
+        row = QHBoxLayout(self.target_row)
+        row.addWidget(label := QLabel("Edits go to"))
+        self.mode_combo = QComboBox()
+        label.setBuddy(self.mode_combo)
+        self.mode_combo.setAccessibleName("Edits go to")
+        self.mode_combo.addItems(["This image / session", "The preset file"])
+        self.mode_combo.setToolTip("Save the changes as a new preset with 'Save as preset'")
+        self.mode_combo.currentIndexChanged.connect(lambda i: self.doc.set_edit_mode("override" if i == 0 else "preset"))
+        row.addWidget(self.mode_combo, 1)
+        inspector = QWidget()
+        col = QVBoxLayout(inspector)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.addWidget(self.inspector)
+        col.addWidget(self.target_row)
+        self.mode = "photo"
+        self._levels = None  # of the picture in the preview, for the histogram
+        self._photo_tab = TAB_INPUT  # to come back to
+        self._layouts: dict[str, QByteArray] = {}  # of the panels, for the modes seen so far
         self.browser = PresetBrowser(self.doc)
+        self.browser.setMinimumWidth(250)
         self.browser.activated.connect(self.use_preset)
+        self.browser.edit_requested.connect(self.edit_film)
         self.strip = ImageStrip(lambda pid: sidecar.preset_look(self.library, pid))
         self.strip.open_requested.connect(self._open_from_strip)
         self.strip.batch_requested.connect(self._add_to_batch)
         self.strip.copy_requested.connect(self.copy_settings)
+        self.strip.reading.connect(self._show_reading)
         self.histogram = Histogram()
         self.docks: dict[str, QDockWidget] = {}
         for name, title, w in (("presets", "Presets", self.browser), ("histogram", "Histogram", self.histogram),
-                               ("inspector", "Inspector", self.inspector), ("images", "Images", self.strip)):
+                               ("inspector", "Adjustments", inspector), ("images", "Images", self.strip)):
             self.docks[name] = d = QDockWidget(title, self)
             d.setObjectName(name)
             d.setWidget(w)
             d.topLevelChanged.connect(lambda _, d=d: QTimer.singleShot(0, d, lambda: theme.tint_buttons(d)))  # Qt sets them again
         self.setCorner(Qt.Corner.BottomRightCorner, Qt.DockWidgetArea.RightDockWidgetArea)
+        self.setCorner(Qt.Corner.BottomLeftCorner, Qt.DockWidgetArea.LeftDockWidgetArea)
+        self._tab_changed(TAB_INPUT)
         self.reset_layout()
         self.setAcceptDrops(True)
-        self.problems = ValidationWindow(self)
+        self.problems = ValidationWindow(self, self.doc.name_of)
         self.validation = self.problems.panel
         self.validation.activated.connect(self.jump_to)
 
+        self.status_label = QLabel()
         self._build_actions()
         self.position_label = QLabel()
         self.strip.moved.connect(self._show_position)
         self.statusBar().addPermanentWidget(self.position_label)
         self.statusBar().addPermanentWidget(self.problems.notice)
-        self.export_btn = QToolButton()  # there during exports only
-        self.export_btn.setAutoRaise(True)
-        self.export_btn.setToolTip("Show the export window")
-        self.export_btn.hide()
-        self.statusBar().addPermanentWidget(self.export_btn)
-        self.preview_label = QLabel()
+        self.export_btn, self.batch_btn = QToolButton(), QToolButton()  # there during exports only
+        for b, tip in ((self.export_btn, "Show the export window"), (self.batch_btn, "Show the exports in Shoot")):
+            b.setAutoRaise(True)
+            b.setToolTip(tip)
+            b.hide()
+            self.statusBar().addPermanentWidget(b)
+        self.preview_label = self.preview.caption.state
         self.preview_label.setToolTip(PREVIEW_TIP)
-        self.statusBar().addPermanentWidget(self.preview_label)
         btn = QToolButton()
         btn.setDefaultAction(self.act_refresh)
         btn.setAutoRaise(True)
-        self.statusBar().addPermanentWidget(btn)
-        self.status_label = QLabel()
-        self.statusBar().addPermanentWidget(self.status_label)
+        self.preview.caption.layout().addWidget(btn)
 
         self.renderer = RenderController(self.doc, self._neighbours, self._start_preset)
         self.renderer.rendered.connect(self._rendered)
         self.strip.moved.connect(self.renderer.read_ahead)
         self.doc.session_switched.connect(self.input_panel.forget_image)
         self.renderer.blocked.connect(self._blocked)
-        self.renderer.state.connect(self._preview_state)
+        self.renderer.opening.connect(self._opening)
+        self.film_pictures = FilmPictures(self.doc, self.renderer, self.browser.films_in_view)
+        self.film_pictures.made.connect(self.browser.set_picture)
+        self.browser.looked.connect(self.film_pictures.work)
+        self.renderer.state.connect(self.preview.caption.set_state)
+        self.renderer.progress.connect(self.preview.caption.set_progress)
+        self.act_refresh.triggered.connect(lambda: self.film_pictures.forget(all_photos=True))
         self.act_refresh.triggered.connect(self.renderer.refresh)
         self.renderer.exported.connect(self._exported)
-        self.export_window = ExportWindow(self, self.preview)
+        self.export_window = ExportWindow(self, self.centre)
         self.export_window.cancelled.connect(self.renderer.cancel_export)
-        self.export_window.summary.connect(self._show_export_summary)
+        self.export_window.summary.connect(lambda text: self._show_running(self.export_btn, text))
         self.export_btn.clicked.connect(self.export_window.open_beside)
         self.renderer.export_progress.connect(self.export_window.progress)
         self.renderer.picked.connect(self._picked)
@@ -168,7 +257,11 @@ class MainWindow(QMainWindow):
         self.preview.canvas.picked.connect(lambda x, y: self.renderer.pick(self._picking, x, y))
         self.preview.canvas.pick_ended.connect(lambda: self.pick_buttons[self._picking].setChecked(False))
         self._last_export_dir = ""
-        self.batch = BatchWindow(self)
+        self.batch = BatchPage(self)
+        self.batch.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # it has the whole window, and mustn't widen the preview's place
+        self.centre.addWidget(self.batch)
+        self.batch.summary.connect(lambda text: self._show_running(self.batch_btn, text))
+        self.batch_btn.clicked.connect(self.open_batch)
         self._untouched: dict | None = None  # settings an image without a sidecar was opened with
 
         self.autosave = QTimer(self)  # sidecars save themselves shortly after an edit
@@ -186,31 +279,116 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ layout
 
+    def set_mode(self, mode: str) -> None:
+        """One of MODES.  Each keeps its own arrangement of the panels; where edits go stays as it is."""
+        self.mode_acts[mode].setChecked(True)
+        if mode == self.mode:
+            return
+        self._layouts[self.mode] = self.saveState(LAYOUT_VERSION)
+        self.mode = mode
+        self.setUpdatesEnabled(False)
+        try:
+            for d in self.docks.values():  # those of both modes together would widen the window
+                d.hide()
+            if mode == "shoot":
+                self.save_sidecar()  # the list reads the files
+                self.batch.refresh()
+            else:
+                self.inspector.setCurrentIndex(TAB_STOCK if mode == "stock" else self._photo_tab)
+                self._fit_inspector()
+            self._show_centre()
+            if not self.restoreState(self._layouts.get(mode, QByteArray()), LAYOUT_VERSION):
+                self.reset_layout()
+        finally:
+            self.setUpdatesEnabled(True)
+
+    def _show_centre(self) -> None:
+        """The chart is rendered behind the start page: then the first photo finds the film ready.  Stock shows it, a film can be made without a photo."""
+        at_start = self._at_start and self.mode == "photo"
+        self.centre.setCurrentWidget(self.batch if self.mode == "shoot" else self.start if at_start else self.preview)
+        self._show_mode_buttons()
+        self.histogram.set_levels(None if at_start else self._levels)
+
+    def _use_chart(self) -> None:
+        self._at_start = False
+        self._show_centre()
+
+    def _show_mode_buttons(self) -> None:
+        self.main_export.setVisible(self.mode == "photo")  # the batch page has its own
+        self.main_preset.setVisible(self.mode == "stock")
+        for a in self.step_acts:
+            a.setEnabled(self.mode != "shoot")
+        for w in (self.act_export, self.main_export):  # there is no picture to export
+            w.setEnabled(self.centre.currentWidget() is self.preview)
+
+    def _tab_changed(self, tab: int) -> None:
+        """The film's layers belong to the Stock mode and the other tabs to Photo, whatever asked for them."""
+        stock = tab == TAB_STOCK
+        if not stock:
+            self._photo_tab = tab
+        self.inspector.tabBar().setVisible(not stock)
+        self.target_row.setVisible(tab in (TAB_STOCK, TAB_DEV, TAB_OUTPUT))  # the other settings always belong to the image
+        self.refresh_current_panel()
+        mode = "stock" if stock else "photo"
+        if mode != self.mode:
+            self.set_mode(mode)
+        else:
+            self._fit_inspector()
+
+    def _fit_inspector(self) -> None:
+        tab = self.inspector.currentIndex()
+        wide = tab == TAB_STOCK or tab == TAB_OUTPUT and self.output_panel.pages.currentIndex() == PAGE_PAPER
+        before, now = self.inspector.minimumWidth(), INSPECTOR_WIDTH[wide]
+        self.inspector.setMinimumWidth(now)
+        box = self.inspector.parentWidget()
+        while box is not None:  # a hidden panel keeps the old width otherwise, and then widens the window
+            box.layout().invalidate()
+            box.layout().activate()
+            box = box.parentWidget()
+        if now < before and self.docks:  # Qt widens a panel for its minimum, but doesn't make it narrow again
+            self.resizeDocks([self.docks["inspector"]], [now], Qt.Orientation.Horizontal)
+
     def reset_layout(self) -> None:
-        areas = {"presets": Qt.DockWidgetArea.LeftDockWidgetArea, "histogram": Qt.DockWidgetArea.LeftDockWidgetArea,
+        """The mode's own arrangement of the panels."""
+        areas = {"presets": Qt.DockWidgetArea.LeftDockWidgetArea, "histogram": Qt.DockWidgetArea.RightDockWidgetArea,
                  "inspector": Qt.DockWidgetArea.RightDockWidgetArea,
                  "images": Qt.DockWidgetArea.BottomDockWidgetArea}
         for name, d in self.docks.items():
             d.setFloating(False)
             self.addDockWidget(areas[name], d)
-            d.show()
-        self.splitDockWidget(self.docks["presets"], self.docks["histogram"], Qt.Orientation.Vertical)  # below, also if they were moved
-        self.resizeDocks([self.docks["presets"], self.docks["histogram"]], [600, 160], Qt.Orientation.Vertical)
+            d.setVisible(name not in HIDDEN[self.mode])
+        self.splitDockWidget(self.docks["histogram"], self.docks["inspector"], Qt.Orientation.Vertical)  # above it, also if they were moved
+        self.resizeDocks([self.docks["histogram"], self.docks["inspector"]], [120, 640], Qt.Orientation.Vertical)
         self.resizeDocks([self.docks["images"]], [160], Qt.Orientation.Vertical)
-        self.resizeDocks([self.docks["presets"], self.docks["inspector"]], [340, 600], Qt.Orientation.Horizontal)
+        self.resizeDocks([self.docks["presets"], self.docks["inspector"]], [320, self.inspector.minimumWidth()], Qt.Orientation.Horizontal)
 
     def _restore_layout(self) -> None:
+        def unpack(s) -> QByteArray:
+            return QByteArray.fromBase64(str(s).encode())
+
         saved = settings.window()
-        geometry, state = (QByteArray.fromBase64(str(saved.get(k, "")).encode()) for k in ("geometry", "state"))
-        if not geometry.isEmpty():
-            self.restoreGeometry(geometry)
-        if not state.isEmpty():
-            self.restoreState(state, LAYOUT_VERSION)
+        self.browser.pictures_btn.setChecked(saved.get("previews") is not False)
+        if isinstance(saved.get("closed_groups"), list):
+            self.browser.closed = {g for g in saved["closed_groups"] if isinstance(g, str)}
+            self.browser.refresh()
+        for f in self.input_panel.folds:
+            f.set_open(f.title in str(saved.get("folds")))  # a list, unless someone changed the file
+        if saved.get("geometry"):
+            self.restoreGeometry(unpack(saved["geometry"]))
+        states = saved.get("state")
+        if isinstance(states, dict):  # one text for all before there were modes
+            self._layouts = {m: unpack(s) for m, s in states.items()}
+        if "photo" in self._layouts:
+            self.restoreState(self._layouts["photo"], LAYOUT_VERSION)
 
     def _save_layout(self) -> None:
+        self._layouts[self.mode] = self.saveState(LAYOUT_VERSION)
         try:
             settings.save_window({"geometry": self.saveGeometry().toBase64().toStdString(),
-                                  "state": self.saveState(LAYOUT_VERSION).toBase64().toStdString()})
+                                  "state": {m: s.toBase64().toStdString() for m, s in self._layouts.items()},
+                                  "previews": self.browser.pictures_btn.isChecked(),
+                                  "closed_groups": sorted(self.browser.closed),
+                                  "folds": [f.title for f in self.input_panel.folds if f.head.isChecked()]})
         except (OSError, ValueError):
             pass  # not worth a message while closing
 
@@ -219,11 +397,13 @@ class MainWindow(QMainWindow):
     def _build_actions(self) -> None:
         m = self.menuBar()
         f = m.addMenu("&File")
-        f.addAction("Open image…", self.ask_image, QKeySequence("Ctrl+O"))
-        f.addAction("Open folder…", self.ask_folder, QKeySequence("Ctrl+Shift+O"))
+        opens = [f.addAction("Open image…", self.ask_image, QKeySequence("Ctrl+O")),
+                 f.addAction("Open folder…", self.ask_folder, QKeySequence("Ctrl+Shift+O"))]
+        self.step_acts = []
         for text, step, key in (("Next image", 1, "Space"), ("Previous image", -1, "Shift+Space")):
             act = f.addAction(text, lambda step=step: self.step_image(step), QKeySequence(key))
             act.setAutoRepeat(False)  # every image opened gets a sidecar: holding the key mustn't run through the folder
+            self.step_acts.append(act)
         self.act_close_image = f.addAction("Close image", self.close_image)
         self.act_close_image.setToolTip("Close the image and edit its session preset")
         f.addSeparator()
@@ -232,10 +412,11 @@ class MainWindow(QMainWindow):
         self.act_export = f.addAction("Export", self.export_image, QKeySequence("Ctrl+E"))
         self.act_export.setToolTip("Render with the current settings and save, the size is set on the Render tab")
         self.render_panel.export_btn.setDefaultAction(self.act_export)
-        f.addAction("Batch…", self.open_batch, QKeySequence("Ctrl+B"))
+        f.addAction("Shoot", self.open_batch, QKeySequence("Ctrl+B"))
         f.addSeparator()
         self.act_save = f.addAction("Save", self.save, QKeySequence.StandardKey.Save)
-        f.addAction("Save as session preset", self.save_session_as, QKeySequence("Ctrl+Shift+S"))
+        ses = f.addAction("Save as session preset", self.save_session_as, QKeySequence("Ctrl+Shift+S"))
+        ses.setToolTip("Make a session preset from everything set for this image, to use on other images")
         f.addSeparator()
         f.addAction("Quit", self.close, QKeySequence.StandardKey.Quit)
         e = m.addMenu("&Edit")
@@ -249,6 +430,16 @@ class MainWindow(QMainWindow):
         self.act_preferences = e.addAction("Preferences…", self.open_preferences, QKeySequence("Ctrl+,"))
         self.act_preferences.setMenuRole(QAction.MenuRole.PreferencesRole)
         v = m.addMenu("&View")
+        group = QActionGroup(self)  # one at a time
+        self.mode_acts: dict[str, QAction] = {}
+        for mode, (text, tip) in MODES.items():
+            act = self.mode_acts[mode] = group.addAction(text)
+            act.setCheckable(True)
+            act.setToolTip(tip)
+            act.triggered.connect(lambda _=False, mode=mode: self.set_mode(mode))
+            v.addAction(act)
+        self.mode_acts[self.mode].setChecked(True)
+        v.addSeparator()
         self.act_refresh = v.addAction("Refresh preview")
         self.act_refresh.setShortcut(QKeySequence("F5"))
         v.addSeparator()
@@ -281,33 +472,74 @@ class MainWindow(QMainWindow):
         p.addAction("New preset", self.browser.new)
         p.addAction("Import preset…", self.browser.import_)
         p.addSeparator()
-        p.addAction("Save overrides as new preset", self.save_overrides_as_preset)
+        sov = p.addAction("Save as preset", self.save_overrides_as_preset)
         p.addAction("Reload presets from disk", self.reload_presets)
         p.addAction("Open my presets folder", self.open_user_presets)
         h = m.addMenu("&Help")
         h.addAction("Open log folder", self.open_log_folder)
+        if sys.platform == "linux":
+            h.addAction("Add to the menu of programs", self.add_to_menu)
         h.addAction("About filmsim", self.about).setMenuRole(QAction.MenuRole.AboutRole)
 
+        self._build_header([*opens, self.act_open], [self.act_save, ses, sov])
+
+    def _build_header(self, opens: list[QAction], saves: list[QAction]) -> None:
+        def button(text: str, menu: list[QAction] | None = None) -> QToolButton:
+            b = QToolButton()
+            b.setText(text)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            if menu is not None:
+                b.setMenu(QMenu(b))
+                b.menu().addActions(menu)
+                b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            return b
+
+        def side(*widgets: QWidget) -> QWidget:
+            box = QWidget()
+            row = QHBoxLayout(box)
+            row.setContentsMargins(0, 0, 0, 0)
+            for w in widgets:
+                row.addWidget(w)
+            return box
+
+        open_btn, save_btn = button("Open", opens), button("Save", saves)
+        undo, redo = button(""), button("")
+        for b, act in ((undo, self.act_undo), (redo, self.act_redo)):
+            b.setDefaultAction(act)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            b.setAutoRaise(True)
+            act.setIconVisibleInMenu(False)
+        modes = []
+        for act in self.mode_acts.values():
+            modes.append(b := button(""))
+            b.setDefaultAction(act)
+            b.setObjectName("mode")
+            act.setIconVisibleInMenu(False)
+        self.main_export, self.main_preset = button("Export"), button("Save as preset")
+        self.main_export.clicked.connect(self.act_export.trigger)
+        self.main_export.setToolTip(f"{self.act_export.toolTip()}\nShortcut: {self.act_export.shortcut().toString(QKeySequence.SequenceFormat.NativeText)}")
+        self.main_preset.clicked.connect(self.save_overrides_as_preset)
+        self.main_preset.setToolTip("Save what was changed in the film, development and output as new presets")
+        for b in (self.main_export, self.main_preset):
+            b.setObjectName("main")
+        self.status_label.setFixedWidth(SAVED_WIDTH)
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._icons = {open_btn: "open", self.act_undo: "undo", self.act_redo: "redo", self.main_export: "export", self.main_preset: "stock",
+                       **{act: mode for mode, act in self.mode_acts.items()}}
+
+        header = QWidget()
+        row = QHBoxLayout(header)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(side(open_btn, undo, redo), 1, Qt.AlignmentFlag.AlignLeft)
+        row.addWidget(side(*modes))
+        row.addWidget(side(self.status_label, save_btn, self.main_export, self.main_preset), 1, Qt.AlignmentFlag.AlignRight)
         tb = QToolBar("Main")
         tb.setObjectName("main-toolbar")
-        tb.addAction(self.act_undo)
-        tb.addAction(self.act_redo)
-        tb.addAction(self.act_save)
-        tb.addSeparator()
-        tb.addWidget(QLabel(" Edits to stock / development / output go to: "))
-        self.mode_combo = QComboBox()
-        self.mode_combo.addItems(["This image / session", "The preset file"])
-        self.mode_combo.setToolTip("Save the changes as a new preset with 'Save overrides as new preset'")
-        self.mode_combo.currentIndexChanged.connect(lambda i: self.doc.set_edit_mode("override" if i == 0 else "preset"))
-        tb.addWidget(self.mode_combo)
-        sov = QAction("Save overrides as preset", self)
-        sov.triggered.connect(self.save_overrides_as_preset)
-        tb.addAction(sov)
-        ses = QAction("Save as session preset", self)
-        ses.setToolTip("Make a session preset from everything set for this image, to use on other images")
-        ses.triggered.connect(self.save_session_as)
-        tb.addAction(ses)
+        tb.setMovable(False)
+        tb.toggleViewAction().setEnabled(False)  # without it there is no way to another mode but the menu
+        tb.addWidget(header)
         self.addToolBar(tb)
+        self._show_mode_buttons()
 
     def set_theme(self, name: str) -> None:
         theme.apply(name)
@@ -320,9 +552,13 @@ class MainWindow(QMainWindow):
         super().changeEvent(ev)
         if ev.type() == QEvent.Type.PaletteChange and hasattr(self, "renderer"):  # not while the window is being made
             QTimer.singleShot(0, self, self._new_colours)
+        elif ev.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and self.preview.canvas.message.startswith(UNREADABLE):
+            self.renderer.schedule()  # the file may be back
 
     def _new_colours(self) -> None:
-        self.browser.refresh()  # its grey entries keep the colour they were made with
+        for w, name in self._icons.items():
+            w.setIcon(theme.icon(name, QPalette.ColorRole.Window if w in (self.main_export, self.main_preset) else QPalette.ColorRole.ButtonText))
+        self.problems.set_issues(self.doc.sres.issues)
         self.strip.restyle()
         for d in self.docks.values():
             theme.tint_buttons(d)
@@ -360,10 +596,12 @@ class MainWindow(QMainWindow):
     def _show_saved_state(self) -> None:
         e = self.doc.session_entry
         dirty = self.doc.dirty_entries()
-        names = ", ".join(x.path.name if x.image is not None and x.path is not None else x.id for x in dirty)
+        names = ", ".join(x.path.name if x.image is not None and x.path is not None else x.name for x in dirty)
         title = e.image.name if e.image is not None else self.doc.session_id
         self.setWindowTitle(f"filmsim — {title}{' *' if dirty else ''}")
-        self.status_label.setText(f"Unsaved: {names}" if dirty else "All saved")
+        text = f"Unsaved: {names}" if dirty else "All saved"
+        self.status_label.setText(self.status_label.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, SAVED_WIDTH))
+        self.status_label.setToolTip(text)
 
     # ------------------------------------------------------------ images and their sidecars
 
@@ -403,10 +641,17 @@ class MainWindow(QMainWindow):
             self._show_strip(images)
         return self.open_image(str(images[0]))
 
+    def _show_picture(self) -> None:
+        """Shoot has none."""
+        if self.mode == "shoot":
+            self.set_mode("photo")
+
     def _show_strip(self, images: list[Path]) -> None:
+        self._show_picture()
         self.docks["images"].show()
         cur = self.doc.session_entry.image
         self.strip.set_images(images, cur)
+        self.start.set_folder_open(bool(images))
 
     def _show_position(self) -> None:
         name, place = self.strip.position()
@@ -414,6 +659,11 @@ class MainWindow(QMainWindow):
         short = lab.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, POSITION_WIDTH)  # a long name must not widen the window
         lab.setText(f"{short} {place}".strip())
         lab.setToolTip(str(self.strip.current or ""))
+
+    def _show_reading(self, text: str) -> None:
+        d = self.docks["images"]
+        d.setWindowTitle(f"Images    {text}".rstrip())
+        d.toggleViewAction().setText("Images")  # Qt gives the menu the title
 
     def _open_from_strip(self, image: Path) -> None:
         if not self.open_image(str(image)):
@@ -447,10 +697,20 @@ class MainWindow(QMainWindow):
 
     def dropEvent(self, ev) -> None:  # noqa: N802
         ev.acceptProposedAction()
-        self.open_paths([Path(u.toLocalFile()) for u in ev.mimeData().urls() if u.isLocalFile()])
+        self.take([Path(u.toLocalFile()) for u in ev.mimeData().urls() if u.isLocalFile()])
+
+    def take(self, paths: list[Path]) -> None:
+        """Photos or folders that were dropped on the window, or on the program's icon on a Mac."""
+        self.batch.add(paths) if self.mode == "shoot" else self.open_paths(paths)
 
     def open_image(self, fn: str) -> bool:
         """Open an image with the edits in its sidecar, or start one from the current session preset."""
+        ok = self._open_image(fn)
+        if ok:
+            self._show_picture()
+        return ok
+
+    def _open_image(self, fn: str) -> bool:
         self._finish_typing()
         image = Path(os.path.abspath(fn))
         if sidecar.is_sidecar(image):
@@ -501,7 +761,7 @@ class MainWindow(QMainWindow):
         return True
 
     def copy_settings(self, images: list[Path]) -> None:
-        """Give ``images`` the open image's settings, except those on the Input tab."""
+        """Give ``images`` the open image's film, development, output and render settings."""
         self._finish_typing()
         e = self.doc.session_entry
         images = [p for p in images if e.image is None or not batch.same_file(p, e.image)]
@@ -514,13 +774,9 @@ class MainWindow(QMainWindow):
             return  # it says why
         found = batch.sort_by_state(self.library, images)
         changed = [sidecar.UNOPENED, sidecar.OPENED, sidecar.ADJUSTED]
-        if any(found[k] for k in changed) and not confirm(self, "Copy settings", f"get the settings of {e.image.name}, except the Input tab", found, changed):
+        if any(found[k] for k in changed) and not confirm(self, "Copy settings", f"get the film, development and output of {e.image.name}", found, changed):
             return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            rep = batch.copy_settings(self.library, self.doc.session_entry.data, images)
-        finally:
-            QApplication.restoreOverrideCursor()
+        rep = with_progress(self, "Copying settings", images, lambda *how: batch.copy_settings(self.library, self.doc.session_entry.data, images, *how))
         self.strip.refresh_marks()
         self.batch.refresh()
         self.statusBar().showMessage(f"Settings of {e.image.name} copied: {rep.summary()}", 10000)
@@ -606,8 +862,10 @@ class MainWindow(QMainWindow):
                 ";;".join(EXPORT_FILTERS.values()), EXPORT_FILTERS[settings.export().format])
             if not path:
                 return
-            if not Path(path).suffix:
+            if Path(path).suffix.lower() not in batch.EXPORT_FORMATS:
                 path += "." + next((ext for ext, f in EXPORT_FILTERS.items() if f == flt), settings.export().format)
+                if Path(path).exists() and QMessageBox.question(self, "Export", f"{Path(path).name} already exists, replace it?") != QMessageBox.StandardButton.Yes:
+                    return  # the file dialog asked about another name
         image = self.doc.session_entry.image
         if image is not None and batch.same_file(Path(path), image):
             QMessageBox.warning(self, "Export", "The export would replace the image itself, choose another name")
@@ -619,18 +877,16 @@ class MainWindow(QMainWindow):
             return
         self._last_export_dir = str(Path(path).parent)
         grain = self.render_panel.export_grain()
-        slow = ", Monte Carlo grain takes " + ("a few minutes" if gpu.available() else "hours without the GPU (see Edit > Preferences)") if grain == "monte_carlo" else ""
+        slow = ", Monte Carlo grain takes " + ("a few minutes" if gpu.available() else "hours without the GPU (see Preferences)") if grain == "monte_carlo" else ""
         self.export_window.add(f"Rendering {Path(path).name} at {size}x{slow}")
         self.statusBar().showMessage(f"Exporting {Path(path).name}…", 8000)
 
     def open_batch(self) -> None:
-        self.batch.refresh()
-        self.batch.show()
-        self.batch.raise_()
+        self.set_mode("shoot")
 
-    def _show_export_summary(self, text: str) -> None:
-        self.export_btn.setText(text)
-        self.export_btn.setVisible(bool(text))
+    def _show_running(self, btn: QToolButton, text: str) -> None:
+        btn.setText(text)
+        btn.setVisible(bool(text))
 
     def _exported(self, path: str, msg: str) -> None:
         self.export_window.finish("" if path or msg.endswith("cancelled.") else msg)
@@ -645,15 +901,20 @@ class MainWindow(QMainWindow):
 
     def _rendered(self, out, msg: str) -> None:
         if out is None:
-            self.preview.canvas.set_message(msg)
+            if msg.startswith(UNREADABLE):  # the last picture, if any, would pass for it
+                self.preview.clear(f"{msg}\n\nRefresh the preview to try again")
+                self._levels = None
+                self.histogram.set_levels(None)
+            else:
+                self.preview.canvas.set_message(msg)
             return
         self.preview.set_result(out)
         if self.preview.canvas.picking:  # a setting was changed while a picker waits
             self._ask_plain()
-        self.histogram.set_levels(out.levels)
+        self._levels = out.levels
+        if self.centre.currentWidget() is not self.start:
+            self.histogram.set_levels(out.levels)
         self.preview_label.setToolTip(f"{msg}\n{PREVIEW_TIP}")
-        if msg.endswith(CHART_INSTEAD):  # the file can't be read
-            self.preview.canvas.set_message(msg)
         img = self.renderer.current_image()
         self.stock_panel.set_image_hw(img.full_hw if img is not None else None)
         self.input_panel.wb.set_filter(img)
@@ -681,9 +942,15 @@ class MainWindow(QMainWindow):
         if msg:
             self.statusBar().showMessage(msg, 10000)
 
-    def _preview_state(self, state: str, text: str) -> None:
-        self.preview_label.setText(text)
-        self.preview_label.setStyleSheet({"busy": f"color: {theme.WARNING};", "done": ""}.get(state, f"color: {theme.ERROR};"))
+    def _opening(self, name: str) -> None:
+        """Nothing of the last image stays on screen under the new one's name."""
+        self.preview.clear(f"Opening {name}" if name else "Preparing the test chart")
+        self._levels = None
+        self._at_start = not name
+        self._show_centre()
+        self.preview_label.setToolTip(PREVIEW_TIP)
+        self.film_pictures.forget()
+        self.browser.set_photo(bool(name))
 
     def _blocked(self, msg: str) -> None:
         self.preview.canvas.set_message(msg)
@@ -710,13 +977,18 @@ class MainWindow(QMainWindow):
         path = {"stock": ("film", "stock"), "development": ("film", "development"), "output": ("output",)}[type_name]
         self.doc.use_preset(path, preset_id)
 
+    def edit_film(self, preset_id: str) -> None:
+        if preset_id not in self.browser.in_use():  # using it again would reset it
+            self.use_preset("stock", preset_id)
+        self.set_mode("stock")
+
     def _use_paper(self, preset_id: str) -> None:
         """A paper belongs to a print, never to the camera."""
         t = self.doc.target("output")
         if t is None or t.get(("mode",)) != "print":
             self.start_print(preset_id)
         elif t.get(("print", "paper_stock")) != preset_id:
-            t.set(("print", "paper_stock"), preset_id, text=f"Print on {preset_id}", merge=False)
+            t.set(("print", "paper_stock"), preset_id, text=f"Print on {self.doc.name_of(preset_id)}", merge=False)
         else:
             self.doc.renew_copy("paper_stock", preset_id)
 
@@ -727,15 +999,15 @@ class MainWindow(QMainWindow):
         output = prints.get(paper)
         if output is None:  # a paper without an output preset of its own
             output = "print-bw-multigrade" if str(inherited(self.library, paper, "process_type")).startswith("bw") else "print-ra4-neutral"
-        self.doc.undo_stack.beginMacro(f"Print on {paper}")
+        self.doc.undo_stack.beginMacro(f"Print on {self.doc.name_of(paper)}")
         try:
             self.doc.use_preset(("output",), output)
             t = self.doc.target("output")
             if t is not None and t.get(("print", "paper_stock")) != paper:
-                t.set(("print", "paper_stock"), paper, text=f"Print on {paper}", merge=False)
+                t.set(("print", "paper_stock"), paper, text=f"Print on {self.doc.name_of(paper)}", merge=False)
         finally:
             self.doc.undo_stack.endMacro()
-        self.doc.message.emit(f"The output is now a print ({output}), can be undone")
+        self.doc.message.emit(f"The output is now a print ({self.doc.name_of(output)}), can be undone")
 
     def show_paper_stock(self) -> None:
         """The paper's layers, on the Output tab.  Only a print has them."""
@@ -744,6 +1016,7 @@ class MainWindow(QMainWindow):
             self.output_panel.pages.setCurrentIndex(PAGE_PAPER)
 
     def find_preset(self) -> None:
+        self._show_picture()
         self.docks["presets"].show()
         self.browser.search.setFocus()
         self.browser.search.selectAll()
@@ -783,6 +1056,14 @@ class MainWindow(QMainWindow):
         if root is not None:
             root.path.mkdir(parents=True, exist_ok=True)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(root.path)))
+
+    def add_to_menu(self) -> None:
+        try:
+            file = linux_menu.add()
+        except OSError as ex:
+            self.statusBar().showMessage(f"Could not add filmsim to the menu of programs: {ex}", 10000)
+        else:
+            self.statusBar().showMessage(f"filmsim is in the menu of programs now. To remove it, delete {file}", 20000)
 
     def open_log_folder(self) -> None:
         folder = log.log_path().parent
@@ -842,7 +1123,7 @@ class MainWindow(QMainWindow):
             self.jump_to(self._issue_for_entry(e, errs[0]))
             return False
         if e.builtin:
-            pid = ask_id(self, f"Save built-in {e.id!r} as", self.library.unique_id(f"{e.id}-edit"), self.library)
+            pid = ask_id(self, f"Save built-in {e.name} as", self.library.unique_id(f"{e.id}-edit"), self.library)
             if not pid:
                 return False
             data = copy.deepcopy(e.data)
@@ -901,23 +1182,21 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Saved session preset {pid}. {e.image.name} keeps its own edits", 8000)
 
     def save_overrides_as_preset(self) -> None:
-        ov = {k: self.doc.effective_overrides(k) for k in ("stock", "development", "output")}
-        own = self.doc.own_copies()
-        kinds = [k for k in ov if ov[k] or k in own]
-        if not kinds:
-            QMessageBox.information(self, "Save overrides", "The stock, development and output are unchanged presets")
+        types = {"paper_stock": "stock", "paper_development": "development", "stock": "stock", "development": "development", "output": "output"}  # the output last, it names the paper
+        if not any(self.doc.effective_overrides(k) for k in types) and not self.doc.own_copies():
+            QMessageBox.information(self, "Save as preset", "Nothing was changed in the film, development, output or paper")
             return
-        for kind in kinds:
-            res = self.doc.sres.parts.get(kind)
-            if res is None:
+        for kind in types:
+            res, ov, own = self.doc.sres.parts.get(kind), self.doc.effective_overrides(kind), kind in self.doc.own_copies()
+            if res is None or not (ov or own):
                 continue
             parent = res.id
-            pid = ask_id(self, f"Save this {kind} (from {parent!r}) as a new preset", self.library.unique_id(f"{parent}-custom"), self.library)
+            pid = ask_id(self, f"Save this {kind.replace('_', ' ')} (from {self.doc.name_of(parent)}) as a new preset", self.library.unique_id(f"{parent}-custom"), self.library)
             if not pid:
                 continue
-            data = {"schema_version": 1, "type": kind, "id": pid, "name": pid, "notes": "",
-                    "inherits": parent, **copy.deepcopy(ov[kind])}
-            if kind in own:  # the session's copy differs from the parent: save it whole
+            data = {"schema_version": 1, "type": types[kind], "id": pid, "name": pid, "notes": "",
+                    "inherits": parent, **copy.deepcopy(ov)}
+            if own:  # the session's copy differs from the parent: save it whole
                 data = {**sidecar.snapshot(self.library.view([new_entry(copy.deepcopy(res.data))]), res.id),
                         "id": pid, "name": pid, "notes": ""}
             new = new_entry(data)
@@ -925,20 +1204,23 @@ class MainWindow(QMainWindow):
             errs = self.entry_errors(new)
             if errs:
                 self.library.remove(pid)
-                QMessageBox.warning(self, "Save overrides", "The overrides have errors:\n" + "\n".join(i.format() for i in errs[:8]))
+                QMessageBox.warning(self, "Save as preset", "The changes have errors:\n" + "\n".join(i.format() for i in errs[:8]))
                 continue
             if not self._write_new(new):
                 self.library.remove(pid)
                 continue
-            path = {"stock": ("film", "stock"), "development": ("film", "development"), "output": ("output",)}[kind]
+            path = {"stock": ("film", "stock"), "development": ("film", "development"), "output": ("output",)}.get(kind, ("overrides", "output", "print", kind))
 
             def fn(d, path=path, pid=pid, kind=kind):
                 from ..presets import paths
 
                 paths.set_(d, path, pid)
-                d.setdefault("overrides", {})[kind] = {}
+                if path[0] == "overrides":
+                    (d.get("presets") or {}).pop(kind, None)
+                else:
+                    d.setdefault("overrides", {})[kind] = {}
 
-            self.doc.edit(self.doc.session_entry, f"Overrides > preset {pid}", fn)
+            self.doc.edit(self.doc.session_entry, f"Save as preset {pid}", fn)
         self.doc.library_changed.emit()
         self.doc.notify()
 
@@ -947,6 +1229,7 @@ class MainWindow(QMainWindow):
     def jump_to(self, issue: Issue) -> None:
         if issue is None:
             return
+        self._show_picture()
         kind = issue.target or "session"
         path = tuple(issue.idpath)
         if kind == "session":
@@ -991,11 +1274,17 @@ class MainWindow(QMainWindow):
 
     def _reveal(self, w: QWidget) -> None:
         try:
-            p = w.parent()
+            around, p = [], w.parent()
             while p is not None:
+                around.append(p)
+                p = p.parent()
+            for p in around:
+                if isinstance(p, Fold):
+                    p.set_open(True)
+                    self.refresh_current_panel()
+                    QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)  # its place is known then
                 if isinstance(p, QScrollArea):
                     p.ensureWidgetVisible(w)
-                p = p.parent()
             if hasattr(w, "flash"):
                 w.flash()
             else:
@@ -1017,6 +1306,7 @@ class MainWindow(QMainWindow):
                 return
         self._save_layout()
         self.renderer.stop()
+        self.film_pictures.close()
         self.batch.stop()
         self.strip.stop()
         ev.accept()

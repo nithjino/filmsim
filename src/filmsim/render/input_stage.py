@@ -77,4 +77,4 @@ def _film_input(inp: Input, image: LinearImage, roi: Rect | None, scale: float, 
         lin = denoise(resize(lin, k), inp.noise.denoise_strength)
     lin = apply_tone(lin, inp.tone, inp.exposure_offset_ev)
     cancel.check()
-    return FilmInput(lin, clip, before, before_clipped, [note] if note else [])
+    return FilmInput(lin, clip, before, before_clipped, [n for n in (image.note, note) if n])

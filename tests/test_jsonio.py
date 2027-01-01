@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -69,3 +70,31 @@ def test_session_override_keys_ordered():
     text = jsonio.format_preset(data)
     ov = json.loads(text)["overrides"]["stock"]
     assert list(ov) == ["kind", "box_iso"]
+
+
+def test_a_new_file_has_the_usual_rights_and_a_replaced_one_keeps_its_own(tmp_path):
+    import stat
+
+    (tmp_path / "plain").write_text("")
+    f, rights = tmp_path / "a.json", lambda p: stat.S_IMODE(p.stat().st_mode)
+    write_atomic(f, "{}")
+    assert rights(f) == rights(tmp_path / "plain")
+    f.chmod(0o600)
+    want = rights(f)
+    write_atomic(f, "[]")
+    assert rights(f) == want and f.read_text() == "[]" and len(list(tmp_path.glob("*a.json*"))) == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="rights of this kind are only on macOS and Linux")
+def test_a_settings_file_from_before_gets_its_photos_rights(tmp_path):
+    photo, f = tmp_path / "a.raf", tmp_path / "a.raf.rdv"
+    for p in (photo, f):
+        p.write_text("")
+    photo.chmod(0o644)
+    f.chmod(0o600)
+    write_atomic(f, "{}", like=photo)
+    assert f.stat().st_mode & 0o044
+    for p in (photo, f):
+        p.chmod(0o600)  # both on purpose
+    write_atomic(f, "[]", like=photo)
+    assert not f.stat().st_mode & 0o077

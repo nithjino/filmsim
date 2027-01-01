@@ -45,6 +45,7 @@ from functools import cache
 import numpy as np
 from numba import njit, prange, vectorize
 
+from .. import parallel
 from ..fast import BLOCK, LN2, MATH, exp2, interp, log2, search
 
 LN10 = math.log(10.0)
@@ -195,10 +196,6 @@ class PopulationModel:
         return (float(self.hal_weights.sum()) + self.hal_tail_blue + self.hal_tail_red + self.infrared_weight) / self.daylight_weight
 
     @property
-    def mean_area(self) -> float:
-        return float(self.area @ self.w)
-
-    @property
     def mean_silver(self) -> float:
         return float(self.silver @ self.w)
 
@@ -219,7 +216,7 @@ class PopulationModel:
         return m1, m2
 
 
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _lut_lookup(phi, lo, per_unit, m1, m2, o1, o2):
     """Linear interpolation of two tables that are uniform in log10 φ."""
     last = m1.shape[0] - 1
@@ -235,7 +232,7 @@ def _lut_lookup(phi, lo, per_unit, m1, m2, o1, o2):
         o2[i] = m2[j] + (m2[j + 1] - m2[j]) * f
 
 
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def _lut_lookup_single(phi, lo, per_unit, m1, m2, o1, o2):
     """The same in single precision, for pictures."""
     last = m1.shape[0] - 1
@@ -279,7 +276,7 @@ LUT_LN_ACTIVITY = (-6.0, 3.0)
 LUT_ACTIVITY_SIZE = 91
 
 
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _left_table(log_left, ws, ws2, ln_a, m1, m2):
     for i in prange(log_left.shape[0]):
         for j in range(ln_a.shape[0]):
@@ -292,7 +289,7 @@ def _left_table(log_left, ws, ws2, ln_a, m1, m2):
             m1[i, j], m2[i, j] = s1, s2
 
 
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _left_lookup(phi, act, lo, per_unit, alo, aper, m1, m2, o1, o2):
     """Bilinear interpolation, uniform in log10 φ and ln activity.  ``act`` may have length 1."""
     last, alast = m1.shape[0] - 1, m1.shape[1] - 1
@@ -449,7 +446,7 @@ def _bend(z, g):
     return bent if a >= np.float32(0.02) else z + g / np.float32(6.0) * (z * z - one)
 
 
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def _skewed(z, skew, out):
     for i in prange(z.shape[0]):
         out[i] = _bend(z[i], skew[i])
@@ -464,7 +461,7 @@ def skewed(z: np.ndarray, skew: np.ndarray) -> np.ndarray:
     return out.reshape(z.shape)
 
 
-@njit(cache=True, parallel=True, fastmath=True)
+@parallel.njit(fastmath=True)
 def _silver_grain(et, rel, third, z, out):
     for i in prange(et.shape[0]):
         v, e = float(rel[i]), float(et[i])
@@ -512,7 +509,7 @@ def _supply(x, left):
     return few if x < np.float32(0.2) else many
 
 
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def _coupler_supply(run_out, out):
     for i in prange(run_out.size):
         x = max(run_out[i], np.float32(1e-6))
@@ -571,7 +568,7 @@ def aperture_factor(m1: np.ndarray | float, m2: np.ndarray | float, side_um: flo
     return np.clip(f, 0.05, 1.0)
 
 
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def _add_coverage(phi, c, lo, per_unit, m1, m2, run_out, lam, lam2):
     """Adds one population: ``_lut_lookup_single``, then ``_coupler_supply`` where ``run_out`` > 0 (per wanted coverage)."""
     last = m1.shape[0] - 1
@@ -612,7 +609,7 @@ def picture_coverage(phis, luts, run_outs, c: np.ndarray) -> tuple[np.ndarray, n
     return lam, lam2
 
 
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def dye_statistics(lam, lam2, cover, covering, xs, tab, slope, lo, per, ap, var_scale, clump_scale, third_scale, var, third, share):
     """For every pixel of a dye layer, in one pass: what ``amount_variance``, ``third_moment`` and ``far_share`` of the layer give.
 
@@ -656,7 +653,7 @@ def dye_statistics(lam, lam2, cover, covering, xs, tab, slope, lo, per, ap, var_
             t[i] *= ap3[k] + (ap3[k + 1] - ap3[k]) * (seen[i] - np.float32(k))
 
 
-@njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
+@parallel.njit(fastmath=MATH, error_model="numpy")
 def dye_grain(amount, var, third, far, near, share, both, out):
     """Mean dye amount and noise → the amount in every pixel.  ``far``, ``near``: noise that reaches far and less far, mixed by
     ``share`` (``both``: how alike they are); without ``near``, ``far`` alone."""

@@ -23,6 +23,12 @@ def inherited(lib: Library, preset_id: str, key: str) -> Any:
     return next((e.data[key] for e in lib.chain(preset_id)[0] if key in e.data), None)
 
 
+def developments_of(lib: Library, stock: Any) -> list[str]:
+    """A film's own, the preferred one first."""
+    ids = inherited(lib, stock, "developers")
+    return [i for i in ids if isinstance(i, str) and (e := lib.get(i)) is not None and e.type == "development"] if isinstance(ids, list) else []
+
+
 def is_paper(lib: Library, preset_id: str) -> bool:
     return inherited(lib, preset_id, "kind") == "paper"
 

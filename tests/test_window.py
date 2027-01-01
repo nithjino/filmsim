@@ -5,18 +5,35 @@ from __future__ import annotations
 import copy
 import json
 import shutil
+import sys
 
 import numpy as np
 import pytest
 import tifffile
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
-from PySide6.QtGui import QAction, QDropEvent, QImage
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtGui import QAccessible, QAction, QDropEvent, QImage
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractItemView,
+    QAbstractSpinBox,
+    QComboBox,
+    QFileDialog,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QProgressBar,
+    QSlider,
+    QTabBar,
+    QWidget,
+)
 
 from filmsim import batch, settings
 from filmsim.gui.main_window import TAB_DEV, TAB_INPUT, TAB_STOCK, MainWindow
 from filmsim.gui.widgets import image_strip
 from filmsim.gui.widgets.form import FieldEditor, field_label
+from filmsim.gui.widgets.preset_browser import COUNT, PID, SPEED
+from filmsim.io.raw import RASTER_EXTS, RAW_EXTS
 from filmsim.presets import sidecar
 from filmsim.presets.library import Library, load_file, new_entry
 from filmsim.presets.paths import Ident
@@ -25,7 +42,7 @@ from test_gui import ev, no_dialogs, set_spin, win  # noqa: F401 - fixtures
 
 @pytest.fixture
 def raws(tmp_path, monkeypatch):
-    """Files named like RAWs.  They hold TIFFs, so the preview shows the test chart instead."""
+    """Files named like RAWs.  They hold TIFFs, so the preview can't show them."""
     d = tmp_path / "raws"
     d.mkdir()
     for n in ("c.raf", "a.raf", "b.raf"):
@@ -71,6 +88,19 @@ def test_a_folder_shows_its_raw_files_and_opens_none(w, raws, qtbot):
         return c.red() > 200 and c.green() < 50
 
     qtbot.waitUntil(red, timeout=5000)
+    qtbot.waitUntil(lambda: w.docks["images"].windowTitle() == "Images", timeout=5000)
+
+
+def test_the_strip_says_how_far_the_thumbnails_are(w, raws, monkeypatch, qtbot):
+    def damaged(path):
+        raise RuntimeError("not a picture")
+
+    monkeypatch.setattr(image_strip, "thumbnail", damaged)
+    told = []
+    w.strip.reading.connect(told.append)
+    w.open_folder(raws)
+    qtbot.waitUntil(lambda: bool(told) and told[-1] == "", timeout=5000)
+    assert told[0] == "Reading thumbnails, 0 of 3" and w.docks["images"].toggleViewAction().text() == "Images"
 
 
 def test_click_and_step_through_the_images(w, raws):
@@ -98,7 +128,7 @@ def test_ctrl_click_selects_without_opening(w, raws):
     assert opened(w) is None
     w.strip.batch_requested.emit(w.strip.images()[:2])
     assert [p.name for p in w.batch.images()] == ["a.raf", "b.raf"]
-    w.batch.close()
+    assert w.mode == "shoot" and w.batch.isVisible() and not w.preview.isVisible()
 
 
 def test_opening_an_image_brings_its_folder(w, raws, tmp_path):
@@ -200,6 +230,57 @@ def test_layout_is_remembered_and_can_be_reset(w, qtbot):
     again.close()
 
 
+def test_each_mode_shows_its_own_panels_and_keeps_them(w, qtbot):
+    def shown():
+        return {name for name, d in w.docks.items() if not d.isHidden()}
+
+    edits = w.doc.edit_mode
+    w.mode_acts["stock"].trigger()
+    assert shown() == {"inspector", "images"} and w.stock_panel.isVisible() and w.inspector.tabBar().isHidden()
+    w.docks["images"].hide()
+    w.mode_acts["shoot"].trigger()
+    assert shown() == set() and w.batch.isVisible() and not w.act_export.isEnabled()
+    w.mode_acts["photo"].trigger()
+    assert shown() == {"presets", "histogram", "inspector", "images"} and w.input_panel.isVisible()
+    w.mode_acts["stock"].trigger()
+    assert shown() == {"inspector"} and w.doc.edit_mode == edits
+    w.close()
+    again = MainWindow()
+    again._skip_close_check = True
+    qtbot.addWidget(again)
+    again.show()
+    assert again.mode == "photo" and not again.docks["images"].isHidden()
+    again.set_mode("stock")
+    assert again.docks["images"].isHidden()
+    again.close()
+
+
+def test_the_window_keeps_its_width_when_the_mode_changes(w):
+    w.resize(1280, 800)
+    for mode in ("stock", "photo", "shoot", "stock", "photo"):
+        w.set_mode(mode)
+        assert w.width() == 1280, mode
+
+
+def test_a_problem_brings_the_mode_with_its_field(w):
+    w.set_mode("shoot")
+    w.doc.target("stock").set(("layers", Ident("red"), "response"), {"mode": "target", "points": [[-2, 0.2], [-1, 1.0], [-1.5, 2.0]]})
+    w.jump_to(next(i for i in w.doc.sres.issues if i.is_error))
+    assert w.mode == "stock" and w.stock_panel.isVisible()
+    w.set_mode("shoot")
+    w.find_preset()
+    assert w.mode == "photo"
+
+
+def test_opening_an_image_leaves_shoot_and_a_drop_there_fills_the_list(w, raws):
+    w.set_mode("shoot")
+    drop(w, raws)
+    assert w.mode == "shoot" and len(w.batch.images()) == 3 and opened(w) is None
+    row = w.batch.list.topLevelItem(1)
+    w.batch.list.itemDoubleClicked.emit(row, 0)
+    assert w.mode == "photo" and opened(w) == row.text(0)
+
+
 def test_a_bad_saved_layout_does_no_harm(qtbot):
     settings.save_window({"geometry": "???", "state": 5})
     w = MainWindow()
@@ -229,11 +310,84 @@ def test_search_filters_every_tab(w):
     assert not b.search.text() and b.current_entry().id == "gold-200-style" and rows(b.lists["stock"]) == everything
 
 
+def test_groups_close_and_open(w, qtbot):
+    b, lw = w.browser, w.browser.lists["stock"]
+    w.show()
+    w.use_preset("stock", "gold-200-style")
+    head = lambda name: next(it for it in map(lw.item, range(lw.count())) if it.text() == name and it.data(PID) is None)  # noqa: E731
+    everything = rows(lw)
+    lw.scrollToItem(head("Kodak"))
+    spot = lw.visualItemRect(head("Kodak")).center()
+    qtbot.mouseClick(lw.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+    qtbot.waitUntil(lambda: "gold-200-style" not in rows(lw), timeout=2000)
+    assert "Kodak" in rows(lw) and len(rows(lw)) > 20 and head("Kodak").data(SPEED) == "In use"
+    assert b.name_label.text() == w.library.get("gold-200-style").name  # still the one in use
+    b.search.setText("gold")
+    assert "gold-200-style" in rows(lw)  # a search looks everywhere
+    b.search.clear()
+    w._save_layout()
+    b.closed = set()
+    w._restore_layout()
+    assert "gold-200-style" not in rows(lw)
+    lw.setCurrentItem(head("Kodak"))
+    qtbot.keyClick(lw, Qt.Key.Key_Right)
+    assert rows(lw) == everything
+    b._fold_all("stock", True)
+    assert all(lw.item(i).data(PID) is None for i in range(lw.count()))
+    b.select("stock", "gold-200-style")
+    assert b.current_entry().id == "gold-200-style" and "portra-400-style" in rows(lw) and "velvia-100-style" not in rows(lw)
+
+
+def test_films_can_be_chosen_by_process(w):
+    b, lw = w.browser, w.browser.lists["stock"]
+    b.tags._fill()
+    found = [a.data() or a.text() for a in b.tags.menu.actions()]
+    assert found[1:7] == ["Process", "C-41", "E-6", "ECN-2", "K-14", "Instant"]
+    b.tags.set_tag("E-6", True)
+    assert "velvia-100-style" in rows(lw) and "portra-400-style" not in rows(lw)
+    b.tags.clear()
+    brews = next(a.menu() for a in b.tags.menu.actions() if a.menu())
+    assert brews.title() == "Developer" and "Microphen" in [a.data() for a in brews.actions()] and "B&W" not in [a.data() for a in brews.actions()]
+    next(a for a in brews.actions() if a.data() == "Microphen").trigger()
+    found = {pid for _, pid in ((lw.item(i).text(), lw.item(i).data(PID)) for i in range(lw.count())) if pid}
+    assert "fomapan-200-style" in found and "gold-200-style" not in found
+    assert next(a.text() for a in brews.actions() if a.data() == "Microphen") == f"Microphen  ({len(found)})"
+    assert sum(lw.item(i).data(COUNT) or 0 for i in range(lw.count())) == len(found)  # the numbers beside the headings
+    b.tags.clear()
+    b.select("stock", "gold-200-style")
+    marks = next(a.menu() for a in b.menu(lw.currentItem()).actions() if a.menu())
+    assert "E-6" not in [a.data() for a in marks.actions()]  # no tag to give a film
+
+
+def test_a_photo_does_not_need_a_wider_window(w, tmp_path, qtbot):
+    w.show()
+    widths = []
+    for name in ("a", "a long name " * 15):
+        p = tmp_path / f"{name}.tif"
+        tifffile.imwrite(p, np.full((400, 600, 3), 9000, np.uint16), photometric="rgb")
+        w.open_image(str(p))
+        qtbot.waitUntil(lambda: w.renderer.idle, timeout=30000)
+        widths.append(w.minimumSizeHint().width())
+    assert widths[1] <= widths[0] + 100  # the whole name takes far more; the rest depends on the font and on what is going on
+
+
+def test_every_control_has_a_name_for_a_screen_reader(w):
+    kinds = QAbstractButton, QComboBox, QAbstractSpinBox, QSlider, QLineEdit, QAbstractItemView, QProgressBar
+    inside = QAbstractSpinBox, QComboBox, QTabBar, QAbstractItemView, QLineEdit  # parts of another control
+    nameless = [f"{type(x.parent()).__name__} > {type(x).__name__} {x.toolTip()}" for x in w.findChildren(QWidget)
+                if isinstance(x, kinds) and not isinstance(x, QHeaderView) and not isinstance(x.parent(), inside) and not isinstance(x.parent().parent(), QComboBox)
+                and not x.isHidden() and not (x.accessibleName() if isinstance(x, QComboBox) else  # Qt gives its value otherwise
+                                              QAccessible.queryAccessibleInterface(x).text(QAccessible.Text.Name))]
+    assert not nameless
+    said = {x.buddy() for x in w.findChildren(QLabel)}  # on macOS and Linux, Qt gives the value of a list as its name, and the label only as its buddy
+    assert not [x.accessibleName() for x in w.findChildren(QComboBox) if x not in said and not x.accessibleDescription() and not x.toolTip()]
+
+
 def test_right_click_menu(w):
     b = w.browser
     texts = lambda m: {a.text(): a.isEnabled() for a in m.actions() if a.text()}  # noqa: E731
     lw = b.lists["stock"]
-    assert list(texts(b.menu(lw.item(0)))) == ["New", "Import…"]  # a heading
+    assert list(texts(b.menu(lw.item(0)))) == ["Close all groups", "Open all groups", "New", "Import…"]  # a heading
     b.select("stock", "gold-200-style")
     m = b.menu(lw.currentItem())
     t = texts(m)
@@ -252,10 +406,10 @@ def test_view_shortcuts_drive_the_preview(w):
 
 
 def test_labels_leave_out_the_unit():
-    assert field_label("exposure_offset_ev", "EV") == "exposure offset"
-    assert field_label("thickness_um", "µm") == "thickness"
-    assert field_label("hits_to_develop") == "hits to develop"
-    assert field_label("r") == "red"
+    assert field_label("exposure_offset_ev", "EV") == "Exposure offset"
+    assert field_label("thickness_um", "µm") == "Thickness"
+    assert field_label("fog_probability") == "Fog probability"
+    assert field_label("r") == "Red"
 
 
 def test_inherited_values_do_not_look_disabled(w):
@@ -444,7 +598,55 @@ def test_new_and_renamed_presets_are_named_as_typed(w, monkeypatch):
     assert w.browser.derive().name == "my-derived-film"
 
 
-def test_copy_settings_except_the_input_tab(w, raws, qtbot, monkeypatch):
+def test_an_imported_preset_cannot_leave_the_preset_folder(w, tmp_path, monkeypatch, no_dialogs):  # noqa: F811
+    f, root = tmp_path / "in.json", w.library.user_root.path
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *_: (str(f), "")))
+    for pid in ("good-film", "../../config"):
+        f.write_text(json.dumps({"schema_version": 1, "type": "stock", "id": pid, "name": pid, "inherits": "gold-200-style"}), encoding="utf-8")
+        w.browser.import_()
+    assert w.library.get("good-film").path == root / "stocks" / "good-film.json"
+    assert w.library.get("../../config") is None and "can't be a preset id" in no_dialogs[-1]
+    assert not (root / "stocks" / "../../config.json").exists()
+
+
+def test_deleting_a_preset_names_those_that_need_it(w, monkeypatch):
+    from filmsim.gui.widgets import preset_browser
+
+    typed, asked = iter(["my-film", "my-variant"]), []
+    monkeypatch.setattr(preset_browser, "ask_id", lambda *_: next(typed))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.Yes))
+    w.browser.select("stock", "gold-200-style")
+    w.browser.duplicate()
+    w.browser.derive()
+    for pid in ("my-film", "my-variant"):
+        w.browser.select("stock", pid)
+        path = w.library.get(pid).path
+        w.browser.delete()
+        assert w.library.get(pid) is None and not path.exists()
+    assert "stop working: my-variant" in asked[0] and "stop working: untitled-session" in asked[1]
+
+
+def test_renaming_brings_back_a_hidden_built_in_or_changes_nothing(w, monkeypatch, no_dialogs):  # noqa: F811
+    from filmsim.gui.widgets import preset_browser
+
+    lib, pid = w.library, "gold-200-style"
+    mine = lib.user_root.path / "stocks" / f"{pid}.json"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text(json.dumps({**lib.get(pid).data, "notes": "mine"}), encoding="utf-8")
+    lib._add_loaded(load_file(mine, lib.user_root))
+    monkeypatch.setattr(preset_browser, "ask_id", lambda *_: "my-gold")
+    w.browser.refresh()
+    w.browser.select("stock", pid)
+    with monkeypatch.context() as m:
+        m.setattr(lib, "save", lambda *_: (_ for _ in ()).throw(PermissionError("read-only folder")))
+        w.browser.rename()
+    assert "read-only folder" in no_dialogs[-1] and lib.get("my-gold") is None and lib.get(pid).data["id"] == pid and mine.exists()
+    w.browser.rename()
+    assert lib.get(pid).builtin and lib.get("my-gold").data["notes"] == "mine" and lib.get("my-gold").shadows is None
+    assert not mine.exists() and mine.with_name("my-gold.json").exists()
+
+
+def test_copy_settings_except_exposure_and_tone(w, raws, qtbot, monkeypatch):
     a, b, c = (raws / f"{n}.raf" for n in "abc")
     read = lambda p: json.loads(sidecar.sidecar_path(p).read_text(encoding="utf-8"))  # noqa: E731
     w.open_image(str(b))
@@ -464,7 +666,7 @@ def test_copy_settings_except_the_input_tab(w, raws, qtbot, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *x: asked.append(x[2]) or QMessageBox.StandardButton.No))
     before = read(b)
     act.trigger()
-    assert asked[0].startswith("2 images will get the settings of a.raf") and "1 adjusted" in asked[0] and read(b) == before and not sidecar.sidecar_path(c).exists()
+    assert asked[0].startswith("2 images will get the film, development and output of a.raf") and "1 adjusted" in asked[0] and read(b) == before and not sidecar.sidecar_path(c).exists()
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *_: QMessageBox.StandardButton.Yes))
     act.trigger()
     src = read(a)
@@ -524,3 +726,32 @@ def test_exposure_slider_reaches_ten_stops(w):
     for pos, stops in ((ed.STEPS, 10), (ed.STEPS // 2, 0), (0, -10)):
         ed.slider.setValue(pos)
         assert ed.value() == stops and w.doc.target("session").get(("input", "exposure_offset_ev")) == stops
+
+
+def test_pictures_and_curves_are_described_for_a_screen_reader(w, qtbot):
+    from filmsim.gui.widgets import curve_editor, histogram, preview
+
+    rgb = np.full((90, 120, 3), 0.2, np.float32)
+    rgb[:30, 80:], rgb[30:60, 40:80] = 0.9, 0.0
+    assert preview.in_words(rgb) == "120 by 90 pixels, brightest at the top right, darkest at the centre"
+    levels = np.zeros((3, 256), np.int64)
+    levels[:, 0], levels[:, 255] = 30, 10
+    assert histogram.in_words(levels) == ("From dark to bright, the quarters hold 75, 0, 0 and 25% of the picture. "
+                                          "On average red is at 25, green at 25 and blue at 25%")
+    assert curve_editor.in_words([400, 500, 600, 700], [0, 1, 0.6, np.nan], " nm") == "Highest 1 at 500 nm, at least half of that from 500 to 600 nm"
+    w.show()
+    qtbot.waitUntil(lambda: w.renderer.idle and w.preview.canvas.after is not None, timeout=60000)
+    w.set_mode("stock")
+    for i in range(w.stock_panel.tabs.count()):
+        w.stock_panel.tabs.setCurrentIndex(i)
+    drawn = [x for x in w.findChildren(QWidget) if type(x).__name__ in ("PreviewCanvas", "Histogram", "Plot", "LayerStackWidget")]
+    assert len(drawn) > 4 and all(x.accessibleName() for x in drawn)
+    assert all(x.accessibleDescription() for x in drawn if x.isVisible())
+
+
+def test_file_dialogs_show_every_photo_that_can_be_opened():
+    """Cameras write their endings in capitals, and the dialogs on Linux tell them apart."""
+    patterns = image_strip.IMAGE_FILTER[len("Images ("):].split(")")[0].split()
+    for ext in RAW_EXTS | RASTER_EXTS:
+        assert f"*{ext}" in patterns
+        assert sys.platform != "linux" or f"*{ext.upper()}" in patterns

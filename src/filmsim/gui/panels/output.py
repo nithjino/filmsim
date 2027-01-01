@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from ...presets.groups import is_paper
 from ...presets.templates import DEFAULT_PRINT, DEFAULT_SCAN
 from ...schema.models import MaskManual, Output, Print, Scan
+from .. import theme
 from ..document import Document
 from ..widgets.form import ModelForm
 from .common import RefCombo, refresh_tree, scrolled
@@ -42,7 +43,7 @@ class OutputPanel(QWidget):
         self.ref = RefCombo(doc, "session", ("output",), "output", "Output")
         lay.addWidget(self.ref)
         self.note = QLabel()
-        self.note.setStyleSheet("color: #888;")
+        self.note.setStyleSheet(theme.QUIET)
         self.note.setWordWrap(True)
         lay.addWidget(self.note)
         lay.addWidget(ModelForm(doc, "output", Output, (), include=("group",)))
@@ -54,7 +55,7 @@ class OutputPanel(QWidget):
         g.addButton(self.print_rb)
         self.scan_rb.toggled.connect(lambda on: on and self._set_mode("scan"))
         self.print_rb.toggled.connect(lambda on: on and self._set_mode("print"))
-        row.addWidget(QLabel("mode"))
+        row.addWidget(QLabel("Mode"))
         row.addWidget(self.scan_rb)
         row.addWidget(self.print_rb)
         row.addStretch(1)

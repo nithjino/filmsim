@@ -20,10 +20,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import parallel
+from . import parallel, settings
 from .io.export import EXPORT_FORMATS, ExportError, save_image
 from .io.raw import RASTER_EXTS, RAW_EXTS, Source, chart_source, needs_full_size, open_source
 from .presets import sidecar
+from .presets.groups import developments_of
 from .presets.library import Library, load_file
 from .presets.session import ResolvedSession, resolve_session
 from .render.interface import Cancelled, CancelToken, LinearImage
@@ -62,13 +63,14 @@ Progress = Callable[[int, int, Item], None]  # images finished, in total, the la
 def find_images(paths: Iterable[str | Path]) -> list[Path]:
     """Images named directly, and the RAW files in folders (not subfolders), without duplicates.
 
-    A folder's TIFF, PNG and JPEG files are left out: they are often exports.
+    A folder's TIFF, PNG and JPEG files are left out: they are often exports.  So are the "._" files that macOS puts
+    next to the photos on memory cards and network drives.
     """
     out: dict[str, Path] = {}
     for p in map(Path, paths):
         p = Path(os.path.abspath(p))
         if p.is_dir():
-            found = sorted((f for f in p.iterdir() if f.suffix.lower() in RAW_EXTS and f.is_file()), key=lambda f: f.name.lower())
+            found = sorted((f for f in p.iterdir() if f.suffix.lower() in RAW_EXTS and not f.name.startswith("._") and f.is_file()), key=lambda f: f.name.lower())
         else:
             found = [sidecar.image_of(p) if sidecar.is_sidecar(p) else p]
         for f in found:
@@ -144,10 +146,10 @@ def apply_preset(lib: Library, images: list[Path], preset_id: str, overwrite: bo
     return _run(images, one, progress, cancel)
 
 
-def copy_settings(lib: Library, source: dict, images: list[Path]) -> Report:
-    """Give each image the settings of the sidecar data ``source``, apart from those of the Input tab.
+def copy_settings(lib: Library, source: dict, images: list[Path], progress: Progress | None = None, cancel: CancelToken | None = None) -> Report:
+    """Give each image the settings of the sidecar data ``source``, apart from ``input``: exposure, tone, white balance, lens and what else is set on the Basic tab.
 
-    An image without a sidecar gets the Input settings of the preset that ``source`` started from.
+    An image without a sidecar gets the ``input`` of the preset that ``source`` started from.
     """
     origin = source.get("based_on") or ""
     if preset_problem(lib, origin):
@@ -174,7 +176,36 @@ def copy_settings(lib: Library, source: dict, images: list[Path]) -> Report:
         lib.save(sidecar.new_sidecar(image, sidecar.with_look_of(data, source)))
         return Item(image, DONE)
 
-    return _run(images, one, None, None)
+    return _run(images, one, progress, cancel)
+
+
+def foreign_developments(lib: Library, images: list[Path]) -> dict[Path, tuple[str, str, str]]:
+    """The images whose development is none of their film's own: (film, its development, the film's usual one)."""
+    out = {}
+    for image in images:
+        e = load_file(sidecar.sidecar_path(image))
+        film = (sidecar.freeze(e.data, lib) if e.inherits else e.data).get("film") if e.type else None
+        if isinstance(film, dict) and (own := developments_of(lib, film.get("stock"))) and film.get("development") not in own:
+            out[image] = str(film["stock"]), str(film.get("development")), own[0]
+    return out
+
+
+def use_own_developments(lib: Library, images: dict[Path, str], progress: Progress | None = None, cancel: CancelToken | None = None) -> Report:
+    """Give each image that development, without the edits to the one it had."""
+
+    def one(image: Path) -> Item:
+        data = load_file(sidecar.sidecar_path(image)).data
+        if data.get("inherits"):
+            data = sidecar.freeze(data, lib)
+        data["film"]["development"] = images[image]
+        for part, empty in (("presets", None), ("overrides", {})):
+            if isinstance(data.get(part), dict):
+                data[part]["development"] = empty
+        sidecar.sync(data, lib)
+        lib.save(sidecar.new_sidecar(image, data))
+        return Item(image, DONE)
+
+    return _run(list(images), one, progress, cancel)
 
 
 # ---------------------------------------------------------------- export
@@ -198,11 +229,11 @@ def image_session(image: Path, lib: Library) -> ResolvedSession | None:
 
 
 def render_file(rs: ResolvedSession, image: str | Path | None, out: str | Path, roots, scale: float = 1.0,
-                cancel: CancelToken | None = None, grain: str = "image", source: Source | None = None) -> tuple[tuple[int, int], str]:
+                cancel: CancelToken | None = None, grain: str = "image", source: Source | None = None) -> tuple[int, int]:
     """Render ``image`` (None: the test chart) and save it.  ``grain``: "image" (as in ``rs``) or a grain mode.
     ``source``: ``image`` as already decoded, large enough for ``scale``.
 
-    Returns the size (height, width), and why the result is only a placeholder, if it is.
+    Returns the size: height, width.
     """
     cancel = cancel or CancelToken()
     parallel.limit_here()
@@ -211,11 +242,12 @@ def render_file(rs: ResolvedSession, image: str | Path | None, out: str | Path, 
     cancel.begin("open")
     img = _open(rs, image, scale, source)
     del source
-    data, why = _render(rs, img, roots, scale, cancel)
+    data = _render(rs, img, roots, scale, cancel)
     del img
     cancel.begin("save")
     _save(rs, data, out)
-    return data.shape[:2], why
+    _learn(rs, out, cancel, scale)
+    return data.shape[:2]
 
 
 def _with_grain(rs: ResolvedSession, grain: str) -> ResolvedSession:
@@ -224,8 +256,8 @@ def _with_grain(rs: ResolvedSession, grain: str) -> ResolvedSession:
     return replace(rs, session=rs.session.model_copy(update={"render": rs.session.render.model_copy(update={"grain": grain})}))
 
 
-def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
-    """Seconds for a 40 MP image, for the progress bar: only their proportions matter."""
+def render_costs(rs: ResolvedSession, scale: float) -> dict[str, float]:
+    """Seconds per step for a 40 MP image, for the progress bar: only their proportions matter."""
     from .sim import gpu
 
     card = gpu.available()
@@ -233,7 +265,26 @@ def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: floa
     film_s = area * (0.4 if card else 2.0 * min(len(rs.stock.layers), 3))
     grain_s = film_s if rs.session.render.grain != "monte_carlo" else 50.0 if card else 5000.0
     output = {"print": area * (0.6 if card else 5.0)} if rs.output.mode == "print" else {"scan": area * 0.3}
-    cancel.plan(open=2.5, light=area * (0.5 if card else 1.5), grain=grain_s, **output, save=area * (2.5 if Path(out).suffix.lower() == ".png" else 0.4))
+    return {"light": area * (0.5 if card else 1.5), "grain": grain_s, **output}
+
+
+def _costs(rs: ResolvedSession, out: str | Path, scale: float) -> dict[str, float]:
+    """By step, with the kind of grain behind its name: ``settings.pace`` has how long it took in the last exports, compared with this."""
+    costs = {"open": 2.5, **render_costs(rs, scale), "save": scale * scale * (2.5 if Path(out).suffix.lower() == ".png" else 0.4)}
+    return {f"grain {rs.session.render.grain}" if step == "grain" else step: c for step, c in costs.items()}
+
+
+def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
+    costs, pace = _costs(rs, out, scale), settings.pace()
+    known = [pace[k] for k in costs if k in pace]
+    usual = float(np.median(known)) if known else 1.0
+    cancel.plan(**{k.split()[0]: c * pace.get(k, usual) for k, c in costs.items()})
+
+
+def _learn(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
+    """After an export: the next one's progress bar goes by how long the steps took here."""
+    cancel.begin("")
+    settings.learn_pace({k: max(cancel.took[k.split()[0]], 1e-3) / c for k, c in _costs(rs, out, scale).items() if k.split()[0] in cancel.took})
 
 
 def _open(rs: ResolvedSession, image: str | Path | None, scale: float, source: Source | None = None) -> LinearImage:
@@ -241,14 +292,13 @@ def _open(rs: ResolvedSession, image: str | Path | None, scale: float, source: S
     return src.develop(WhiteBalance.of(rs.session.input), rs.session.input.highlights.reconstruction, with_reference=False)
 
 
-def _render(rs: ResolvedSession, img: LinearImage, roots, scale: float, cancel: CancelToken) -> tuple[np.ndarray, str]:
+def _render(rs: ResolvedSession, img: LinearImage, roots, scale: float, cancel: CancelToken) -> np.ndarray:
     from .render.physical import select_renderer
 
     cancel.check()
-    renderer, why = select_renderer(rs, roots)
-    data = renderer.render(rs, img, None, scale, cancel, with_before=False).data
+    data = select_renderer(rs, roots).render(rs, img, None, scale, cancel, with_before=False).data
     cancel.check()
-    return data, why
+    return data
 
 
 def _save(rs: ResolvedSession, data: np.ndarray, out: str | Path) -> None:
@@ -288,6 +338,7 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
 
     While one image renders, the next one is opened and the one before it is saved.  A graphics card renders faster
     than a RAW opens or a PNG is packed, so then two of those go side by side.  More would only take memory.
+    Images added to the list ``images`` meanwhile are exported too.
     ``progress`` still comes image by image, in order.  ``started`` is told which image, counted from 1, the steps of ``cancel`` are about.
     """
     from .sim import gpu
@@ -348,8 +399,12 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
 
     coming: deque[tuple[Item | tuple[ResolvedSession, Path], Future | None]] = deque()
     with ThreadPoolExecutor(ahead, "open", parallel.limit_here) as opener, ThreadPoolExecutor(behind, "save", parallel.limit_here) as saver:
-        def look_ahead(first: int, last: int) -> None:
-            for image in images[first:last]:
+        looked_at = 0
+
+        def look_ahead(last: int) -> None:
+            nonlocal looked_at
+            for image in images[looked_at:last]:
+                looked_at += 1
                 try:
                     todo = job(image)
                 except Exception as e:  # noqa: BLE001 - one bad image must not stop the rest
@@ -357,14 +412,14 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                 coming.append((todo, None if isinstance(todo, Item) else opener.submit(open_it, todo[0], image)))
 
         try:
-            look_ahead(0, ahead)
             for i, image in enumerate(images):
                 cancel.check()
+                look_ahead(i + ahead)
                 if started is not None:
                     started(i + 1)
                 todo, opened = coming.popleft()
                 if opened is None:
-                    look_ahead(i + ahead, i + ahead + 1)
+                    look_ahead(i + 1 + ahead)
                     settle()
                     tell(todo)
                     continue
@@ -376,8 +431,8 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                         img = opened.result()
                     finally:
                         del opened
-                        look_ahead(i + ahead, i + ahead + 1)  # only now: this one's place is free
-                    data, why = _render(rs, img, lib.curve_roots, scale, cancel)
+                        look_ahead(i + 1 + ahead)  # only now: this one's place is free
+                    data = _render(rs, img, lib.curve_roots, scale, cancel)
                     del img
                 except Cancelled:
                     raise
@@ -387,8 +442,9 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                     continue
                 settle(behind - 1)
                 cancel.check()
+                _learn(rs, out, cancel, scale)  # not the saving, which goes on beside the next one
                 cancel.begin("save")
-                saving.append((Item(image, DONE, out.name + (f" (placeholder render, not a simulation: {why})" if why else "")), saver.submit(_save, rs, data, out)))
+                saving.append((Item(image, DONE, out.name), saver.submit(_save, rs, data, out)))
                 del data
             settle()
         except Cancelled:

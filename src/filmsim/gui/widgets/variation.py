@@ -8,8 +8,9 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ...schema.models import Film, Variation
+from .. import theme
 from ..document import Document
-from .form import IntSpinBox
+from .form import IntSpinBox, sentence
 
 MAX_SEED = 2**31 - 1
 
@@ -24,25 +25,25 @@ class VariationRow(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
         row = QHBoxLayout()
-        self.on = QCheckBox(label)
+        self.on = QCheckBox(sentence(label))
         self.on.setToolTip(Film.model_fields[key].description or "")
         self.on.toggled.connect(lambda v: self._set("on", bool(v), False))
-        row.addWidget(self.on)
-        row.addStretch(1)
-        row.addWidget(QLabel("seed"))
+        lay.addWidget(self.on)
+        row.addWidget(QLabel("Seed"))
         self.seed = IntSpinBox()
+        self.seed.setAccessibleName("Variation seed")
         self.seed.setRange(0, MAX_SEED)
         self.seed.setMinimumWidth(110)
         self.seed.setKeyboardTracking(False)
         self.seed.setToolTip(Variation.model_fields["seed"].description or "")
         self.seed.valueChanged.connect(lambda v: self._set("seed", int(v), True))
-        row.addWidget(self.seed)
+        row.addWidget(self.seed, 1)
         self.new_btn = QPushButton("New seed")
         self.new_btn.clicked.connect(lambda: self._set("seed", random.randint(0, MAX_SEED), False))
         row.addWidget(self.new_btn)
         lay.addLayout(row)
         self.info = QLabel()
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         doc.register("session", self.path, self)

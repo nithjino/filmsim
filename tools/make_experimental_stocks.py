@@ -11,13 +11,12 @@ from __future__ import annotations
 import copy
 import json
 import math
-from pathlib import Path
 
 import numpy as np
-from preset_groups import format_preset
+from preset_groups import ROOT, development, format_preset, sampled
 
 from filmsim.presets.library import write_atomic
-from filmsim.schema.models import Development, Stock
+from filmsim.schema.models import Stock
 from filmsim.sim import colour, positive
 from filmsim.sim.densitometry import status_a
 from filmsim.sim.pipeline import (
@@ -29,7 +28,6 @@ from filmsim.sim.pipeline import (
     scan_profile,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 # LomoChrome Purple: how much each layer sees of the others' colours, relative to its own peak, and its couplers against Superia's.
 # First fitted to the 24 patches of a ColorChecker in Lomography's own picture on the film (film_data/lomochrome-purple-chart.json):
 # green 1.28 and 0.03, red 0.54 and 0.56, blue 0.13 and 0.05, couplers 0.6.  Then moved towards a landscape scan, with
@@ -50,7 +48,7 @@ def emulsions(stock: dict) -> dict[str, dict]:
 def grey_amounts(stock: dict, process: str = "c41-standard") -> np.ndarray:
     """Dye of each layer in a metered mid-grey."""
     clear_cache()
-    fm = prepare(Stock.model_validate(stock), Development.model_validate(load("development", process)))
+    fm = prepare(Stock.model_validate(stock), development(process))
     return np.array([d[0] for d in mean_density(fm, np.array([math.log10(8.0 / stock["box_iso"])]))[1]])
 
 
@@ -67,7 +65,6 @@ def tri_x_colour() -> dict:
             for p, q in zip(lay["grain"]["populations"], grain["populations"], strict=True):
                 p["quantum_efficiency"] = float(f"{min(q['quantum_efficiency'] * k, 1.0):.4g}")
         speed *= (want / grey_amounts(s)) ** 1.2
-    s["layers"] = [lay for lay in s["layers"]]
     return s | {"id": "experimental-tri-x-colour", "name": "Tri-X grain in colour (experiment)"}
 
 
@@ -76,11 +73,10 @@ def swapped() -> dict:
     e = emulsions(s)
     ids = list(e)
     dyes = [copy.deepcopy(e[i]["dye"]) for i in ids]
-    names = {"yellow": "yellow", "magenta": "magenta", "cyan": "cyan"}
     for i, lay in enumerate(ids):
         d = dyes[(i + 1) % len(ids)]
         e[lay]["dye"] = d
-        e[lay]["label"] = e[lay]["label"].split(",")[0] + f", forms {names[d['forms']]} dye"
+        e[lay]["label"] = e[lay]["label"].split(",")[0] + f", forms {d['forms']} dye"
     return s | {"id": "experimental-swapped-dyes", "name": "Swapped dyes (experiment)"}
 
 
@@ -128,7 +124,7 @@ def lomochrome_purple() -> dict:
     # The base is described as clear and greenish.  Below the emulsions, so it takes no light from them.
     s["layers"].append({"id": "base_tint", "role": "filter", "label": "Greenish base (assumed)", "thickness_um": 1.0, "removed_in_processing": False,
                         "transmittance": {"model": "bands", "bands": [{"peak_nm": 530.0, "fwhm_nm": 220.0, "gain": 0.9}]}})
-    dyes = scan_profile(prepare(Stock.model_validate(s), Development.model_validate(load("development", "c41-standard"))))[0]
+    dyes = scan_profile(prepare(Stock.model_validate(s), development("c41-standard")))[0]
     m = (PURPLE_SATURATION * np.eye(3) + (1 - PURPLE_SATURATION) / 3) @ dyes
     s["scan_profile"] = {"mode": "matrix"} | {c: [round(float(v), 4) for v in row] for c, row in zip("rgb", m, strict=True)}
     return s | {"id": "lomochrome-purple-style", "name": "LomoChrome Purple style"}
@@ -152,8 +148,7 @@ def masked_kodachrome() -> dict:
         dye = e[lid]["dye"]
         unwanted = np.array(dye["spectral_density"]["values"]) * where
         dye["masking_coupler"] = {
-            "spectral_density": {"model": "sampled", "start_nm": 380, "step_nm": 5,
-                                 "values": [float(f"{v:.4g}") if v > 1e-5 else 0.0 for v in unwanted / unwanted.max()]},
+            "spectral_density": sampled(unwanted / unwanted.max()),
             "density": round(float(unwanted.max()) * dye["max_density"], 4)}
     add = {(d["from"], d["to"]): d["strength"] for d in portra["couplers"]["dir"]}
     for d in s["couplers"]["dir"]:
@@ -185,10 +180,6 @@ GIANT = 4  # × diameter
 COUPLERS, COUPLERS_UM = 4.0, 60.0  # × strength between the layers, and how far they reach
 
 
-def sampled(v: np.ndarray) -> dict:
-    return {"model": "sampled", "start_nm": 380, "step_nm": 5, "values": [float(f"{x:.4g}") if x > 1e-5 else 0.0 for x in v]}
-
-
 def seen(lay: dict) -> np.ndarray:
     return np.array(lay["sensitivity"]["sensitised"]["values"])
 
@@ -199,7 +190,7 @@ def spectrum(lay: dict) -> np.ndarray:
 
 def neutral_parts(s: dict, process: str) -> tuple[dict[str, np.ndarray], np.ndarray]:
     """(each dye's share of a grey with a visual density of 1, unexposed film's visual density)."""
-    fm = prepare(Stock.model_validate(s), Development.model_validate(load("development", process)))
+    fm = prepare(Stock.model_validate(s), development(process))
     eye = colour.cmf()[1] * colour.illuminant()
     eye = eye / eye.sum()
 
@@ -228,7 +219,7 @@ def hold_grey(s: dict, process: str, want: np.ndarray) -> None:
     """Change each layer's speed until a metered mid-grey has these amounts."""
     e = emulsions(s)
     base = {i: [p["quantum_efficiency"] for p in lay["grain"]["populations"]] for i, lay in e.items()}
-    speed, power = np.ones(len(e)), -0.5 if load("development", process)["reversal"] else 1.2
+    speed, power = np.ones(len(e)), -0.5 if development(process).reversal else 1.2
     for _ in range(60):
         got = grey_amounts(s, process)
         if np.abs(got / want - 1).max() < 1e-3:
@@ -245,7 +236,7 @@ def as_the_eye_sees(s: dict, like: dict, process: str, greys: bool = False) -> d
 
     ``greys``: what is grey in the scene should look grey.
     """
-    dev = Development.model_validate(load("development", process))
+    dev = development(process)
     own, other = (prepare(Stock.model_validate(x), dev) for x in (s, like))
     clear = reference_curve(other).d_clear
     view, _ = positive.view(other, clear)

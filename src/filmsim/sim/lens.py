@@ -24,6 +24,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
+from .. import parallel
 from ..schema.models import Lens, LensPoint
 
 R2_MAX = 6.0  # table range in r², room for fill_frame scales
@@ -137,7 +138,7 @@ def _cubic(t):
     return (-0.5 * t + t2 - 0.5 * t3, 1.0 - 2.5 * t2 + 1.5 * t3, 0.5 * t + 2.0 * t2 - 1.5 * t3, 0.5 * (t3 - t2))
 
 
-@njit(cache=True, parallel=True)
+@parallel.njit()
 def _remap(img, table, u_step, scale):
     h, w, nc = img.shape
     out = np.zeros((h, w, nc), np.float32)

@@ -16,10 +16,10 @@ from pydantic import BaseModel
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
-    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -33,17 +33,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...presets.paths import IdPath
+from ...presets.paths import Ident, IdPath
 from ...schema.fields import FieldMeta, meta_from_fieldinfo
 from .. import theme
 from ..document import Document
 
 NO_PREVIEW_TIP = "Not used by the preview"
-INHERITED_STYLE = "color: #8c8c8c;"
 BIG = 1e9
 
 # where the name in the files would mislead; they keep it
-CHOICE_LABELS = {"analytic_preview": "Analytic", "monte_carlo": "Monte Carlo"}
+CHOICE_LABELS = {"analytic_preview": "Analytic", "monte_carlo": "Monte Carlo", "jakob_hanika": "Jakob and Hanika", "camera_ssf": "Camera SSF",
+                 "c41": "C-41", "poly3": "poly3", "poly5": "poly5", "sRGB": "sRGB"}
 
 
 # labels, where the name in the files doesn't read well
@@ -51,16 +51,32 @@ FIELD_LABELS = {
     "r": "red", "g": "green", "b": "blue", "c": "cyan", "m": "magenta", "y": "yellow",
     "k1": "distortion k1", "k2": "distortion k2", "mtf": "MTF", "box_iso": "box ISO", "base_rgb": "base RGB",
     "contrast_scale": "contrast", "fog_scale": "fog", "time_scale": "time", "dir_scale": "DIR couplers",
-    "push_pull_stops": "push / pull", "filtration_cc": "filtration", "output_colourspace": "output colour space",
+    "custom_wb": "multipliers R G B", "hits_to_develop": "hits", "log_sigma": "log σ", "push_pull_stops": "push / pull", "filtration_cc": "filtration", "output_colourspace": "output colour space",
 }
 UNIT_SUFFIX = {"EV": "_ev", "µm": "_um", "mm": "_mm", "nm": "_nm", "K": "_k", "px": "_px", "stops": "_stops"}
 
 
 def field_label(key: str, unit: str | None = None) -> str:
     """The unit is shown behind the value, so the label leaves it out."""
-    if key in FIELD_LABELS:
-        return FIELD_LABELS[key]
-    return key.removesuffix(UNIT_SUFFIX.get(unit or "", "\0")).replace("_", " ")
+    return sentence(FIELD_LABELS.get(key) or key.removesuffix(UNIT_SUFFIX.get(unit or "", "\0")))
+
+
+def sentence(name: str) -> str:
+    """A name from the files as text: "as_shot" is "As shot"."""
+    name = name.replace("_", " ")
+    return name[:1].upper() + name[1:]
+
+
+def choice_label(value: Any) -> str:
+    return CHOICE_LABELS.get(value) or sentence(str(value))
+
+
+def edit_name(path: IdPath, label: str) -> str:
+    """A setting as the undo list names it: its label, then the layer, population or colour channel it belongs to."""
+    inside = [s.key if isinstance(s.key, str) else " > ".join(s.key) for s in path if isinstance(s, Ident)]
+    if path[0] == "layer_overrides":
+        inside.append(path[1])
+    return ", ".join([label, *inside, *(FIELD_LABELS[s] for s in path[:-1] if s in ("r", "g", "b"))])
 
 
 class SpaceThrough:
@@ -153,7 +169,7 @@ def no_preview_label() -> QLabel:
     f = lab.font()
     f.setPointSizeF(max(6.0, f.pointSizeF() - 1.5))
     lab.setFont(f)
-    lab.setStyleSheet(f"color: {theme.WARNING};")
+    lab.setStyleSheet(theme.WARNING)
     lab.setObjectName("noPreview")
     return lab
 
@@ -191,14 +207,14 @@ class SpinSlider(QWidget):
             self.spin.setRange(lo, hi)
             self.spin.setSingleStep(step)
         self.spin.setKeyboardTracking(False)
-        self.spin.setMinimumWidth(90)
+        self.spin.setMinimumWidth(70)
         self.spin.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         lay.addWidget(self.spin)
         self.slider: QSlider | None = None
         if meta.soft_min is not None and meta.soft_max is not None and meta.soft_max > meta.soft_min:
             self.slider = QSlider(Qt.Orientation.Horizontal)
             self.slider.setRange(0, self.STEPS)
-            self.slider.setMinimumWidth(80)
+            self.slider.setMinimumWidth(40)
             lay.addWidget(self.slider, 1)
             self.slider.valueChanged.connect(self._slider_moved)
         self.spin.valueChanged.connect(lambda v: self.valueEdited.emit(float(v), False))
@@ -249,7 +265,7 @@ class SpinSlider(QWidget):
 class FieldEditor(QWidget):
     """One scalar field of an edit target at ``path``."""
 
-    LABEL_WIDTH = 150
+    LABEL_WIDTH = 104
 
     def __init__(
         self,
@@ -269,23 +285,32 @@ class FieldEditor(QWidget):
         self.meta = meta_from_fieldinfo(key, fi)
         self.annotation, self.optional = _strip_optional(fi.annotation)
         self.default = None if fi.is_required() else fi.get_default(call_default_factory=True)
+        self.only_with: tuple[IdPath, tuple[str, ...]] | None = None  # another setting, and its values with which this one has an effect
         self.suggested: float | None = None  # value to start from when an optional field is switched on
         self._updating = False
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 1, 0, 1)
-        self.name = QLabel(label or field_label(key, self.meta.unit))
+        lay.setSpacing(5)
+        self.name = QLabel(sentence(label) if label else field_label(key, self.meta.unit))
         self.name.setFixedWidth(self.LABEL_WIDTH)
+        self.name.setWordWrap(True)
         self.name.setToolTip(self.meta.description)
         lay.addWidget(self.name)
         self.enable: QCheckBox | None = None
         if self.optional and self.annotation is not str:
             self.enable = QCheckBox()
-            self.enable.setToolTip("Set a value (unchecked = null)")
+            self.enable.setToolTip("Unticked = automatic or not set")
+            self.enable.setAccessibleName(f"Set {self.name.text()}")
             self.enable.toggled.connect(self._toggle_enabled)
             lay.addWidget(self.enable)
         self.editor = self._make_editor()
         lay.addWidget(self.editor, 1)
+        self.name.setBuddy(self.editor)  # on macOS and Linux, Qt tells a screen reader the name of a list only so
+        said = f"{self.name.text()}, {self.meta.unit}" if self.meta.unit else self.name.text()  # by a screen reader
+        for w in (self.editor, *self.editor.findChildren(QWidget)):
+            if w is self.editor or isinstance(w, (QAbstractSpinBox, QSlider)):
+                w.setAccessibleName(said)
         if self.meta.unit:
             u = QLabel(self.meta.unit)
             u.setMinimumWidth(24)
@@ -296,6 +321,7 @@ class FieldEditor(QWidget):
         self.reset_btn = QToolButton()
         self.reset_btn.setText("↺")
         self.reset_btn.setToolTip("Reset to parent value")
+        self.reset_btn.setAccessibleName(f"Reset {self.name.text()}")
         self.reset_btn.setAutoRaise(True)
         self.reset_btn.clicked.connect(self._reset)
         sp = self.reset_btn.sizePolicy()
@@ -320,7 +346,7 @@ class FieldEditor(QWidget):
         if get_origin(ann) is Literal:
             w = QComboBox()
             for v in get_args(ann):
-                w.addItem(CHOICE_LABELS.get(v, str(v)), v)
+                w.addItem(choice_label(v), v)
             w.currentIndexChanged.connect(lambda i: self._commit(w.itemData(i), merge=False))
             return w
         if get_origin(ann) is tuple:
@@ -396,7 +422,7 @@ class FieldEditor(QWidget):
             self._updating = False
         inherited = t.is_inherited(self.path)
         local = t.has_parent and t.is_local(self.path)
-        style = INHERITED_STYLE if inherited else ""
+        style = theme.QUIET if inherited else ""
         self.name.setStyleSheet(style)
         f = self.name.font()
         f.setItalic(inherited)
@@ -406,6 +432,13 @@ class FieldEditor(QWidget):
         self.setToolTip(tip)
         self.name.setToolTip(tip)
         self.reset_btn.setVisible(local)
+
+    def in_use(self) -> bool:
+        """Whether the value is another than a new session's, and has an effect."""
+        t = self.target
+        if t is None or (self.only_with is not None and t.get(self.only_with[0]) not in self.only_with[1]):
+            return False
+        return t.get(self.path, self.default) != self.default
 
     def _fallback_value(self) -> Any:
         if self.suggested is not None:
@@ -448,18 +481,18 @@ class FieldEditor(QWidget):
             return
         if t.get(self.path, object()) == value and t.is_local(self.path):
             return
-        t.set(self.path, value, merge=merge)
+        t.set(self.path, value, text=f"Set {edit_name(self.path, self.name.text())}", merge=merge)
 
     def _reset(self) -> None:
         t = self.target
         if t is not None:
-            t.reset(self.path)
+            t.reset(self.path, f"Reset {edit_name(self.path, self.name.text())}")
 
     def flash(self) -> None:
         self.setAutoFillBackground(True)
         self.setStyleSheet("FieldEditor { background: rgba(255, 190, 40, 130); }")
         self.editor.setFocus()
-        QTimer.singleShot(1200, lambda: self.setStyleSheet(""))
+        QTimer.singleShot(1200, self, lambda: self.setStyleSheet(""))  # not if it is gone by then
 
 
 class ModelForm(QWidget):
@@ -491,7 +524,7 @@ class ModelForm(QWidget):
                 self.editors[key] = ed
                 lay.addWidget(ed)
             elif recurse and isinstance(ann, type) and issubclass(ann, BaseModel):
-                box = QGroupBox(field_label(key))
+                box = QGroupBox((labels or {}).get(key) or field_label(key))
                 bl = QVBoxLayout(box)
                 bl.setContentsMargins(6, 4, 6, 4)
                 sub = ModelForm(doc, kind, ann, (*prefix, key), recurse=True)
@@ -501,6 +534,50 @@ class ModelForm(QWidget):
     def refresh(self) -> None:
         for ed in self.findChildren(FieldEditor):
             ed.refresh()
+
+
+class Fold(QWidget):
+    """A heading that opens and closes what is below it.  Closed, it says if something in there is in use."""
+
+    def __init__(self, title: str, *content: QWidget):
+        super().__init__()
+        self.title = title
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.head = QToolButton()
+        self.head.setObjectName("fold")
+        self.head.setText(title)
+        self.head.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.head.setCheckable(True)
+        self.head.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.head.toggled.connect(self._show)
+        row = QHBoxLayout(self.head)
+        row.addStretch(1)
+        self.note = QLabel()
+        self.note.setStyleSheet(theme.QUIET)
+        self.note.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        row.addWidget(self.note)
+        lay.addWidget(self.head)
+        self.body = QWidget()
+        col = QVBoxLayout(self.body)
+        col.setContentsMargins(0, 2, 0, 10)
+        for w in content:
+            col.addWidget(w)
+        lay.addWidget(self.body)
+        self._show(False)
+
+    def _show(self, on: bool) -> None:
+        self.body.setVisible(on)
+        self.head.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+
+    def set_open(self, on: bool) -> None:
+        self.head.setChecked(on)
+
+    def refresh(self) -> None:
+        used = any(ed.in_use() for ed in self.body.findChildren(FieldEditor))
+        self.note.setText("In use" if used else "")
+        self.head.setAccessibleName(f"{self.title}, in use" if used else self.title)
 
 
 def section_label(text: str, no_preview: bool = False) -> QWidget:
@@ -516,13 +593,6 @@ def section_label(text: str, no_preview: bool = False) -> QWidget:
         hl.addWidget(no_preview_label())
     hl.addStretch(1)
     return w
-
-
-def hline() -> QFrame:
-    f = QFrame()
-    f.setFrameShape(QFrame.Shape.HLine)
-    f.setFrameShadow(QFrame.Shadow.Sunken)
-    return f
 
 
 def grid() -> QGridLayout:

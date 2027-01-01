@@ -1,4 +1,4 @@
-"""Input inspector: exposure, white balance, noise, highlights, spectral upsampling."""
+"""Basic inspector: film process, exposure and tone, and folded away white balance, lens, noise, highlights, spectral upsampling."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import math
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -21,44 +20,59 @@ from ...schema.models import Input, Lens, Tone
 from ...sim.lens import corner_radius, factor_fn, usable
 from ...sim.tone import BLACK_STOPS, WHITE_STOPS, exposure_for_mid_grey, side_for
 from ...sim.white_balance import LIGHT_SOURCES, MAX_K, MIN_K, light_of
+from .. import theme
 from ..document import Document
-from ..widgets.form import FieldEditor, ModelForm
+from ..widgets.form import FieldEditor, Fold, ModelForm, section_label
 from ..widgets.lens_picker import LensPicker
-from .common import refresh_tree
-
-WB_FIELDS = ("white_balance", "custom_wb", "wb_temperature_k", "wb_tint", "wb_red_ev", "wb_blue_ev", "daylight_filter")
+from .common import RefCombo, refresh_tree
 
 
 class InputPanel(QWidget):
+    """The Basic tab: what most photos need is always in view, the rest is folded away."""
+
     def __init__(self, doc: Document):
         super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        self.wb = WhiteBalanceEditor(doc)
-        lay.addWidget(self.wb)
+        lay.addWidget(section_label("Film process"))
+        lay.addWidget(RefCombo(doc, "session", ("film", "development"), "development", "Development"))
+        self.own_btn = QPushButton()
+        self.own_btn.setToolTip("The development in use is not one of this film's own")
+        self.own_btn.clicked.connect(lambda: doc.use_preset(("film", "development"), self._own_development()))
+        lay.addWidget(self.own_btn)
+        lay.addWidget(RefCombo(doc, "session", ("output",), "output", "Output"))
+        lay.addSpacing(8)
+        lay.addWidget(section_label("Exposure and tone"))
+        main = ("contrast", "highlights", "shadows", "saturation")
+        lay.addWidget(ModelForm(doc, "session", Input, ("input",), include=("exposure_offset_ev",), labels={"exposure_offset_ev": "Exposure"}))
+        lay.addWidget(ModelForm(doc, "session", Tone, ("input", "tone"), include=main))
         self.exposure = ExposurePickers(doc)
-        lay.addWidget(self.exposure.buttons["middle"])
-        lay.addWidget(ModelForm(doc, "session", Input, ("input",),
-                                exclude=("path", *WB_FIELDS, "camera_spectral_sensitivity", "camera_ssf_curves", "lens", "tone", "spectral_upsampling")))
-        self.lens = LensEditor(doc)
-        lay.addWidget(self.lens)
-        tone = QGroupBox("tone")
-        tl = QVBoxLayout(tone)
-        tl.setContentsMargins(6, 4, 6, 4)
         row = QHBoxLayout()
-        for what in ("darkest", "brightest"):
-            row.addWidget(self.exposure.buttons[what])
-        tl.addLayout(row)
-        tl.addWidget(ModelForm(doc, "session", Tone, ("input", "tone")))
-        lay.addWidget(tone)
-        lay.addWidget(ModelForm(doc, "session", Input, ("input",), include=("spectral_upsampling",)))
-        ss = QHBoxLayout()
-        ss.addWidget(FieldEditor(doc, "session", ("input", "camera_spectral_sensitivity"), Input,
-                                 "camera_spectral_sensitivity", "camera SSF file"), 1)
+        for b in self.exposure.buttons.values():
+            row.addWidget(b)
+        lay.addLayout(row)
+        lay.addSpacing(8)
+        self.wb = WhiteBalanceEditor(doc)
+        self.lens = LensEditor(doc)
+        ssf = QWidget()
+        ss = QHBoxLayout(ssf)
+        ss.setContentsMargins(0, 0, 0, 0)
+        ssf_file = FieldEditor(doc, "session", ("input", "camera_spectral_sensitivity"), Input, "camera_spectral_sensitivity", "camera SSF file")
+        ssf_file.only_with = ("input", "spectral_upsampling"), ("camera_ssf",)
+        ss.addWidget(ssf_file, 1)
         pick = QPushButton("Browse…")
         pick.clicked.connect(self._pick_ssf)
         ss.addWidget(pick)
-        lay.addLayout(ss)
+        self.folds = [
+            Fold("More tone", ModelForm(doc, "session", Tone, ("input", "tone"), exclude=main)),
+            Fold("White balance", self.wb),
+            Fold("Lens", self.lens),
+            Fold("Noise, clipping and infrared", ModelForm(doc, "session", Input, ("input",), include=("noise", "highlights", "infrared"), labels={"highlights": "Clipped highlights"})),
+            Fold("Colour to spectrum", ModelForm(doc, "session", Input, ("input",), include=("spectral_upsampling",)), ssf),
+        ]
+        lay.setSpacing(4)
+        for f in self.folds:
+            lay.addWidget(f)
         lay.addStretch(1)
 
     def _pick_ssf(self) -> None:
@@ -75,8 +89,18 @@ class InputPanel(QWidget):
         self.wb.gains, self.wb.light = (1.0, 1.0, 1.0), None
         self.lens.focal = self.lens.sensor = self.lens.form.editors["focal_length_mm"].suggested = None
 
+    def _own_development(self) -> str | None:
+        """The one the film is usually given, None if the present one is among its own.  Crossing them stays possible."""
+        film = self.doc.sres.session.data.get("film") or {}
+        own = self.doc.developments_of(film.get("stock"))
+        return own[0] if own and film.get("development") not in own else None
+
     def refresh(self) -> None:
         refresh_tree(self)
+        own = self._own_development()
+        self.own_btn.setVisible(own is not None)
+        if own is not None:
+            self.own_btn.setText(f"Use {self.doc.library.get(own).name} instead")
 
 
 class ExposurePickers:
@@ -88,9 +112,9 @@ class ExposurePickers:
     """
 
     TIPS = {"darkest": "Click the darkest part of the picture, sets shadows so that it becomes nearly black",
-            "middle": "Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",
+            "middle": "Click something of middle brightness, sets the exposure so that it becomes mid-grey",
             "brightest": "Click the brightest part of the picture, sets highlights so that it becomes white"}
-    LABELS = {"darkest": "Pick darkest…", "middle": "Pick middle exposure…", "brightest": "Pick brightest…"}
+    LABELS = {"darkest": "Pick darkest", "middle": "Pick middle", "brightest": "Pick brightest"}
     SIDES = {"darkest": ("shadows", BLACK_STOPS), "brightest": ("highlights", WHITE_STOPS)}
 
     def __init__(self, doc: Document):
@@ -115,7 +139,7 @@ class ExposurePickers:
             want = exposure_for_mid_grey(level, tone)
             ev = values["input", "exposure_offset_ev"] = _limited(Input, "exposure_offset_ev", want)
             if abs(ev - want) > 0.01:
-                msg = f"Exposure offset is at its limit of {ev:+g} EV"
+                msg = f"Exposure is at its limit of {ev:+g} EV"
             # not those changed by hand or undone since
             sides = {k: lv for k, (lv, was) in self._levels.items() if getattr(tone, self.SIDES[k][0]) == was}
         else:
@@ -125,8 +149,8 @@ class ExposurePickers:
             want = side_for(lv, target, tone, ev)
             if want is None:
                 if k == what:
-                    return ("That spot is darker than mid-grey, pick a brighter one or pick middle exposure first" if k == "brightest"
-                            else "That spot is brighter than mid-grey, pick a darker one or pick middle exposure first")
+                    return ("That spot is darker than mid-grey, pick a brighter one or pick the middle first" if k == "brightest"
+                            else "That spot is brighter than mid-grey, pick a darker one or pick the middle first")
                 continue
             n = values["input", "tone", key] = _limited(Tone, key, want)
             self._levels[k] = lv, n
@@ -147,7 +171,7 @@ def _limited(model, key: str, v: float) -> float:
     return round(min(max(v, m.hard_min), m.hard_max), 2) + 0.0
 
 
-class LensEditor(QGroupBox):
+class LensEditor(QWidget):
     """Lens correction, with the focal length recorded in the opened file on offer.
 
     The k1 and k2 sliders follow the focal length and sensor width, so that their
@@ -157,10 +181,10 @@ class LensEditor(QGroupBox):
     PATH = ("input", "lens")
 
     def __init__(self, doc: Document):
-        super().__init__("lens")
+        super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 4, 6, 4)
+        lay.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
         self.chosen = QLabel()
         self.chosen.setWordWrap(True)
@@ -172,12 +196,15 @@ class LensEditor(QGroupBox):
         lay.addLayout(row)
         self.form = ModelForm(doc, "session", Lens, ("input", "lens"))
         lay.addWidget(self.form)
+        for key, modes in (("focal_length_mm", ("lensfun", "manual")), ("sensor_width_mm", ("lensfun", "manual")), ("k1", ("manual",)), ("k2", ("manual",)),
+                           ("fill_frame", ("embedded", "lensfun", "manual"))):
+            self.form.editors[key].only_with = (*self.PATH, "correction"), modes
         self.effect = QLabel()
         self.effect.setWordWrap(True)
         lay.addWidget(self.effect)
         row = QHBoxLayout()
         self.info = QLabel()
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         self.info.setWordWrap(True)
         row.addWidget(self.info, 1)
         self.use_btn = QPushButton()
@@ -284,21 +311,22 @@ class LensEditor(QGroupBox):
         self.doc.edit(self.doc.session_entry, f"Lens {profile['name']}", fn)
 
 
-class WhiteBalanceEditor(QGroupBox):
+class WhiteBalanceEditor(QWidget):
     """The filter in front of the film: mode, light-source presets, neutral picker and sliders."""
 
     def __init__(self, doc: Document):
-        super().__init__("white balance (filter in front of the film)")
+        super().__init__()
         self.doc = doc
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 4, 6, 4)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
         row = QHBoxLayout()
-        self.pick_btn = QPushButton("Pick neutral…")
+        self.pick_btn = QPushButton("Pick neutral")
         self.pick_btn.setCheckable(True)
         self.pick_btn.setToolTip("Click something in the picture that should be grey, pressing Escape or right clicking to cancel")
         row.addWidget(self.pick_btn)
         self.sources = QComboBox()
+        self.sources.setAccessibleName("Light source")
         self.sources.setToolTip("Set the temperature and tint of a light source")
         self.sources.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.sources.setMinimumContentsLength(12)
@@ -309,6 +337,7 @@ class WhiteBalanceEditor(QGroupBox):
         row.addWidget(self.sources, 1)
         lay.addLayout(row)
         self.mode = FieldEditor(doc, "session", ("input", "white_balance"), Input, "white_balance", "mode")
+        self.mode.editor.setItemText(self.mode.editor.findData("none"), "None (daylight)")
         lay.addWidget(self.mode)
         self.fields = {}
         for key, label in (("wb_temperature_k", "temperature"), ("wb_tint", "tint"), ("custom_wb", "multipliers R G B"),
@@ -316,11 +345,13 @@ class WhiteBalanceEditor(QGroupBox):
                            ("daylight_filter", "Daylight on tungsten film")):
             self.fields[key] = FieldEditor(doc, "session", ("input", key), Input, key, label)
             lay.addWidget(self.fields[key])
+        for key, mode in (("wb_temperature_k", "temperature"), ("wb_tint", "temperature"), ("custom_wb", "custom")):
+            self.fields[key].only_with = ("input", "white_balance"), (mode,)
         # "custom" is an error without multipliers: start from the filter in use
         self.mode.editor.currentIndexChanged.disconnect()
         self.mode.editor.currentIndexChanged.connect(self._mode_chosen)
         self.info = QLabel()
-        self.info.setStyleSheet("color: #888;")
+        self.info.setStyleSheet(theme.QUIET)
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         row = QHBoxLayout()
@@ -379,7 +410,7 @@ class WhiteBalanceEditor(QGroupBox):
             r, g, b = self.gains
             self._set("Custom white balance", white_balance=mode, custom_wb=[r / trim[0], g, b / trim[1]])
         else:
-            self._set(f"White balance {mode}", white_balance=mode)
+            self._set(f"White balance: {self.mode.editor.itemText(i)}", white_balance=mode)
 
     def _source(self, i: int) -> None:
         light = self.sources.itemData(i)

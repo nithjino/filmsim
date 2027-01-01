@@ -16,7 +16,8 @@ SECTIONS: dict[str, tuple[str, ...]] = {
     "Subject": ("Portraits", "Landscape", "Architecture", "Street", "Travel", "Night", "Everyday"),
     "Look": ("Moody", "Vivid", "Muted", "High contrast", "Fine grain", "Coarse grain", "Cinematic", "Vintage", "Unusual colours"),
 }
-OWN = "My tags"  # heading of the tags that aren't above
+PROCESSES = ("C-41", "E-6", "ECN-2", "K-14", "Instant")  # those that come with the film; the developers of B&W films are a choice
+DEVELOPER, OWN = "Developer", "My tags"  # headings of the developers of B&W films, and of the tags that aren't above
 _KNOWN = {t.casefold(): t for tags in SECTIONS.values() for t in tags}
 
 
@@ -33,9 +34,18 @@ def tags_of(lib: Library, preset_id: str) -> list[str]:
     return list(dict.fromkeys(t for t in (clean(t) for t in found if isinstance(t, str)) if t))
 
 
-def in_sections(tags: Iterable[str]) -> list[tuple[str, list[str]]]:
-    """(heading, tags) in the order of the menus, without empty headings."""
-    tags = set(tags)
-    out = [(name, [t for t in known if t in tags]) for name, known in SECTIONS.items()]
-    out.append((OWN, sorted(tags - set(_KNOWN.values()), key=str.casefold)))
+def processes_of(lib: Library, preset_id: str) -> list[str]:
+    """The film's processes, for the same filter.  They aren't tags: nobody sets them."""
+    ids = inherited(lib, preset_id, "developers")
+    found = [inherited(lib, i, "process") for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+    return [p for p in PROCESSES if p in found]
+
+
+def in_sections(tags: Iterable[str], developers: Iterable[str] = ()) -> list[tuple[str, list[str]]]:
+    """(heading, tags) in the order of the menus, without empty headings.  ``developers``: those of the tags that are one."""
+    tags, known = set(tags), {*_KNOWN.values(), *PROCESSES}
+    developers = (tags & set(developers)) - known
+    out = [("Process", [p for p in PROCESSES if p in tags]), (DEVELOPER, sorted(developers, key=str.casefold))]
+    out += [(name, [t for t in members if t in tags]) for name, members in SECTIONS.items()]
+    out.append((OWN, sorted(tags - known - developers, key=str.casefold)))
     return [(name, found) for name, found in out if found]

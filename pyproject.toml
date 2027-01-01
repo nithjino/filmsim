@@ -16,10 +16,13 @@ dependencies = [
   "PySide6-Essentials>=6.12,<6.13",
   "pyqtgraph>=0.13.7",
   "rawpy>=0.21",
+  "rawpy<0.26; sys_platform == 'darwin' and platform_machine == 'x86_64'",  # the last ones with a build for Macs with
+  "numba<0.63; sys_platform == 'darwin' and platform_machine == 'x86_64'",  # an Intel processor, for Python up to 3.13
   "numpy>=1.26",
   "platformdirs>=4",
   "pillow>=10",
   "tifffile>=2024.1.1",
+  "imagecodecs>=2024.1.1",  # which tifffile needs for TIFFs packed with LZW, JPEG and others
   "numba>=0.60",
   "pyopencl>=2024.1",  # renders on the graphics card; the card's driver does the rest
 ]
@@ -37,7 +40,7 @@ filmsim-gui = "filmsim.gui.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-filmsim = ["data/*.csv", "sim/*.cl"]
+filmsim = ["data/*.csv", "sim/*.cl", "gui/*.svg"]
 
 [tool.ruff]
 line-length = 100
