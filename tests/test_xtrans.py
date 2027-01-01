@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import struct
 import sys
 from pathlib import Path
 
@@ -22,6 +23,7 @@ import tifffile
 from filmsim import parallel, settings
 from filmsim.io import raw as raw_io
 from filmsim.io import xtrans
+from filmsim.io.raf import xtrans_pattern
 from filmsim.settings import Performance
 
 CFA = np.array([[1, 1, 0, 1, 1, 2], [1, 1, 2, 1, 1, 0], [2, 0, 1, 0, 2, 1], [1, 1, 2, 1, 1, 0], [1, 1, 0, 1, 1, 2], [0, 2, 1, 2, 0, 1]])
@@ -87,7 +89,7 @@ def decode(path: Path, own: bool, kind: str = "camera", half: bool = False) -> n
     more = {} if kind == "plain" else {"highlight_mode": rawpy.HighlightMode.Ignore}
     with rawpy.imread(str(path)) as raw:
         assert raw_io._is_xtrans(raw)
-        return raw_io._decode(raw, half, user_wb=WB, output_color=colour, **more)
+        return raw_io._decode(raw, half, path, user_wb=WB, output_color=colour, **more)
 
 
 def both(path: Path, kind: str = "camera", half: bool = False) -> tuple[np.ndarray, np.ndarray]:
@@ -170,6 +172,7 @@ def test_real_raws(path):
     else:
         far, limit = away_from_tiles(h, w), 0.002
     differ = (ours != libraw).any(-1)
+    assert differ.any()  # or LibRaw took over
     assert differ[far].mean() < limit and differ.mean() < 0.03
     assert (np.abs((ours - libraw).mean((0, 1))) < 0.5).all() and psnr(ours, libraw) > 60
 
@@ -240,6 +243,30 @@ def test_the_preference_decides(dngs, monkeypatch):
         use(own)
         im = raw_io.load_image(dngs["clipped", ONE_TILE])
         assert im.data.shape == (259, 257, 3) and len(used) == own
+
+
+def test_the_pattern_comes_from_the_raf_where_libraw_tells_nonsense(dngs, tmp_path):
+    """As for the crop of an X100VI."""
+    raf = tmp_path / "a.raf"
+    raf.write_bytes(b"FUJIFILMCCD-RAW ".ljust(92, b"\0") + struct.pack(">I", 96) + struct.pack(">IHHI", 2, 0x100, 4, 0)
+                    + struct.pack(">HH", 0x131, 36) + bytes(CFA.astype(np.uint8).ravel()[::-1]))
+    assert np.array_equal(xtrans_pattern(raf, 24, 876), CFA) and np.array_equal(xtrans_pattern(raf, 1, 2), np.roll(CFA, (-1, -2), (0, 1)))
+    raf.with_name("short.raf").write_bytes(raf.read_bytes()[:-1])
+    assert xtrans_pattern(raf.with_name("short.raf"), 0, 0) is None and xtrans_pattern(dngs["noise", ONE_TILE], 0, 0) is None
+
+    class Nonsense:
+        raw_colors_visible = np.zeros((6, 6), np.uint8)
+
+        def __init__(self, raw):
+            self.raw = raw
+
+        def __getattr__(self, name):
+            return getattr(self.raw, name)
+
+    with rawpy.imread(str(dngs["noise", ONE_TILE])) as raw:
+        good = xtrans.decode(raw, WB, True, False, 0)
+        assert xtrans.decode(Nonsense(raw), WB, True, False, 0) is None
+        assert np.array_equal(xtrans.decode(Nonsense(raw), WB, True, False, 0, raf), good)
 
 
 def test_libraw_takes_over_for_what_is_not_known(dngs, monkeypatch):

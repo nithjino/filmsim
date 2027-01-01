@@ -863,6 +863,8 @@ Decided by the user: the graphics card is used through OpenCL only, so that NVID
     26 MP on a Mac with an M5: 1.3 s with unpacking, LibRaw on its one thread 7 to 8 s.
   - *ARM processors* (2026-12-31): LibRaw's builds for them round once where a product is added (`fastmath` "contract"), others round twice. `_tile` and `_to_srgb` follow the processor, else 0.35% of the pixels
     of the finest test picture differ instead of 0.01%. Neither is closer to the true picture. Two real RAFs (X-T3, X-T4) pass `test_real_raws`; away from LibRaw's tile edges 0.02 and 0.03% of their pixels differ.
+  - *The camera's own crop* (2027-01-01): LibRaw 0.22 opens some RAFs of 40 MP cameras with the crop that the file names. It decodes them rightly, but the colour pattern it tells is nonsense, so our decoder left them to LibRaw.
+    The pattern is now read from the RAF then (`raf.xtrans_pattern`). 14 files from an X100VI pass `test_real_raws`, which now also fails if LibRaw took over.
   - It works with numba's simplest scheduler too, which Macs without `libomp` get. LibRaw takes over for patterns it doesn't know. Bayer RAWs always go to LibRaw.
   - `SRGB_TO_XYZ` now has the digits of LibRaw 0.22, before those of an older version. White balance filters change by about 1 part in 1000 at most.
   - Building `rawpy` with Homebrew's LibRaw, the earlier decision, is still described in `docs/install.md`. Its macOS 27 build (0.22.3) was checked: demosaic and Fuji's decompression run in parallel. Not tried on a Mac yet.

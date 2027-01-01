@@ -240,10 +240,10 @@ class RawSource(Source):
                     # multipliers: a daylight-lit grey stays neutral, and tungsten
                     # light stays orange, as on daylight film.  Unit multipliers
                     # would leave the camera's native (green) cast in the image.
-                    self._plain = _decode(raw, self.half_size, user_wb=daylight, output_color=rawpy.ColorSpace.sRGB) / 65535.0
+                    self._plain = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.sRGB) / 65535.0
                 else:
                     # Ignore scales by the largest multiplier, so nothing overflows
-                    cam = _decode(raw, self.half_size, user_wb=daylight, output_color=rawpy.ColorSpace.raw,
+                    cam = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.raw,
                                   highlight_mode=rawpy.HighlightMode.Ignore)
                     cam *= np.float32(max(daylight) / 65535.0)
                     self._camera = cam
@@ -397,7 +397,7 @@ def _is_xtrans(raw) -> bool:
     return p is not None and p.shape == (6, 6)
 
 
-def _decode(raw, half_size: bool, **kwargs) -> np.ndarray:
+def _decode(raw, half_size: bool, path: Path | None = None, **kwargs) -> np.ndarray:
     """Linear 16-bit-scaled decode (float32, 65535 = white).
 
     X-Trans always gets the 3-pass Markesteijn demosaic (what LibRaw's quality
@@ -416,7 +416,7 @@ def _decode(raw, half_size: bool, **kwargs) -> np.ndarray:
     kwargs = dict(gamma=(1, 1), no_auto_bright=True, adjust_maximum_thr=0.0, output_bps=16, user_flip=None) | kwargs
     if _is_xtrans(raw):
         if settings.performance().own_demosaic:
-            out = xtrans.decode(raw, kwargs["user_wb"], kwargs["output_color"] == rawpy.ColorSpace.sRGB, half_size, ROT90.get(int(raw.sizes.flip), 0))
+            out = xtrans.decode(raw, kwargs["user_wb"], kwargs["output_color"] == rawpy.ColorSpace.sRGB, half_size, ROT90.get(int(raw.sizes.flip), 0), path)
             if out is not None:
                 return out
         full = raw.postprocess(half_size=False, demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, **kwargs)

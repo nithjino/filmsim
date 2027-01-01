@@ -872,15 +872,15 @@ message,cli.py line 345,also measure granularity on a Monte Carlo render,,tada49
 message,cli.py line 347,log H step of the printed curve,,t15e89bce
 message,io/export.py line 46,"unsupported export format {ext!r}: use .png, .jpg or .tif",,t6c81866d
 message,io/export.py line 62,cannot write {p.name}: {e},,ta462e397
-message,io/raf.py line 72,{e}{2 * cnt}i,,t14127a15
+message,io/raf.py line 73,{e}{2 * cnt}i,,t14127a15
 message,io/raw.py line 35,"That spot is overexposed, please pick a darker one",,t63e5bf62
 message,io/raw.py line 36,"That spot is too dark, please pick a brighter one",,ta35a00f3
 message,io/raw.py line 112,file not found: {p},,t2192e899
 message,io/raw.py line 118,unsupported file type {ext!r},,t50d3775d
 message,io/raw.py line 196,"no camera colour matrix, so highlights cannot be reconstructed",,tb7df332e
 message,io/raw.py line 252,cannot decode RAW {self.path.name}: {why},,tbdeba96f
-message,io/xtrans.py line 45,not an X-Trans pattern,,tcdf6bad8
-message,io/xtrans.py line 364,picture too small,,t5202eaf7
+message,io/xtrans.py line 50,not an X-Trans pattern,,tcdf6bad8
+message,io/xtrans.py line 369,picture too small,,t5202eaf7
 message,log.py line 60,no log file: %s,,tfea572b4
 message,log.py line 62,%(asctime)s %(levelname)s %(name)s: %(message)s,,tc0c8606e
 message,log.py line 65,"filmsim %s, Python %s, %s",,t05121801

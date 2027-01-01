@@ -3,7 +3,7 @@
 What doesn't work, works only partly, or hasn't been checked. Whoever finds or mentions a limit adds it here, with the date.
 A limit that is solved moves to the end. Limits of the simulation itself are in [decisions.md](decisions.md) under "Known gaps".
 
-Last updated: 2026-12-31.
+Last updated: 2027-01-01.
 
 ## Window and feedback
 
@@ -20,8 +20,7 @@ Last updated: 2026-12-31.
 
 ## Not checked
 
-- X-Trans files of 40 MP, from an X-T5 or X-H2. Files from an X-T3 and an X-T4 were. On 2026-12-31 the public collection of sample files didn't answer.
-  To check some: set `FILMSIM_TEST_RAWS` to a folder of them and run `tests/test_xtrans.py`.
+- X-Trans files from other cameras than an X-T3, an X-T4 and an X100VI (40 MP). To check some: set `FILMSIM_TEST_RAWS` to a folder of them and run `tests/test_xtrans.py`.
 - The changes of 2026-12-31 on Windows and Linux. Some Linux desktops open and use things with a single click, the film list then follows that.
 - The packaged program on Windows. A package built the same way on a Mac opens its window and renders.
 - The window with a real screen reader. Every control has a name for one, which a test checks. The picture, the histogram and the curves are not described.
@@ -37,14 +36,17 @@ These stay as they are, for the reason given.
 - **The output settings** have a tab of their own instead of a place below the other adjustments, as in `reports/Interface redesign.md`. They would make the *Basic* tab much longer.
 - **An arrangement of the panels saved before the modes** is not used, the panels start in their new places.
 - **Images added during an export** are marked "Not in this export" and wait for the next one.
-- **Our X-Trans decoder and LibRaw's don't give identical pictures.** On two real 26 MP files, 1.1 to 1.2% of the pixels differ, nearly all along the edges of LibRaw's tiles, where LibRaw is the less exact one.
-  Fewer than 2 pixels in a million are off by more than 1% of white. At the worst spot no difference can be seen.
+- **Our X-Trans decoder and LibRaw's don't give identical pictures.** On 2 files of 26 MP and 14 from an X100VI, 1.0 to 1.2% of the pixels differ, nearly all along the edges of LibRaw's tiles, where LibRaw is the less exact one.
+  Up to 30 pixels in a million are off by more than 1% of white, up to 290 in pictures at high ISO. At the worst spots looked at, no difference can be seen.
 - **The last digit of a decoded RAW depends on the processor.** ARM processors round differently, so a RAW decoded on a Mac and on a Windows PC should differ in up to a few pixels per thousand. Worked out on a Mac, not compared with a PC.
 - **LibRaw's own decode** is not the same twice when it uses several threads.
 
 ## Solved
 
-All on 2026-12-31.
+On 2026-12-31, unless another date is given.
+
+- **Some RAFs opened slowly** (2027-01-01): for those that LibRaw opens with the camera's own crop, 153 of 530 from an X100VI, it tells a wrong colour pattern, and our decoder left them to LibRaw. Now the pattern is read from the RAF. A 40 MP file is decoded in 1.8 s instead of 11 s (M5). The pictures were right before too.
+- **40 MP X-Trans files were not checked** (2027-01-01): now 14 from an X100VI were, at ISO 125 to 12800.
 
 - **Settings that name a film that doesn't exist** ran into an endless loop, in scripts and in settings files edited by hand. Now it is reported as a problem.
 - **A damaged TIFF, PNG or JPEG** was reported as a failed render, with the message meant for errors in the program. Now it says that the photo can't be read, as for RAWs.
