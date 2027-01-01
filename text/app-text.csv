@@ -432,17 +432,18 @@ app,gui/batch_page.py line 443,Exporting image {self._current} of {self.bar.maxi
 app,gui/batch_page.py line 464,"A batch export is still running, stop exporting and close now?",,t1018613f
 app,gui/document.py line 184,"Reset {preset_id}, can be undone",,t4d12cc9c
 app,gui/document.py line 190,"Set {'.'.join(map(str, path))}",,td76d105a
-app,gui/document.py line 214,"Loaded {preset_id}, edits to the previous {kind} preset were dropped; can be undone",,t8d53715b
-app,gui/document.py line 295,{('Reset to' if same else 'Apply')} {preset_id},,t52bcd66c
-app,gui/document.py line 301,"{('Reset' if same else 'Applied')} {preset_id}{(' on' if same else ' to')} {entry.image.name}, can be undone",,t51fb8116
-app,gui/document.py line 320,"Reset {preset_id} to its saved values, can be undone",,t3f130c08
-app,gui/document.py line 397, (built-in: save it under a new id),,t5c3b9eae
-app,gui/document.py line 397,Edits change preset '{pid}' itself,,t7e89cfa4
-app,gui/document.py line 398,"Edits stay with this image or session, on top of '{pid}'",,t3b2fa465
-app,gui/document.py line 400,. The preset has changed since this copy was made; apply it again to update to newer values,,t5746a512
-app,gui/document.py line 401,. The preset no longer exists; current settings remain unchanged,,t78546646
-app,gui/document.py line 463,Set {self.kind} {_fmt_path(path)},,t2e636a4f
-app,gui/document.py line 470,Reset {_fmt_path(path)} to parent,,t336b2e83
+app,gui/document.py line 217,", edits to the previous {' and '.join(lost)} were dropped",,t7d0c2c8f
+app,gui/document.py line 218,Loaded {preset_id}{brought}{gone}; can be undone,,te70e5467
+app,gui/document.py line 316,{('Reset to' if same else 'Apply')} {preset_id},,t52bcd66c
+app,gui/document.py line 322,"{('Reset' if same else 'Applied')} {preset_id}{(' on' if same else ' to')} {entry.image.name}, can be undone",,t51fb8116
+app,gui/document.py line 341,"Reset {preset_id} to its saved values, can be undone",,t3f130c08
+app,gui/document.py line 418, (built-in: save it under a new id),,t5c3b9eae
+app,gui/document.py line 418,Edits change preset '{pid}' itself,,t7e89cfa4
+app,gui/document.py line 419,"Edits stay with this image or session, on top of '{pid}'",,t3b2fa465
+app,gui/document.py line 421,. The preset has changed since this copy was made; apply it again to update to newer values,,t5746a512
+app,gui/document.py line 422,. The preset no longer exists; current settings remain unchanged,,t78546646
+app,gui/document.py line 484,Set {self.kind} {_fmt_path(path)},,t2e636a4f
+app,gui/document.py line 491,Reset {_fmt_path(path)} to parent,,t336b2e83
 app,gui/export_window.py line 54,"Stop this export, the ones waiting are still done",,ta05ce627
 app,gui/export_window.py line 57,"Exports go on, click the progress in the status bar to see this window again",,tfc637963
 app,gui/export_window.py line 89,{n} more waiting,,tcc4a7410

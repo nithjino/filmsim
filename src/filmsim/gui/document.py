@@ -200,7 +200,7 @@ class Document(QObject):
         have.  Choosing the preset already in use resets it: its overrides go,
         and so do unsaved edits to the preset itself.
 
-        A stock with a film format of its own sets it too.
+        A stock brings its own development, and its film format if it has one.
         """
         kind = path[-1]
         session = self.session_entry
@@ -209,9 +209,13 @@ class Document(QObject):
 
         stale = same and kind in self.sres.copies and self.library.get(preset_id) is not None and not self.copy_is_current(kind)
         if not same:
+            dev = self._development_for(preset_id) if kind == "stock" else None
+            lost = [k for k in (kind, *(["development"] if dev else [])) if (session.data.get("overrides") or {}).get(k)]
             self.edit(session, text or f"Use {preset_id}", self._loader(path, preset_id))
-            if dropped:
-                self.message.emit(f"Loaded {preset_id}, edits to the previous {kind} preset were dropped; can be undone")
+            if dev or lost:
+                brought = f" with {dev}" if dev else ""
+                gone = f", edits to the previous {' and '.join(lost)} were dropped" if lost else ""
+                self.message.emit(f"Loaded {preset_id}{brought}{gone}; can be undone")
             return
         entry = self.library.get(preset_id)
         if not dropped and not stale and (entry is None or not entry.dirty):
@@ -231,15 +235,19 @@ class Document(QObject):
 
     def _loader(self, path: IdPath, preset_id: str) -> Callable[[dict], None]:
         """Changes a session's data to another preset for one part."""
-        kind = path[-1]
-        film_format = self._format_for(preset_id) if kind == "stock" else None
+        stock = path[-1] == "stock"
+        film_format = self._format_for(preset_id) if stock else None
+        refs = {path: preset_id}
+        if stock and (dev := self._development_for(preset_id)) is not None:
+            refs["film", "development"] = dev
 
         def fn(d: dict) -> None:
-            if isinstance(d.get("presets"), dict):
-                d["presets"].pop(kind, None)
-            if (d.get("overrides") or {}).get(kind):
-                d["overrides"][kind] = {}
-            paths.set_(d, path, preset_id)
+            for p, ref in refs.items():
+                if isinstance(d.get("presets"), dict):
+                    d["presets"].pop(p[-1], None)
+                if (d.get("overrides") or {}).get(p[-1]):
+                    d["overrides"][p[-1]] = {}
+                paths.set_(d, p, ref)
             if film_format is not None:
                 paths.set_(d, ("film", "format"), film_format)
 
@@ -254,6 +262,19 @@ class Document(QObject):
         self._loader(("film", "stock"), preset_id)(data)
         found = resolve_session(self.library.view([replace(s, data=data)]), s.id)
         return found.resolved if found.ok else None
+
+    def _development_for(self, stock: str) -> str | None:
+        """The development to change to for a new stock, None = keep the present one.
+
+        It stays if the new stock can have it, and if it was chosen by hand: it isn't one of the previous stock's own.
+        """
+        def own(preset_id: Any) -> list[str]:
+            ids = inherited(self.library, preset_id, "developers")
+            return [i for i in ids if isinstance(i, str) and (e := self.library.get(i)) is not None and e.type == "development"] if isinstance(ids, list) else []
+
+        film = self.sres.session.data.get("film") or {}
+        now, old, new = film.get("development"), own(film.get("stock")), own(stock)
+        return new[0] if new and now not in new and (now in old or not old) else None
 
     def _format_for(self, stock: str) -> dict | None:
         """The film format to change to for a new stock, None = keep the present one.

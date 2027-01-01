@@ -82,6 +82,35 @@ def test_the_small_picture_is_what_choosing_the_film_gives(win, film):  # noqa: 
     now = doc.sres.resolved
     assert there.stock == now.stock and there.session.film == now.session.film and there.session.input == now.session.input
     assert there.development == now.development
+    assert now.development.id == win.library.get(film).data["developers"][0]
+
+
+def test_a_film_brings_its_own_development_unless_another_was_chosen(win):  # noqa: F811
+    doc = win.doc
+    dev = lambda: doc.sres.session.data["film"]["development"]  # noqa: E731
+    told = []
+    doc.message.connect(told.append)
+    win.use_preset("stock", "portra-400-style")
+    assert dev() == "c41-standard" and not told  # it was that already
+    doc.target("development").set(("time_scale",), 1.2)
+    win.use_preset("stock", "velvia-100-style")
+    assert dev() == "e6-standard" and not doc.effective_overrides("development")
+    assert told[-1] == "Loaded velvia-100-style with e6-standard, edits to the previous development were dropped; can be undone"
+    doc.undo_stack.undo()  # one step
+    assert dev() == "c41-standard" and doc.effective_overrides("development") == {"time_scale": 1.2}
+    doc.undo_stack.redo()
+    win.use_preset("stock", "tri-x-400-style")
+    win.use_preset("development", "tmax-standard")
+    win.use_preset("stock", "t-max-100-style")
+    assert dev() == "tmax-standard"  # this film can have it too
+    win.use_preset("stock", "portra-400-style")
+    win.use_preset("development", "c41-push-1")
+    win.use_preset("stock", "velvia-100-style")
+    assert dev() == "c41-push-1"  # chosen by hand
+    win.use_preset("stock", "passthrough")
+    assert dev() == "c41-push-1"  # has none
+    win.use_preset("stock", "velvia-100-style")
+    assert dev() == "e6-standard"
 
 
 def test_folds_say_that_something_in_them_is_in_use_and_open_for_a_problem(win, qtbot):  # noqa: F811

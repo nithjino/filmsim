@@ -11,7 +11,8 @@ Last updated: 2026-12-31.
 - **The progress bar can move unevenly.** The steps' costs were measured on one computer, another may be quicker at one step and slower at the next.
 - **No progress yet** for saving an image's settings, and for the thumbnails in Shoot.
 - **Long names are cut off** in the caption. Its second line shows the whole text when the mouse is over it.
-- **Choosing a film doesn't change the development.** A slide film chosen while C-41 is set comes out cross-processed, in the picture and in the small previews of the list. The list shows each film's own process, the development has to be chosen too.
+- **A photo that still has the wrong development from before** films chose their own (2026-12-31) keeps it, also with the next film: it can't be told from one that was chosen by hand. Choose the development once, then it follows the film again.
+- **Edits to the development are dropped** when a film brings another one. The status bar says so, and it can be undone.
 - **The small previews in the film list** show colour and tone, not grain. They are made for the films in view only, in about 0.1 to 0.3 s each, and up to 1.5 s for Autochrome. An edit to a photo makes them again.
 - **A film that can't be rendered** has an empty place in the list, without a reason.
 - **Not built yet** from `reports/Interface redesign.md`: a filter by process in the film list, maker groups that fold, and the output settings below the other adjustments: they have their own tab.

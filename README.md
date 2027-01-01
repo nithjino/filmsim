@@ -47,7 +47,7 @@ A graphics card makes it faster, but isn't needed. NVIDIA, AMD and Apple cards h
 ## Use
 
 1. *Open folder…* in the middle of the window, then double-click a photo at the bottom.
-2. Double-click a film on the left. The small previews show your photo on each film. Then choose the development that matches the film, at the top right.
+2. Double-click a film on the left. The small previews show your photo on each film. The matching development is chosen with it, and can be changed at the top right.
 3. Adjust exposure and tone in the panel on the right.
 4. *Export*, at the top right.
 

@@ -116,12 +116,14 @@ the file is the history, by phase. Where they disagree, this section wins.
 - **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
 - **Numba's loops take turns on macOS** (user, 2026-12-31; `parallel.one_at_a_time`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once,
   for example a preview during an export. Each `njit(parallel=True)` now has this decorator, which does nothing where numba can run several at once. OpenMP from Homebrew is faster and optional (`docs/install.md`).
+- **A film brings its own development** (user, 2026-12-31), the first of its `developers`, in the same undo step. The present one stays if the new film lists it too, or if it was chosen by hand, which is when the previous film doesn't list it:
+  push processing and cross-processing stay. It was left alone before, so a slide film came out cross-processed after a negative film. The small previews show the same. Files and session presets are not changed.
 - **Film list, folds, start page and Shoot's thumbnails** (user, 2026-12-31), the rest of `reports/Interface redesign.md`.
   - *The preset list shows names,* with the speed at the right and a check mark for what is in use. Ids stay in the tooltip and the search, and files still refer to presets by id. The same names are in the drop-down lists.
     Below the list is what is known of the selected preset, with *Use* or *Reset* and *Edit in Stock*. This replaces the padlocks and the developers behind each name.
   - *Using a film again no longer resets it.* A double click too many dropped edits. *Reset* does it now, in the same place as *Use*. Picking the same entry in a drop-down list still resets.
-  - *Small previews* (`gui/film_pictures.py`): the open photo on each film in view, 144 pixels wide, made one by one while the preview is idle. They use the settings that choosing the film would give (`Document.with_film`), so the development
-    stays the one that is set. They are kept by everything that decides them, up to 1000 pictures, so going back to a photo or a film shows them at once. *Previews* above the list turns them off, which also gives low rows.
+  - *Small previews* (`gui/film_pictures.py`): the open photo on each film in view, 144 pixels wide, made one by one while the preview is idle. They use the settings that choosing the film would give (`Document.with_film`), with its
+    own development. They are kept by everything that decides them, up to 1000 pictures, so going back to a photo or a film shows them at once. *Previews* above the list turns them off, which also gives low rows.
   - *The Input tab is called Basic.* Film process, exposure and tone are always in view, the three pickers are together below them. More tone, white balance, lens, noise and spectrum fold away; a closed one says "In use" if something in it isn't as in a new session.
     This replaces the picker beside the exposure offset. Development and output can also be chosen here, which repeats the first line of their tabs.
   - *Labels start with a capital* and choices are words: "As shot", not `as_shot`. The files keep their names.
