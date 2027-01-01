@@ -42,6 +42,8 @@ python3 -m venv .venv
 
 [docs/install.md](docs/install.md) has more, also for Linux and macOS.
 
+**As a program of its own** for Windows, macOS or Linux: `python tools/package.py` makes one for the system it runs on, see [docs/install.md](docs/install.md).
+
 A graphics card makes it faster, but isn't needed. NVIDIA, AMD and Apple cards have been tried so far.
 
 ## Use

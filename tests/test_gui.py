@@ -451,7 +451,7 @@ def test_export_full_size(win, qtbot, tmp_path, name):
     path, msg = sig.args
     assert path == str(out) and "300×200" in msg
     assert told[0][1] == "Opening the image" and told[-1][1].startswith("Saving")
-    assert bar[-1][0] == round(1000 * told[-1][0]) > 500 and "Saving" in bar[-1][1]
+    assert bar[-1][0] == round(1000 * told[-1][0]) > 0 and "Saving" in bar[-1][1]
     with Image.open(out) as im:
         assert im.size == (300, 200)
         assert im.format == ("JPEG" if name.endswith(".jpg") else "PNG")

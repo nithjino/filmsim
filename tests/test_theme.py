@@ -13,6 +13,13 @@ from filmsim.gui.main_window import MainWindow
 from filmsim.gui.widgets.curve_editor import make_plot
 
 
+def test_the_programs_icon_is_drawn_at_every_size(qapp):
+    for size in theme.app_icon().availableSizes():
+        im = theme.app_image(size.width())
+        middle = im.pixelColor(size.width() * 2 // 5, size.width() * 2 // 5)
+        assert im.pixelColor(0, 0).alpha() == 0 and middle.blue() > 200 > middle.red()
+
+
 @pytest.fixture
 def asked(monkeypatch):
     """The schemes asked of Qt, which can't draw them all without a screen."""

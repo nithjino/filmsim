@@ -6,8 +6,11 @@ Widgets take their colours from the palette, so that they follow a change of the
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QAbstractButton, QApplication, QDockWidget
 
@@ -118,6 +121,29 @@ def icon(name: str, role: QPalette.ColorRole = QPalette.ColorRole.ButtonText) ->
         p.end()
         pic.setDevicePixelRatio(2)
         out.addPixmap(pic, mode)
+    return out
+
+
+def app_image(size: int) -> QImage:
+    """The program's own icon.  Also for tools/package.py."""
+    small = size <= 24
+    svg = (Path(__file__).parent / ("icon-small.svg" if small else "icon.svg")).read_bytes()
+    out = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    out.fill(0)
+    p = QPainter(out)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    r = QSvgRenderer(QByteArray(svg))
+    if not small and sys.platform != "darwin":  # without the margin that macOS wants
+        r.setViewBox(QRectF(100, 100, 824, 824))
+    r.render(p)
+    p.end()
+    return out
+
+
+def app_icon() -> QIcon:
+    out = QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256, 512):
+        out.addPixmap(QPixmap.fromImage(app_image(size)))
     return out
 
 

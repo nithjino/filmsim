@@ -1,7 +1,7 @@
 """Make a Windows release: ``do-windows-release.cmd`` in the project's folder, or ``python tools/release_windows.py``
 
 Checks that everything is committed and that the version is a new one, runs ruff and all tests, and then makes the package from a clean copy of the
-commit (package_windows.py).  Stops at the first thing that is wrong.  It doesn't commit, tag or upload anything.
+commit (package.py).  Stops at the first thing that is wrong.  It doesn't commit, tag or upload anything.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import package_windows
+import package
 
-REPO = package_windows.REPO
+REPO = package.REPO
 AT_ONCE = 4  # each test process uses several threads itself
 ONE_AFTER_ANOTHER = ("test_gpu.py", "test_gpu_film.py")  # they share the graphics card
 
@@ -98,7 +98,7 @@ def main() -> int:
         git("archive", "--format=zip", "-o", str(Path(tmp) / "source.zip"), commit)
         with zipfile.ZipFile(Path(tmp) / "source.zip") as z:
             z.extractall(Path(tmp) / "source")
-        return package_windows.main(Path(tmp) / "source", commit)
+        return package.main(Path(tmp) / "source", commit)
 
 
 if __name__ == "__main__":

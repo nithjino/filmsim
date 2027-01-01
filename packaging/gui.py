@@ -4,7 +4,7 @@ import sys
 
 
 def check() -> int:
-    """``--check``, for tools/package_windows.py: 0 if the window opens and shows a render of the test chart.
+    """``--check``, for tools/package.py: 0 if the window opens and shows a render of the test chart.
     A file name after it: save a picture of the window there."""
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
@@ -22,8 +22,8 @@ def check() -> int:
     picture = sys.argv[sys.argv.index("--check") + 1 :]
 
     def rendered(out, msg) -> None:
-        saved = not picture or win.grab().save(picture[0])
-        app.exit(0 if out is not None and saved else 1)
+        good = out is not None and (not picture or win.grab().save(picture[0]))
+        app.exit(0 if good else 1)
 
     win.renderer.rendered.connect(rendered)
     win.renderer.blocked.connect(lambda msg: app.exit(4))  # errors in the settings, or no presets

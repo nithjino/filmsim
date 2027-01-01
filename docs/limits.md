@@ -16,6 +16,17 @@ Last updated: 2027-01-01.
   Some Linux desktops open and use things with a single click, the film list then follows that.
 - **The window with a real screen reader.** Every control has a name for one, and the picture, the histogram and the curves are described in words. A test checks both.
 
+- **The Linux package, and the Windows one from the new script** (`tools/package.py`, 2027-01-01). Only the Mac package was made and tried. The workflow on GitHub makes and tries all three, which has not run yet.
+- **A downloaded Mac package.** What macOS says about a program that isn't signed is described from what is known of it, not tried.
+
+## Packages
+
+- **None is signed.** macOS stops the program the first time and has to be told to allow it, Windows warns.
+- **No package for Macs with an Intel processor:** numba has no version for them any more.
+- **A Mac package made with Homebrew's Python** only runs on the same version of macOS or newer. One made with Python from python.org, as on GitHub, should run from macOS 14.
+- **On Linux, filmsim isn't in the menu of programs,** and some desktops don't show its icon then. It is started from its folder.
+- **Photos can't be dropped on the Mac app's icon,** nor opened with *Open with*. Dropping them on the window works.
+
 ## Photos that are not RAWs
 
 - **TIFFs in the Lab of fax machines or in LogLuv** can't be read, and the message says so. The usual kinds of Lab open.

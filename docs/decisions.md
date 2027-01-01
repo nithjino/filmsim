@@ -876,7 +876,12 @@ Decided by the user: the graphics card is used through OpenCL only, so that NVID
   - `SRGB_TO_XYZ` now has the digits of LibRaw 0.22, before those of an older version. White balance filters change by about 1 part in 1000 at most.
   - Building `rawpy` with Homebrew's LibRaw, the earlier decision, is still described in `docs/install.md`. Its macOS 27 build (0.22.3) was checked: demosaic and Fuji's decompression run in parallel. Not tried on a Mac yet.
 - **LibRaw's X-Trans decode isn't repeatable:** two decodes of one RAF differ in about 1 pixel in 3000, by up to 0.06 in a few. So two exports of a RAF are not the same file. The render itself repeats exactly.
-- **Windows package** (user, 2026-12-24; `tools/package_windows.py`, `packaging/`): PyInstaller, one folder with `filmsim-gui.exe` and `filmsim.exe`, 128 MB as a zip, not signed. The app's code is in it as `.py` files, since numba
+- **Packages for macOS and Linux too** (user, 2027-01-01; `tools/package.py`, before `package_windows.py`): one script that makes the package of the system it runs on, as PyInstaller can't make others. Not signed for now.
+  - *macOS:* `filmsim.app` with both programs inside. numba keeps its compiled loops in `~/Library/Caches/filmsim`, since a file added to the app would break its seal.
+  - *Icon* (user, 2027-01-01; made by GPT-Astra-6.3): three curled sheets of film, blue, green and red, for the layers. `gui/icon.svg`, and `gui/icon-small.svg` up to 24 pixels, without perforation, as four holes looked like a face.
+    The files that Windows and macOS want are made from these while packaging.
+  - *Linux:* a folder in a tar.gz. It leaves out libstdc++ and libgcc, which graphics drivers need as new as the system has them.
+- **Windows package** (user, 2026-12-24; `tools/package.py`, `packaging/`): PyInstaller, one folder with `filmsim-gui.exe` and `filmsim.exe`, 128 MB as a zip, not signed. The app's code is in it as `.py` files, since numba
   only keeps compiled loops for those; the first render on a computer compiles them (17 s here). Instructions: `docs/install.md`. The user tests Linux on a machine without a screen.
 - **Releases** (user, 2026-12-26): `do-windows-release.cmd` runs `tools/release_windows.py`: everything committed, ruff, all tests, then the package from a clean copy of the commit, with the commit in the zip's name.
   `filmsim-gui.exe --check` opens the packaged window unseen and waits for its first render. It doesn't tag or upload.
