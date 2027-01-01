@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QImage, QPainter, QPalette, QPen
+from PySide6.QtGui import QFont, QFontMetrics, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -52,7 +52,7 @@ from .tag_filter import TagFilter, TagMenu
 
 PAPER = "paper"  # a tab of its own: stocks that are printed on, not exposed in a camera
 TABS = (("stock", "Film"), ("development", "Development"), ("output", "Output"), (PAPER, "Paper"), ("session", "Sessions"))
-PID, SPEED, PROCESS, USED, CLOSED = (Qt.ItemDataRole.UserRole + i for i in range(5))  # what a row holds besides its text; CLOSED is for headings
+PID, SPEED, PROCESS, USED, CLOSED, COUNT = (Qt.ItemDataRole.UserRole + i for i in range(6))  # what a row holds besides its text; CLOSED and COUNT are for headings
 PICTURE = QSize(72, 48)
 REFS = (("inherits",), ("film", "stock"), ("film", "development"), ("output",), ("print", "paper_stock"), ("print", "paper_development"))  # where a preset names another
 
@@ -167,6 +167,10 @@ class Rows(QStyledItemDelegate):
                                        size.width(), size.height()), pic)
                 r.setLeft(place.right() + 10)
             p.setPen(pal.color(QPalette.ColorRole.Text))
+        if count := index.data(COUNT):  # of a heading
+            p.setFont(opt.font)
+            p.drawText(r.adjusted(QFontMetrics(font).horizontalAdvance(name) + 6, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, str(count))
+            p.setFont(font)
         line = p.fontMetrics().height()
         process = index.data(PROCESS) if pid is not None and self.pictures is not None else None
         if process:
@@ -439,12 +443,14 @@ class PresetBrowser(QWidget):
             entries = [e for e in self.lib.by_type("stock" if t == PAPER else t) if self.tab_of(e) == t]
             tags = {e.id: tags_of(self.lib, e.id) for e in entries} if t == "stock" else {}
             if t == "stock":
-                offered = {e.id: [*tags[e.id], *processes_of(self.lib, e.id)] for e in entries}
-                self.tags.set_films(offered.values())
+                process = {e.id: processes_of(self.lib, e.id) for e in entries}
+                offered = {e.id: [*tags[e.id], *(process[e.id] or devs_of(e))] for e in entries}
+                self.tags.set_films(offered.values(), {d for e in entries if not process[e.id] for d in devs_of(e)})
                 entries = [e for e in entries if self.tags.matches(offered[e.id])]
-            filtered, here = self._filtered(t), []
+            filtered, here, counts = self._filtered(t), [], {}
             for heading, members in grouped(self.lib, entries):
                 if members := [e for e in members if self._matches(e, heading, devs_of(e))]:
+                    counts[heading] = len(members)
                     here += [e.id for e in members if e.id in used]
                     rows += [heading, *([] if f"{t}/{heading}" in self.closed and not filtered else members)]
             self._used[t] = here[0] if here else None
@@ -455,9 +461,10 @@ class PresetBrowser(QWidget):
                     it = QListWidgetItem(e)
                     it.setFlags(Qt.ItemFlag.ItemIsEnabled)  # can't be selected
                     closed = f"{t}/{e}" in self.closed
+                    it.setData(COUNT, counts.get(e))
                     if not filtered:
                         it.setData(CLOSED, closed)
-                        it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{e}, {'closed' if closed else 'open'}")
+                        it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{e}, {counts[e]}, {'closed' if closed else 'open'}")
                     if closed and not filtered:
                         it.setData(SPEED, "In use" if any(group_of(self.lib, self.lib.get(i)) == e for i in here) else "")
                     elif t == "stock" and len(rows) > 1:

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QProgressBar,
+    QProgressDialog,
     QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
@@ -119,6 +122,21 @@ def confirm(parent, title: str, what: str, found: dict[str, list[Path]], changed
     return QMessageBox.question(parent, title, "\n".join(text), b.Yes | b.Cancel, b.Cancel) == b.Yes
 
 
+def with_progress(parent, text: str, images, work: Callable[[batch.Progress, CancelToken], batch.Report]) -> batch.Report:
+    """Changing the settings of many images, with a dialog that can stop it if it takes longer than a moment."""
+    box, token = QProgressDialog(text, "Cancel", 0, len(images), parent), CancelToken()
+    box.setWindowTitle(text)
+    box.setWindowModality(Qt.WindowModality.WindowModal)  # then setValue also keeps the window alive
+    box.setMinimumDuration(500)
+    box.canceled.connect(token.cancel)
+    try:
+        return work(lambda n, _total, _item: box.setValue(n), token)
+    finally:
+        box.canceled.disconnect()
+        box.close()
+        box.deleteLater()
+
+
 class BatchPage(QWidget):
     summary = Signal(str)  # for the status bar, "" when nothing is exported
 
@@ -188,6 +206,10 @@ class BatchPage(QWidget):
         self.apply_btn = QPushButton("Apply")
         self.apply_btn.clicked.connect(self.apply)
         col.addWidget(self.apply_btn)
+        self.own_btn = QPushButton("Use films’ own developments…")
+        self.own_btn.setToolTip("For images with a film in another film's development, such as a slide film in C-41.\nAsks first and says which")
+        self.own_btn.clicked.connect(self.use_own_developments)
+        col.addWidget(self.own_btn)
         side.addWidget(self.apply_box)
 
         self.export_box = QGroupBox("2. Export with their own settings")
@@ -395,15 +417,47 @@ class BatchPage(QWidget):
                 self.main.doc.apply_session(preset)
                 ok = self.main.save_sidecar()
                 items.append(batch.Item(opened.image, batch.DONE if ok else batch.FAILED, "" if ok else "could not write its settings"))
-            rep = batch.apply_preset(self.main.library, images, preset, over)
+            rep = with_progress(self, "Applying preset", images, lambda *how: batch.apply_preset(self.main.library, images, preset, over, *how))
         except ValueError as e:
             self.status.setText(str(e))
             return
         rep.items += items
+        self._changed(rep)
+
+    def _changed(self, rep: batch.Report) -> None:
         for item in rep.items:
             self._show(item)
         self.status.setText(f"Settings: {rep.summary()}; double-click an image to adjust it")
         self.refresh()
+
+    def use_own_developments(self) -> None:
+        main, opened = self.main, self.main.doc.session_entry
+        self._clear_results()
+        if opened.image in self.images() and not main.save_sidecar():
+            self.status.setText("The open image could not be saved, nothing was changed")
+            return
+        found = batch.foreign_developments(main.library, self.images())
+        if not found:
+            self.status.setText("Every image has one of its film's own developments")
+            return
+        name = lambda i: e.name if (e := main.library.get(i)) else i  # noqa: E731
+        kinds = Counter(found.values()).most_common()
+        text = [f"{len(found)} image{'' if len(found) == 1 else 's'} will get the film's own development, and lose edits to the one they have:", ""]
+        text += [f"{n} × {name(film)}: {name(own)} instead of {name(now)}" for (film, now, own), n in kinds[:8]]
+        text += [f"and {len(kinds) - 8} more kinds"] if len(kinds) > 8 else []
+        text += ["", "Some may have been chosen on purpose. This can't be undone. Continue?"]
+        b = QMessageBox.StandardButton
+        if QMessageBox.question(self, "Use films' own developments", "\n".join(text), b.Yes | b.Cancel, b.Cancel) != b.Yes:
+            self.status.setText("Cancelled, nothing was changed")
+            return
+        todo, items = {image: own for image, (_, _, own) in found.items()}, []
+        if own := todo.pop(opened.image, None):  # in the main window, with undo
+            main.doc.use_preset(("film", "development"), own)
+            ok = main.save_sidecar()
+            items.append(batch.Item(opened.image, batch.DONE if ok else batch.FAILED, "" if ok else "could not write its settings"))
+        rep = with_progress(self, "Changing developments", todo, lambda *how: batch.use_own_developments(main.library, todo, *how))
+        rep.items += items
+        self._changed(rep)
 
     def export(self) -> None:
         folder = self.folder.text().strip()

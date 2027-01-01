@@ -23,7 +23,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from ..presets import jsonio, paths, sidecar
-from ..presets.groups import inherited
+from ..presets.groups import developments_of, inherited
 from ..presets.library import Library, PresetEntry
 from ..presets.paths import IdPath
 from ..presets.resolve import Resolution, merge_chain
@@ -264,8 +264,7 @@ class Document(QObject):
 
     def developments_of(self, stock: Any) -> list[str]:
         """A film's own, the preferred one first."""
-        ids = inherited(self.library, stock, "developers")
-        return [i for i in ids if isinstance(i, str) and (e := self.library.get(i)) is not None and e.type == "development"] if isinstance(ids, list) else []
+        return developments_of(self.library, stock)
 
     def _development_for(self, stock: str) -> str | None:
         """The development to change to for a new stock, None = keep the present one.

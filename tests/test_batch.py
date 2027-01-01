@@ -393,3 +393,46 @@ def test_applying_asks_first_and_can_be_cancelled(b, photos, monkeypatch):
     n = len(asked)
     b.apply_btn.click()
     assert len(asked) == n and column(b, 2)[0].startswith("skipped")
+
+
+def test_films_in_anothers_development_get_their_own(b, photos, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    w, lib = b.main, b.main.library
+    a, second, third = names(photos)
+    batch.apply_preset(lib, [a, second, third], "session-example")
+    for p in (a, second):
+        side = p.with_name(p.name + ".rdv")
+        d = read(side)
+        d["film"]["stock"], d["overrides"]["development"] = "velvia-100-style", {"time_scale": 1.2}
+        side.write_text(json.dumps(d), encoding="utf-8")
+    assert w.open_image(str(a))
+    b.add(names(photos))
+    asked, answer = [], [QMessageBox.StandardButton.Cancel]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *q, **k: asked.append(q[2]) or answer[0]))
+    b.own_btn.click()
+    assert asked[0].startswith("2 images will get") and "2 × " in asked[0] and read(second.with_name("b.tif.rdv"))["film"]["development"] == "c41-standard"
+    answer[0] = QMessageBox.StandardButton.Yes
+    b.own_btn.click()
+    assert column(b, 2) == ["done", "done", ""]
+    for p in (a, second):
+        d = read(p.with_name(p.name + ".rdv"))
+        assert d["film"]["development"] == "e6-standard" == d["presets"]["development"]["id"] and not d["overrides"]["development"]
+    assert read(third.with_name("c.tif.rdv"))["film"]["development"] == "c41-standard"
+    b.own_btn.click()
+    assert len(asked) == 2 and b.status.text().startswith("Every image")
+    w.doc.undo_stack.undo()
+    assert w.doc.sres.session.data["film"]["development"] == "c41-standard"
+
+
+def test_changing_many_images_can_be_stopped(b, photos, monkeypatch):
+    from filmsim.gui import batch_page
+
+    class Box(batch_page.QProgressDialog):
+        def setValue(self, n):  # noqa: N802
+            self.canceled.emit()
+
+    monkeypatch.setattr(batch_page, "QProgressDialog", Box)
+    b.add(names(photos))
+    b.apply_btn.click()
+    assert column(b, 1) == ["not adjusted", "none yet", "none yet"] and "(cancelled)" in b.status.text()

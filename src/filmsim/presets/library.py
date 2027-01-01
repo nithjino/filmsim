@@ -12,6 +12,7 @@ import marshal
 import os
 import re
 import shutil
+import stat
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -262,7 +263,7 @@ class Library:
         if entry.path is None and path.exists():  # one that could not be read, so its id looks free
             raise FileExistsError(f"{path} already exists")
         text = jsonio.format_preset(entry.data)
-        write_atomic(path, text)
+        write_atomic(path, text, like=entry.image)
         entry.saved_text = text
         if entry.path is None or entry.root is None or entry.root.builtin:
             entry.path = path
@@ -285,14 +286,16 @@ def patiently(fn: Callable[[], T], seconds: float = 1.0) -> T:
             time.sleep(0.01)
 
 
-def write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str, like: Path | None = None) -> None:
+    """Replace a file, with the same rights.  ``like``: the photo it belongs to, which others may read."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with open(tmp, "x", encoding="utf-8", newline="\n") as fh:  # not mkstemp: its files are for the user alone
             fh.write(text)
         with suppress(FileNotFoundError):
-            shutil.copymode(path, tmp)
+            if not (like and stat.S_IMODE(path.stat().st_mode) == 0o600 and like.stat().st_mode & 0o077):  # settings files were written like that until 2027
+                shutil.copymode(path, tmp)
         patiently(lambda: os.replace(tmp, path))
     except BaseException:
         try:

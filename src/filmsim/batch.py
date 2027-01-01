@@ -24,6 +24,7 @@ from . import parallel
 from .io.export import EXPORT_FORMATS, ExportError, save_image
 from .io.raw import RASTER_EXTS, RAW_EXTS, Source, chart_source, needs_full_size, open_source
 from .presets import sidecar
+from .presets.groups import developments_of
 from .presets.library import Library, load_file
 from .presets.session import ResolvedSession, resolve_session
 from .render.interface import Cancelled, CancelToken, LinearImage
@@ -145,7 +146,7 @@ def apply_preset(lib: Library, images: list[Path], preset_id: str, overwrite: bo
     return _run(images, one, progress, cancel)
 
 
-def copy_settings(lib: Library, source: dict, images: list[Path]) -> Report:
+def copy_settings(lib: Library, source: dict, images: list[Path], progress: Progress | None = None, cancel: CancelToken | None = None) -> Report:
     """Give each image the settings of the sidecar data ``source``, apart from ``input``: exposure, tone, white balance, lens and what else is set on the Basic tab.
 
     An image without a sidecar gets the ``input`` of the preset that ``source`` started from.
@@ -175,7 +176,36 @@ def copy_settings(lib: Library, source: dict, images: list[Path]) -> Report:
         lib.save(sidecar.new_sidecar(image, sidecar.with_look_of(data, source)))
         return Item(image, DONE)
 
-    return _run(images, one, None, None)
+    return _run(images, one, progress, cancel)
+
+
+def foreign_developments(lib: Library, images: list[Path]) -> dict[Path, tuple[str, str, str]]:
+    """The images whose development is none of their film's own: (film, its development, the film's usual one)."""
+    out = {}
+    for image in images:
+        e = load_file(sidecar.sidecar_path(image))
+        film = (sidecar.freeze(e.data, lib) if e.inherits else e.data).get("film") if e.type else None
+        if isinstance(film, dict) and (own := developments_of(lib, film.get("stock"))) and film.get("development") not in own:
+            out[image] = str(film["stock"]), str(film.get("development")), own[0]
+    return out
+
+
+def use_own_developments(lib: Library, images: dict[Path, str], progress: Progress | None = None, cancel: CancelToken | None = None) -> Report:
+    """Give each image that development, without the edits to the one it had."""
+
+    def one(image: Path) -> Item:
+        data = load_file(sidecar.sidecar_path(image)).data
+        if data.get("inherits"):
+            data = sidecar.freeze(data, lib)
+        data["film"]["development"] = images[image]
+        for part, empty in (("presets", None), ("overrides", {})):
+            if isinstance(data.get(part), dict):
+                data[part]["development"] = empty
+        sidecar.sync(data, lib)
+        lib.save(sidecar.new_sidecar(image, data))
+        return Item(image, DONE)
+
+    return _run(list(images), one, progress, cancel)
 
 
 # ---------------------------------------------------------------- export

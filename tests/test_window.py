@@ -30,7 +30,7 @@ from filmsim import batch, settings
 from filmsim.gui.main_window import TAB_DEV, TAB_INPUT, TAB_STOCK, MainWindow
 from filmsim.gui.widgets import image_strip
 from filmsim.gui.widgets.form import FieldEditor, field_label
-from filmsim.gui.widgets.preset_browser import PID, SPEED
+from filmsim.gui.widgets.preset_browser import COUNT, PID, SPEED
 from filmsim.presets import sidecar
 from filmsim.presets.library import Library, load_file, new_entry
 from filmsim.presets.paths import Ident
@@ -342,6 +342,14 @@ def test_films_can_be_chosen_by_process(w):
     assert found[1:7] == ["Process", "C-41", "E-6", "ECN-2", "K-14", "Instant"]
     b.tags.set_tag("E-6", True)
     assert "velvia-100-style" in rows(lw) and "portra-400-style" not in rows(lw)
+    b.tags.clear()
+    brews = next(a.menu() for a in b.tags.menu.actions() if a.menu())
+    assert brews.title() == "Developer" and "Microphen" in [a.data() for a in brews.actions()] and "B&W" not in [a.data() for a in brews.actions()]
+    next(a for a in brews.actions() if a.data() == "Microphen").trigger()
+    found = {pid for _, pid in ((lw.item(i).text(), lw.item(i).data(PID)) for i in range(lw.count())) if pid}
+    assert "fomapan-200-style" in found and "gold-200-style" not in found
+    assert next(a.text() for a in brews.actions() if a.data() == "Microphen") == f"Microphen  ({len(found)})"
+    assert sum(lw.item(i).data(COUNT) or 0 for i in range(lw.count())) == len(found)  # the numbers beside the headings
     b.tags.clear()
     b.select("stock", "gold-200-style")
     marks = next(a.menu() for a in b.menu(lw.currentItem()).actions() if a.menu())

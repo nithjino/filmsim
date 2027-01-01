@@ -47,7 +47,7 @@ from ..presets.paths import Ident
 from ..presets.templates import new_preset
 from ..sim import gpu
 from . import theme
-from .batch_page import BatchPage, confirm
+from .batch_page import BatchPage, confirm, with_progress
 from .document import Document
 from .export_window import ExportWindow
 from .film_pictures import FilmPictures
@@ -741,11 +741,7 @@ class MainWindow(QMainWindow):
         changed = [sidecar.UNOPENED, sidecar.OPENED, sidecar.ADJUSTED]
         if any(found[k] for k in changed) and not confirm(self, "Copy settings", f"get the film, development and output of {e.image.name}", found, changed):
             return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            rep = batch.copy_settings(self.library, self.doc.session_entry.data, images)
-        finally:
-            QApplication.restoreOverrideCursor()
+        rep = with_progress(self, "Copying settings", images, lambda *how: batch.copy_settings(self.library, self.doc.session_entry.data, images, *how))
         self.strip.refresh_marks()
         self.batch.refresh()
         self.statusBar().showMessage(f"Settings of {e.image.name} copied: {rep.summary()}", 10000)

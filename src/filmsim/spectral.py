@@ -35,8 +35,7 @@ def find_curve_file(path: str, roots: Iterable[Path]) -> Path | None:
     return None
 
 
-def read_curve_csv(path: Path, column: str) -> tuple[np.ndarray, np.ndarray]:
-    """Read a CSV whose first column is wavelength in nm."""
+def _rows(path: Path) -> list[list[str]]:
     try:
         with open(path, newline="", encoding="utf-8-sig") as fh:
             rows = list(csv.reader(fh))
@@ -44,6 +43,17 @@ def read_curve_csv(path: Path, column: str) -> tuple[np.ndarray, np.ndarray]:
         raise CurveFileError(f"cannot read {path}: {e}") from e
     if not rows:
         raise CurveFileError(f"{path} is empty")
+    return rows
+
+
+def curve_columns(path: Path) -> list[str]:
+    """The names of a CSV's curves."""
+    return [h.strip() for h in _rows(path)[0][1:]]
+
+
+def read_curve_csv(path: Path, column: str) -> tuple[np.ndarray, np.ndarray]:
+    """Read a CSV whose first column is wavelength in nm."""
+    rows = _rows(path)
     header = [h.strip() for h in rows[0]]
     if column not in header:
         raise CurveFileError(f"{path}: no column {column!r} (have {', '.join(header)})")

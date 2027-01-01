@@ -1448,3 +1448,24 @@ def test_an_old_target_curve_is_shown_in_the_films_own_light(win):
     stored = win.doc.target("stock").get((*lp, "response", "points"))
     assert points.table.item(1, 0).text() == "-1.25" and stored[1][0] == pytest.approx(-1.25 - 0.436, abs=0.01)
     assert stored[0] == [-4, 0.1] and stored[2] == [0, 2.2] and "light" not in win.doc.target("stock").get((*lp, "response"))
+
+
+def test_a_curve_file_from_elsewhere_is_copied_into_the_preset(win, tmp_path, monkeypatch, no_dialogs):
+    from filmsim.gui.widgets.spectral_editor import SpectralCurveEditor
+
+    path = ("layers", win.doc.sres.parts["stock"].model.layers[0].id, "sensitization")
+    e = SpectralCurveEditor(win.doc, "stock", path, "Sensitization")
+    chosen = [tmp_path / "mine.csv"]
+    chosen[0].write_text("nm,mine\n380,0\n500,1\n780,0\n", encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a: (str(chosen[0]), "")))
+    e._browse()
+    now = e.curve_data()
+    assert now["model"] == "sampled" and max(now["values"]) == 1  # the only column, whatever its name
+    inside = win.library.user_root.path / "curves" / "mine.csv"
+    inside.parent.mkdir(parents=True, exist_ok=True)
+    chosen[0] = chosen[0].rename(inside)
+    e._browse()
+    assert e.curve_data()["path"] == "curves/mine.csv" and e.curve_data()["column"] == "mine"
+    chosen[0].write_text("", encoding="utf-8")
+    e._browse()
+    assert "is empty" in no_dialogs[-1] and e.curve_data()["path"] == "curves/mine.csv"

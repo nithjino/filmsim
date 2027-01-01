@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtWidgets import (
@@ -9,6 +11,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -265,17 +268,23 @@ class SpectralCurveEditor(QWidget):
         fn, _ = QFileDialog.getOpenFileName(self, "Curve CSV", start, "CSV (*.csv)")
         if not fn or self.target is None:
             return
-        from pathlib import Path
-
-        p = Path(fn)
-        rel = str(p)
-        for r in self.roots:
-            try:
-                rel = p.resolve().relative_to(Path(r).resolve()).as_posix()
-                break
-            except ValueError:
-                continue
-        self.target.set(self.path + ("path",), rel, text="Set curve file", merge=False)
+        p = Path(fn).resolve()
+        inside = next((p.relative_to(r.resolve()).as_posix() for r in map(Path, self.roots) if p.is_relative_to(r.resolve())), None)
+        try:
+            column, there = self.curve_data().get("column", "value"), spectral.curve_columns(p)
+            if column not in there and there:
+                column, ok = (there[0], True) if len(there) == 1 else QInputDialog.getItem(self, "Curve CSV", "Column", there, editable=False)
+                if not ok:
+                    return
+            curve = {**self.curve_data(), "model": "file", "path": inside or str(p), "column": column}
+            if inside is None:  # the path means nothing on another computer
+                curve = spectral.embed_curve(curve, self.roots)
+        except spectral.CurveFileError as e:
+            QMessageBox.warning(self, "Curve CSV", str(e))
+            return
+        self.target.set(self.path, curve, text="Set curve file", merge=False)
+        if inside is None:
+            self.doc.message.emit("The values were copied into the preset, as the file is not in the presets folder")
 
     def _embed(self) -> None:
         c = self.curve_data()
