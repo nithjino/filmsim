@@ -397,6 +397,24 @@ def test_cli_renders_an_image_with_its_sidecar(photos, tmp_path):
     assert cli.main(["validate", str(photos / "a.tif.rdv")]) == 0
 
 
+def test_cli_says_what_is_wrong_with_a_file(photos, tmp_path, capsys):
+    from filmsim import cli
+
+    (photos / "b.tif").write_bytes(b"junk")
+    for image, out, said in (("b.tif", "x.png", "TIFF"), ("a.tif", "x.webp", "unsupported export format"), ("a.tif", "no/x.png", "cannot write")):
+        assert cli.main(["render", str(photos / image), "-o", str(tmp_path / out)]) == 1
+        assert said in capsys.readouterr().err
+
+
+def test_a_settings_file_with_a_byte_order_mark(photos):
+    image = photos / "a.tif"
+    lib = Library()
+    lib.save(sidecar.new_sidecar(image, sidecar.from_preset(sidecar.blank(image, sidecar.DEFAULT_SESSION), lib, image)))
+    f = sidecar.sidecar_path(image)
+    f.write_bytes(b"\xef\xbb\xbf" + f.read_bytes())
+    assert sidecar.state(image)[0] == sidecar.OPENED
+
+
 def test_child_sessions_drop_overrides_meant_for_another_stock(make_lib):
     base = Library().get("session-example").data
     parent = {**base, "id": "p", "overrides": {"stock": {"box_iso": 100}, "development": {"time_scale": 2.0}}}

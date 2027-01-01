@@ -10,7 +10,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -233,6 +233,8 @@ class BatchPage(QWidget):
         self.thumb_pool.setMaxThreadCount(THREADS)
         self.thumb_token = CancelToken()
         self._unread = 0  # thumbnails
+        self._rows: dict[Path, QTreeWidgetItem] = {}  # by image
+        self._recount = QTimer(self, singleShot=True, interval=50, timeout=self._count)  # not once per thumbnail
         self.thumb_signals = StripSignals()
         self.thumb_signals.done.connect(self._thumb)
         self.pool = QThreadPool(self)
@@ -276,13 +278,14 @@ class BatchPage(QWidget):
                 if self.token is not None:
                     it.setText(2, "Not in this export")  # it has its list already
                 self.list.addTopLevelItem(it)
+                self._rows[p] = it
                 self._unread += 1
                 self.thumb_pool.start(ThumbJob(p, self.thumb_token, self.thumb_signals))
         self.status.setText(HINT if found else "No RAW files in that folder, add other images with “Add images…”")
         self.refresh()
 
     def _thumb(self, _token: CancelToken, path: Path, img: QImage | None) -> None:
-        it = next((it for it in map(self.list.topLevelItem, range(self.list.topLevelItemCount())) if it.data(0, PATH) == path), None)
+        it = self._rows.get(path)
         if it is not None and img is not None:
             pic = QPixmap(self._blank)
             small = QPixmap.fromImage(img).scaled(pic.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
@@ -291,7 +294,8 @@ class BatchPage(QWidget):
             p.end()
             it.setIcon(0, QIcon(pic))
         self._unread -= 1
-        self._count()
+        if not self._recount.isActive():
+            self._recount.start()
 
     def _count(self) -> None:
         """How many there are, by state and result, and how many thumbnails are missing."""
@@ -331,13 +335,10 @@ class BatchPage(QWidget):
         self.export_box.setEnabled(idle and some)
 
     def _show(self, item: batch.Item) -> None:
-        for i in range(self.list.topLevelItemCount()):
-            it = self.list.topLevelItem(i)
-            if it.data(0, PATH) == item.image:
-                it.setText(2, f"{item.status}: {item.message}" if item.message else item.status)
-                it.setToolTip(2, item.message)
-                it.setData(0, RESULT, item.status)
-        self._count()
+        if (it := self._rows.get(item.image)) is not None:
+            it.setText(2, f"{item.status}: {item.message}" if item.message else item.status)
+            it.setToolTip(2, item.message)
+            it.setData(0, RESULT, item.status)
 
     def _clear_results(self) -> None:
         for i in range(self.list.topLevelItemCount()):
@@ -348,6 +349,7 @@ class BatchPage(QWidget):
     def _remove(self) -> None:
         for it in self.list.selectedItems():
             self.list.takeTopLevelItem(self.list.indexOfTopLevelItem(it))
+            del self._rows[it.data(0, PATH)]
         if not self.images():
             self.status.setText(EMPTY)
         self._count()
@@ -437,6 +439,7 @@ class BatchPage(QWidget):
         self._advance(1000 * n)  # the next one may be on its way already
         self._time.finish(n, item.status, time.monotonic())
         self._show(item)
+        self._count()
 
     def _advance(self, to: int) -> None:
         self.bar.setValue(max(self.bar.value(), to))

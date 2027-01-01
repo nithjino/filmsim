@@ -103,6 +103,11 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Fixes after an audit of the code** (user, 2027-01-01). What was wrong is in `docs/limits.md` under "Solved".
+  - The placeholder renderer and its red badge are gone. The checks of the presets already stop everything that it was for: `select_renderer` raises an error if one gets past them.
+  - JPEGs and PNGs are converted to sRGB by their colour profile. Pillow can only convert 8 bits per colour, so TIFFs stay as they are and the line below the picture says so (`LinearImage.note`).
+  - Nothing in a preset file may stop the program. What can't be read is listed as broken, and a value of the wrong kind is an error of that preset alone.
+  - GitHub Actions runs the tests on macOS too.
 - **Work on the known limits** (user, 2026-12-31). What stays open is in `docs/limits.md`.
   - The groups of the preset lists close with a click on their heading or with the left and right arrow keys, and all at once from the right-click menu. All are open at first, and the program remembers the closed ones.
     A search or a filter lists every match, also those in closed groups. A closed group says "In use" if what is in use is in it.
@@ -249,7 +254,7 @@ the file is the history, by phase. Where they disagree, this section wins.
     paper's sheet is needed. Its curves are the paper's own, turned around (assumed). Very contrasty. The printer took unexposed paper for white, also in reversal; fixed.
   - *Paper negatives:* paper as film is simulated now. The film `paper-negative-multigrade` is Multigrade in the camera, in the *film* list on purpose: it is for taking pictures, while papers
     stay out of that list. ISO 6 and the metering are assumed. Prints from it always go through a scan, since an enlarger can't shine through paper.
-    Only film or paper without an emulsion layer still goes to the placeholder.
+    Only film or paper without an emulsion layer can't be simulated.
   - *Crystal Archive* (`crystal-archive-style`): dyes and sensitivities from the sheet, read by colour (`colours` in `tools/trace_datasheet.py`). Tones and the paper's speed are Endura's, and the notes say so.
     The sensitivity axis is read as logarithmic: same footnote as Fujifilm's film bulletins, and the layers' heights lie closer to Endura's; the curves' shapes don't settle it. Read as linear, the
     pictures look nearly the same. Foliage leans a little redder than on Endura.
@@ -873,7 +878,7 @@ Decided by the user: the graphics card is used through OpenCL only, so that NVID
   only keeps compiled loops for those; the first render on a computer compiles them (17 s here). Instructions: `docs/install.md`. The user tests Linux on a machine without a screen.
 - **Releases** (user, 2026-12-26): `do-windows-release.cmd` runs `tools/release_windows.py`: everything committed, ruff, all tests, then the package from a clean copy of the commit, with the commit in the zip's name.
   `filmsim-gui.exe --check` opens the packaged window unseen and waits for its first render. It doesn't tag or upload; there is no remote.
-- The old CUDA code is kept in `tools/opencl_prototype/` to compare with.
+- The old CUDA code, `tools/opencl_prototype/`, is in the git history, last in commit 41ac73e.
 
 ### Faster Monte Carlo grain, and the developed film is kept (user, 2026-12-24)
 
@@ -988,7 +993,7 @@ Confirmed with the user on 2026-12-21 (brief §2), before Phase 1 started.
   length). That's the §4.9 "length doesn't match the grid" error.
 - **`hits_to_develop` is an integer ≥ 0.** A value of 0 triggers the `< 1`
   warning.
-- **Placeholder exposure mapping.** The placeholder maps linear scene value
+- (Removed 2027-01-01, with the placeholder renderer.) **Placeholder exposure mapping.** The placeholder maps linear scene value
   `v` to `log10 H = log10(v / 0.18) + log10(8 / box_iso)`. Mid-grey sits about
   one decade above the ISO speed point. This is only so that target curves are
   drawn in plausible logH units. It is not physics.

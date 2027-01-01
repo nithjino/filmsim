@@ -118,7 +118,8 @@ def different(a, b, where=...) -> float:
     return float((a != b).any(-1)[where].mean())
 
 
-LIMIT = dict.fromkeys(SCENES, 0.0005) | {"clipped": 0.004}  # share of pixels; on a smooth slope the last digit decides more often
+ROUNDS = 4 if sys.platform == "linux" else 1  # LibRaw in rawpy's package for Linux rounds more pixels otherwise than those for macOS and Windows
+LIMIT = {n: ROUNDS * (0.004 if n == "clipped" else 0.0005) for n in SCENES}  # share of pixels; on a smooth slope the last digit decides more often
 
 
 @pytest.mark.parametrize("kind", KINDS)

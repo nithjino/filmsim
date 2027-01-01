@@ -26,8 +26,6 @@ from ..widgets.form import FieldEditor, Fold, ModelForm, section_label
 from ..widgets.lens_picker import LensPicker
 from .common import RefCombo, refresh_tree
 
-WB_FIELDS = ("white_balance", "custom_wb", "wb_temperature_k", "wb_tint", "wb_red_ev", "wb_blue_ev", "daylight_filter")
-
 
 class InputPanel(QWidget):
     """The Basic tab: what most photos need is always in view, the rest is folded away."""

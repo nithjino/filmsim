@@ -308,9 +308,7 @@ def _scan_greys(development="c41-standard", hold=False, session="session-example
     dev = lib.resolve(development).model.model_dump()
     rs.development = Development.model_validate({**dev, **changes})
     lin = np.repeat(np.array([0.004, 0.18, 0.4], np.float32), 40)[None, :, None] * np.ones((40, 1, 3), np.float32)
-    r, why = select_renderer(rs, lib.curve_roots)
-    assert not why
-    out = r.render(rs, LinearImage(lin, np.zeros(lin.shape[:2], bool)), None, 1.0, CancelToken()).data
+    out = select_renderer(rs, lib.curve_roots).render(rs, LinearImage(lin, np.zeros(lin.shape[:2], bool)), None, 1.0, CancelToken()).data
     return np.array([out[:, 40 * i + 5 : 40 * i + 35].mean(axis=(0, 1)) for i in range(3)])
 
 

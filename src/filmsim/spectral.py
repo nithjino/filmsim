@@ -40,7 +40,7 @@ def read_curve_csv(path: Path, column: str) -> tuple[np.ndarray, np.ndarray]:
     try:
         with open(path, newline="", encoding="utf-8-sig") as fh:
             rows = list(csv.reader(fh))
-    except OSError as e:
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
         raise CurveFileError(f"cannot read {path}: {e}") from e
     if not rows:
         raise CurveFileError(f"{path} is empty")

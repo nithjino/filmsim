@@ -38,13 +38,11 @@ class _Job(QRunnable):
         self.roots, self.token, self.signals = roots, token, signals
 
     def run(self) -> None:
-        pic = None
         try:
             parallel.limit_here()
             self.token.check()
-            renderer, why = select_renderer(self.rs, self.roots)
-            if not why:  # a placeholder would pass for the film here
-                pic = to_qimage(renderer.render(self.rs, self.image, None, LONG_EDGE / max(self.image.full_hw), self.token).data)
+            out = select_renderer(self.rs, self.roots).render(self.rs, self.image, None, LONG_EDGE / max(self.image.full_hw), self.token)
+            pic = to_qimage(out.data)
             self.token.check()
             self.signals.done.emit(self.preset_id, self.recipe, pic)
         except Cancelled:

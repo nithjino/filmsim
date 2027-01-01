@@ -2,11 +2,9 @@
 
 Every scalar field carries its unit, hard limits (validation), soft limits
 (slider range), step and description (tooltip) in the schema itself, so the GUI
-can generate forms from the models.  ``preview=False`` marks a field that no
-renderer uses yet, neither the simulation nor the placeholder
-("no preview effect yet").  Descriptive fields (names, notes, labels) are not
-marked: they are not meant to have an effect.  Some fields only act in one of them, e.g.
-developer exhaustion only in the simulation.
+can generate forms from the models.  ``preview=False`` marks a field that the
+simulation doesn't use yet ("no preview effect yet").  Descriptive fields (names, notes, labels) are not
+marked: they are not meant to have an effect.
 """
 
 from __future__ import annotations

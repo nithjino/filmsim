@@ -273,7 +273,7 @@ def _old_look(data: dict) -> str | None:
 def state(image: Path) -> tuple[str, tuple[str, str | None] | None]:
     """(state, None).  For an older sidecar also (its preset, its look), to compare with ``preset_look``."""
     try:
-        data = jsonio.loads(patiently(lambda: sidecar_path(image).read_text(encoding="utf-8")))
+        data = jsonio.loads(patiently(lambda: sidecar_path(image).read_text(encoding="utf-8-sig")))
     except FileNotFoundError:
         return UNOPENED, None
     except (OSError, ValueError):

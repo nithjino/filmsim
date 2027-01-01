@@ -282,9 +282,9 @@ def modes(monkeypatch):
         def render(self, rs, img, *a, **k):
             seen.append(rs.session.render.grain)
             scales.append(a[1])
-            return DisplayImage(data=np.zeros((4, 4, 3), np.float32), before=None, clipped=None, before_clipped=None, placeholder=False, note="")
+            return DisplayImage(data=np.zeros((4, 4, 3), np.float32), before=None, clipped=None, before_clipped=None, note="")
 
-    monkeypatch.setattr(physical, "select_renderer", lambda rs, roots: (Quick(), ""))
+    monkeypatch.setattr(physical, "select_renderer", lambda rs, roots: Quick())
     return seen
 
 

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import struct
+import zlib
+
 import numpy as np
 import pytest
 import tifffile
 from PIL import Image
 
-from filmsim.io.raw import ImageLoadError, load_image, srgb_to_linear
+from filmsim.io.export import save_image
+from filmsim.io.raw import ImageLoadError, linear_to_srgb, load_image, srgb_to_linear
 
 
 def _ramp(h=40, w=60):
@@ -72,3 +76,57 @@ def test_save_image_formats(tmp_path):
     assert t.dtype == np.uint16 and t.shape == (30, 40, 3)
     with pytest.raises(ExportError):
         save_image(tmp_path / "a.webp", rgb)
+
+
+def _mean(p):
+    return linear_to_srgb(load_image(p).data).mean(axis=(0, 1))
+
+
+def test_a_turned_jpeg_opens_upright(tmp_path):
+    exif = Image.Exif()
+    exif[274] = 6  # turn it clockwise
+    a = np.zeros((40, 60, 3), np.uint8)
+    a[:, :30] = 255  # left, which becomes the top
+    Image.fromarray(a).save(tmp_path / "a.jpg", exif=exif)
+    tifffile.imwrite(tmp_path / "a.tif", a, photometric="rgb", extratags=[(274, "H", 1, 6, True)])
+    for n in ("a.jpg", "a.tif"):
+        d = load_image(tmp_path / n).data
+        assert d.shape == (60, 40, 3) and d[:25].min() > 0.9 and d[35:].max() < 0.1
+
+
+def test_16_bit_pngs(tmp_path):
+    Image.fromarray(np.full((40, 60), 20000, np.uint16)).save(tmp_path / "grey.png")
+    assert load_image(tmp_path / "grey.png").note == "" and _mean(tmp_path / "grey.png") == pytest.approx([20000 / 65535] * 3, abs=1e-3)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\0" + r.tobytes() for r in np.full((4, 8, 3), 20000, ">u2"))
+    (tmp_path / "colour.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 4, 16, 2, 0, 0, 0))
+                                          + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    assert "8 of its 16 bits" in load_image(tmp_path / "colour.png").note
+
+
+@pytest.mark.parametrize("how", ["planes", "pages", "transparent grey"])
+def test_tiff_layouts(tmp_path, how):
+    p, want = tmp_path / "a.tif", [0.2, 0.4, 0.6]
+    a = np.broadcast_to(np.uint16(np.multiply(want, 65535)), (40, 60, 3))
+    if how == "planes":
+        tifffile.imwrite(p, np.moveaxis(a, -1, 0), photometric="rgb", planarconfig="separate")
+    elif how == "pages":
+        tifffile.imwrite(p, np.stack([a, a // 2]), photometric="rgb")
+    else:
+        tifffile.imwrite(p, a[..., :2], photometric="minisblack", extrasamples=["unassalpha"])
+        want = [0.2] * 3
+    assert load_image(p).data.shape == (40, 60, 3) and _mean(p) == pytest.approx(want, abs=1e-3)
+
+
+@pytest.mark.parametrize("ext", ["png", "jpg", "tif"])
+def test_an_embedded_colour_profile(tmp_path, ext):
+    rgb = np.broadcast_to(np.float32([0.8, 0.3, 0.2]), (40, 60, 3))
+    p = save_image(tmp_path / f"a.{ext}", rgb, colourspace="Display P3")
+    if ext == "tif":  # not converted, but said
+        assert "Display P3" in load_image(p).note
+    else:
+        assert _mean(p) == pytest.approx([0.8, 0.3, 0.2], abs=0.01) and load_image(p).note == ""
+    assert load_image(save_image(tmp_path / f"b.{ext}", rgb)).note == ""

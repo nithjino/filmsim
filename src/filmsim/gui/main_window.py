@@ -831,8 +831,10 @@ class MainWindow(QMainWindow):
                 ";;".join(EXPORT_FILTERS.values()), EXPORT_FILTERS[settings.export().format])
             if not path:
                 return
-            if not Path(path).suffix:
+            if Path(path).suffix.lower() not in batch.EXPORT_FORMATS:
                 path += "." + next((ext for ext, f in EXPORT_FILTERS.items() if f == flt), settings.export().format)
+                if Path(path).exists() and QMessageBox.question(self, "Export", f"{Path(path).name} already exists, replace it?") != QMessageBox.StandardButton.Yes:
+                    return  # the file dialog asked about another name
         image = self.doc.session_entry.image
         if image is not None and batch.same_file(Path(path), image):
             QMessageBox.warning(self, "Export", "The export would replace the image itself, choose another name")

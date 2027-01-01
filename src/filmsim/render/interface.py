@@ -104,6 +104,7 @@ class LinearImage:
     wb_gains: tuple[float, float, float] = (1.0, 1.0, 1.0)
     wb_from_xyz: np.ndarray | None = None
     camera_to_srgb: np.ndarray | None = None  # RAWs: the matrix that made ``data`` from camera RGB
+    note: str = ""  # what the user should know about how the file was read
 
     # the last preview's input (settings, ``FilmInput``): most edits leave it alone
     prepared: tuple | None = field(default=None, repr=False, compare=False)
@@ -129,7 +130,6 @@ class DisplayImage:
     before: np.ndarray | None = None  # unprocessed input at the same scale
     clipped: np.ndarray | None = None  # saturated photosites, aligned with ``data``
     before_clipped: np.ndarray | None = None  # the same, aligned with ``before``
-    placeholder: bool = True
     note: str = ""
     screen: tuple | None = None  # ``data`` and ``before`` as Qt pictures, if already made
     levels: np.ndarray | None = None  # histogram of ``data``: (red, green, blue) × 256

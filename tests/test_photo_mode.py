@@ -60,11 +60,11 @@ def test_each_film_in_view_gets_a_picture_of_the_photo(win, photo, qtbot):  # no
     films = b.films_in_view()
     assert len({b.pictures[p].size().toTuple() for p in films if b.pictures[p] is not None}) == 1
     before = {p: b.pictures[p] for p in films}
-    count = len(made._kept)
     other = next(p for p in films if p not in b.in_use())
     win.use_preset("stock", other)
     qtbot.waitUntil(lambda: win.renderer._film == win.library.get(other).name and ready(), timeout=60000)
-    assert all(b.pictures[p] is before[p] for p in films) and len(made._kept) == count  # the same pictures: another film changes none
+    assert all(b.pictures[p] is before[p] for p in films)  # the same pictures: another film changes none
+    assert len(made._kept) == len({*films, *b.films_in_view()})  # one more may have come into view
     set_spin(field(win, "session", ("input", "exposure_offset_ev")), -3.0)
     qtbot.waitUntil(lambda: ready() and all(b.pictures[p] is not before[p] for p in films), timeout=60000)
     a, c = (x[films[-1]].pixelColor(40, 20).lightness() for x in (before, b.pictures))

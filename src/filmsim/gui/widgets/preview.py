@@ -19,7 +19,6 @@ from ... import fast, parallel
 from ...render.clipping import too_bright, too_dark
 from .. import theme
 
-BADGE = "PLACEHOLDER RENDER"
 PLAIN_NOTE = "Image without exposure, tone and film"
 WHEEL_ZOOM = 2 ** (1 / 8)  # per wheel notch: eight notches double the size
 PROGRESS_AFTER_MS = 250  # shorter work shows no progress bar, it would only flicker
@@ -77,7 +76,6 @@ class PreviewCanvas(QWidget):
         self._clip_made: tuple = (None, None, (0.0, 0.0, 0.0))
         self.message = "No image yet"
         self.note = ""
-        self.placeholder = True
         self.fit = True
         self.zoom = 1.0
         self.pan = QPointF(0, 0)
@@ -91,10 +89,9 @@ class PreviewCanvas(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
     def set_result(self, after: np.ndarray, before: np.ndarray | None, clipped: np.ndarray | None,
-                   placeholder: bool = True, note: str = "", before_clipped: np.ndarray | None = None, screen: tuple | None = None) -> None:
+                   note: str = "", before_clipped: np.ndarray | None = None, screen: tuple | None = None) -> None:
         self.after, self.before = screen or (to_qimage(after), to_qimage(before) if before is not None else None)
         self._clip_from = after, clipped, before, before_clipped
-        self.placeholder = placeholder
         self.note = note
         self.message = ""
         if self.fit:  # the size may be another one
@@ -200,19 +197,13 @@ class PreviewCanvas(QWidget):
                 p.fillRect(p.boundingRect(self.rect().adjusted(20, 20, -20, -20), flags, self.message).adjusted(-10, -6, 10, 6), QColor(20, 20, 20, 200))
             p.setPen(QColor(220, 220, 220))
             p.drawText(self.rect().adjusted(20, 20, -20, -20), flags, self.message)
-        # badge: red and always shown over placeholder output; neutral over simulation output
-        if self.after is not None:
-            placeholder = self.placeholder and self.plain is None
-            f = QFont(self.font())
-            f.setBold(placeholder)
-            f.setPointSizeF(f.pointSizeF() + (1 if placeholder else 0))
-            p.setFont(f)
-            text = (BADGE + (f" · {self.note}" if self.note else "")) if placeholder else PLAIN_NOTE if self.plain is not None else self.note
+        if self.after is not None:  # what the picture is made with
+            text = PLAIN_NOTE if self.plain is not None else self.note
             if text:
                 text = p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, self.width() - 40)
                 br = p.fontMetrics().boundingRect(text)
                 box = QRectF(10, 10, min(br.width() + 20, self.width() - 20), br.height() + 10)
-                p.fillRect(box, QColor(200, 30, 30, 220) if placeholder else QColor(20, 20, 20, 170))
+                p.fillRect(box, QColor(20, 20, 20, 170))
                 p.setPen(QColor("white"))
                 p.drawText(box, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine, text)
         if self.show_clipped and self.after is not None:
@@ -430,7 +421,7 @@ class PreviewPane(QWidget):
 
     def set_result(self, out) -> None:
         """Show a render (``DisplayImage``)."""
-        self.canvas.set_result(out.data, out.before, out.clipped, out.placeholder, out.note, out.before_clipped, out.screen)
+        self.canvas.set_result(out.data, out.before, out.clipped, out.note, out.before_clipped, out.screen)
         h, w = out.data.shape[:2]
         self.info.setText(f"preview {w}×{h}")
 

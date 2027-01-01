@@ -32,7 +32,6 @@ from ..schema.models import FILM_FORMATS, FilmFormat
 
 MERGE_WINDOW_S = 2.0
 OVERRIDE_KINDS = ("stock", "development", "output")
-KINDS = ("session", "stock", "development", "output", "paper_stock", "paper_development")
 
 
 class SnapshotCommand(QUndoCommand):

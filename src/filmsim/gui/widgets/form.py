@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
-    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -481,7 +480,7 @@ class FieldEditor(QWidget):
         self.setAutoFillBackground(True)
         self.setStyleSheet("FieldEditor { background: rgba(255, 190, 40, 130); }")
         self.editor.setFocus()
-        QTimer.singleShot(1200, lambda: self.setStyleSheet(""))
+        QTimer.singleShot(1200, self, lambda: self.setStyleSheet(""))  # not if it is gone by then
 
 
 class ModelForm(QWidget):
@@ -582,13 +581,6 @@ def section_label(text: str, no_preview: bool = False) -> QWidget:
         hl.addWidget(no_preview_label())
     hl.addStretch(1)
     return w
-
-
-def hline() -> QFrame:
-    f = QFrame()
-    f.setFrameShape(QFrame.Shape.HLine)
-    f.setFrameShadow(QFrame.Shadow.Sunken)
-    return f
 
 
 def grid() -> QGridLayout:

@@ -25,7 +25,6 @@ KM = 683.0  # lm/W, maximum luminous efficacy
 
 SRGB_PRIMARIES = ((0.64, 0.33), (0.30, 0.60), (0.15, 0.06))
 ILLUMINANT_CCT = 6504.0  # D65
-DAYLIGHT_FROM_K = 4000.0  # the CIE's daylight formula starts here
 # CIE daylight components S0, S1, S2 (CIE 015), 380 to 780 nm in steps of 5
 DAYLIGHT_NM = np.arange(380.0, 781.0, 5.0)
 DAYLIGHT = np.array([

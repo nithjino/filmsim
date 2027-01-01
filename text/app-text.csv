@@ -183,7 +183,7 @@ preset notes,output: print-ra4-neutral,Print on Endura Premier with neutral filt
 preset notes,output: print-ra4-reversal,Slide printed directly on Endura Premier: high contrast. For less contrast use print-ra4-neutral,,print-ra4-reversal
 preset notes,output: print-salt,Contact print on salt-paper,,print-salt
 preset notes,sessions: session-bw-example,B&W example,,session-bw-example
-tooltip,schema/fields.py line 109,{model_cls.__name__} has no field {key!r},,t884db20a
+tooltip,schema/fields.py line 107,{model_cls.__name__} has no field {key!r},,t884db20a
 tooltip,Band.peak_nm,"Band centre wavelength, within the spectral grid (380–780 nm)",,t8ad0e016
 tooltip,Band.fwhm_nm,"Full width at half maximum: at least the grid step (5 nm), at most the grid span (400 nm).",,t4ee1b544
 tooltip,Band.gain,Peak height of this band,,t7e7642ae
@@ -418,40 +418,40 @@ On = their adjustments are lost",,tbb9ed290
 app,gui/batch_page.py line 193,2. Export with their own settings,,t5fea480c
 app,gui/batch_page.py line 215,Replace existing pictures,,tfe5ade67
 app,gui/batch_page.py line 217,"Size and grain are for this export only, the images keep their own settings",,tcde953e2
-app,gui/batch_page.py line 277,Not in this export,,tebf8f0ac
-app,gui/batch_page.py line 281,"No RAW files in that folder, add other images with “Add images…”",,t4df93ea7
-app,gui/batch_page.py line 299,{len(found)} photo{('' if len(found) == 1 else 's')},,t76b53043
-app,gui/batch_page.py line 300,with unreadable settings,,t0ed4fa8c
-app,gui/batch_page.py line 304,reading {self._unread} thumbnail{('' if self._unread == 1 else 's')},,t189775f5
-app,gui/batch_page.py line 363,Add the RAW files from a folder,,t0e885202
-app,gui/batch_page.py line 385,"The open image could not be saved, nothing was changed",,tb1cee79d
-app,gui/batch_page.py line 388,get the preset {preset},,t56327819
-app,gui/batch_page.py line 389,"Cancelled, nothing was changed",,tcb6a3e9f
-app,gui/batch_page.py line 395,could not write its settings,,t558c996a
-app,gui/batch_page.py line 403,Settings: {rep.summary()}; double-click an image to adjust it,,td7cebf13
-app,gui/batch_page.py line 423,Exporting {len(images)} images,,t0230b848
-app,gui/batch_page.py line 446,"Batch: {100 * self.bar.value() // max(self.bar.maximum(), 1)}%",,ta9a7d55e
-app,gui/batch_page.py line 455,Exporting image {self._current} of {self.bar.maximum() // 1000}: {STEPS[step]}{left},,t0a1a0e1c
-app,gui/batch_page.py line 476,"A batch export is still running, stop exporting and close now?",,t1018613f
-app,gui/document.py line 184,"Reset {preset_id}, can be undone",,t4d12cc9c
-app,gui/document.py line 190,"Set {'.'.join(map(str, path))}",,td76d105a
-app,gui/document.py line 217,", edits to the previous {' and '.join(lost)} were dropped",,t7d0c2c8f
-app,gui/document.py line 218,Loaded {preset_id}{brought}{gone}; can be undone,,te70e5467
-app,gui/document.py line 317,{('Reset to' if same else 'Apply')} {preset_id},,t52bcd66c
-app,gui/document.py line 323,"{('Reset' if same else 'Applied')} {preset_id}{(' on' if same else ' to')} {entry.image.name}, can be undone",,t51fb8116
-app,gui/document.py line 342,"Reset {preset_id} to its saved values, can be undone",,t3f130c08
-app,gui/document.py line 419, (built-in: save it under a new id),,t5c3b9eae
-app,gui/document.py line 419,Edits change preset '{pid}' itself,,t7e89cfa4
-app,gui/document.py line 420,"Edits stay with this image or session, on top of '{pid}'",,t3b2fa465
-app,gui/document.py line 422,. The preset has changed since this copy was made; apply it again to update to newer values,,t5746a512
-app,gui/document.py line 423,. The preset no longer exists; current settings remain unchanged,,t78546646
-app,gui/document.py line 485,Set {self.kind} {_fmt_path(path)},,t2e636a4f
-app,gui/document.py line 492,Reset {_fmt_path(path)} to parent,,t336b2e83
+app,gui/batch_page.py line 279,Not in this export,,tebf8f0ac
+app,gui/batch_page.py line 284,"No RAW files in that folder, add other images with “Add images…”",,t4df93ea7
+app,gui/batch_page.py line 303,{len(found)} photo{('' if len(found) == 1 else 's')},,t76b53043
+app,gui/batch_page.py line 304,with unreadable settings,,t0ed4fa8c
+app,gui/batch_page.py line 308,reading {self._unread} thumbnail{('' if self._unread == 1 else 's')},,t189775f5
+app,gui/batch_page.py line 365,Add the RAW files from a folder,,t0e885202
+app,gui/batch_page.py line 387,"The open image could not be saved, nothing was changed",,tb1cee79d
+app,gui/batch_page.py line 390,get the preset {preset},,t56327819
+app,gui/batch_page.py line 391,"Cancelled, nothing was changed",,tcb6a3e9f
+app,gui/batch_page.py line 397,could not write its settings,,t558c996a
+app,gui/batch_page.py line 405,Settings: {rep.summary()}; double-click an image to adjust it,,td7cebf13
+app,gui/batch_page.py line 425,Exporting {len(images)} images,,t0230b848
+app,gui/batch_page.py line 449,"Batch: {100 * self.bar.value() // max(self.bar.maximum(), 1)}%",,ta9a7d55e
+app,gui/batch_page.py line 458,Exporting image {self._current} of {self.bar.maximum() // 1000}: {STEPS[step]}{left},,t0a1a0e1c
+app,gui/batch_page.py line 479,"A batch export is still running, stop exporting and close now?",,t1018613f
+app,gui/document.py line 183,"Reset {preset_id}, can be undone",,t4d12cc9c
+app,gui/document.py line 189,"Set {'.'.join(map(str, path))}",,td76d105a
+app,gui/document.py line 216,", edits to the previous {' and '.join(lost)} were dropped",,t7d0c2c8f
+app,gui/document.py line 217,Loaded {preset_id}{brought}{gone}; can be undone,,te70e5467
+app,gui/document.py line 316,{('Reset to' if same else 'Apply')} {preset_id},,t52bcd66c
+app,gui/document.py line 322,"{('Reset' if same else 'Applied')} {preset_id}{(' on' if same else ' to')} {entry.image.name}, can be undone",,t51fb8116
+app,gui/document.py line 341,"Reset {preset_id} to its saved values, can be undone",,t3f130c08
+app,gui/document.py line 418, (built-in: save it under a new id),,t5c3b9eae
+app,gui/document.py line 418,Edits change preset '{pid}' itself,,t7e89cfa4
+app,gui/document.py line 419,"Edits stay with this image or session, on top of '{pid}'",,t3b2fa465
+app,gui/document.py line 421,. The preset has changed since this copy was made; apply it again to update to newer values,,t5746a512
+app,gui/document.py line 422,. The preset no longer exists; current settings remain unchanged,,t78546646
+app,gui/document.py line 484,Set {self.kind} {_fmt_path(path)},,t2e636a4f
+app,gui/document.py line 491,Reset {_fmt_path(path)} to parent,,t336b2e83
 app,gui/export_window.py line 55,"Stop this export, the ones waiting are still done",,ta05ce627
 app,gui/export_window.py line 58,"Exports go on, click the progress in the status bar to see this window again",,tfc637963
 app,gui/export_window.py line 90,{n} more waiting,,tcc4a7410
 app,gui/export_window.py line 99,"Export: {self.bar.value() // 10}%{(f', {n} more waiting' if n > 0 else '')}",,t858d10dd
-app,gui/film_pictures.py line 53,background job failed,,te817a3a0
+app,gui/film_pictures.py line 51,background job failed,,te817a3a0
 app,gui/main_window.py line 76,Choose a film and adjust the open image,,t7db1bed8
 app,gui/main_window.py line 77,Give many images a preset and export them,,ta2d5d817
 app,gui/main_window.py line 78,"Change the film itself, layer by layer",,t0749108a
@@ -501,39 +501,40 @@ app,gui/main_window.py line 751,Settings of {e.image.name} copied: {rep.summary(
 app,gui/main_window.py line 787,Could not save {e.path}: {ex},,t41acc56f
 app,gui/main_window.py line 795,Edits not saved,,t5e41971e
 app,gui/main_window.py line 795,"{self.doc.session_entry.path} could not be written, leave the image and lose its latest edits?",,t4a60fe53
-app,gui/main_window.py line 838,"The export would replace the image itself, choose another name",,teaf367bd
-app,gui/main_window.py line 847,", Monte Carlo grain takes ",,tf3953c49
-app,gui/main_window.py line 847,a few minutes,,ta2895197
-app,gui/main_window.py line 847,hours without the GPU (see Edit > Preferences),,t138efc5d
-app,gui/main_window.py line 848,Rendering {Path(path).name} at {size}x{slow},,t9e33b238
-app,gui/main_window.py line 866,"An export is still running, stop exporting and close now?",,tb335a42e
-app,gui/main_window.py line 872,"{msg}
+app,gui/main_window.py line 836,"{Path(path).name} already exists, replace it?",,t631c4806
+app,gui/main_window.py line 840,"The export would replace the image itself, choose another name",,teaf367bd
+app,gui/main_window.py line 849,", Monte Carlo grain takes ",,tf3953c49
+app,gui/main_window.py line 849,a few minutes,,ta2895197
+app,gui/main_window.py line 849,hours without the GPU (see Edit > Preferences),,t138efc5d
+app,gui/main_window.py line 850,Rendering {Path(path).name} at {size}x{slow},,t9e33b238
+app,gui/main_window.py line 868,"An export is still running, stop exporting and close now?",,tb335a42e
+app,gui/main_window.py line 874,"{msg}
 
 Refresh the preview to try again",,tfb40e701
-app,gui/main_window.py line 914,Preparing the test chart,,t265dcb5b
-app,gui/main_window.py line 958,Print on {preset_id},,ta370e180
-app,gui/main_window.py line 969,Print on {paper},,ta21b6400
-app,gui/main_window.py line 977,"The output is now a print ({output}), can be undone",,t27250030
-app,gui/main_window.py line 992,"The current session has unsaved changes, switch anyway?",,t20209950
-app,gui/main_window.py line 996,"Reset the session to its last saved state, including the image and presets? Can be undone",,t55965208
-app,gui/main_window.py line 1009,Not a session preset,,t266bdd4a
-app,gui/main_window.py line 1014,A preset with id {e.id!r} is already loaded,,t5ea5d05e
-app,gui/main_window.py line 1033,"filmsim {log.version()}
+app,gui/main_window.py line 916,Preparing the test chart,,t265dcb5b
+app,gui/main_window.py line 960,Print on {preset_id},,ta370e180
+app,gui/main_window.py line 971,Print on {paper},,ta21b6400
+app,gui/main_window.py line 979,"The output is now a print ({output}), can be undone",,t27250030
+app,gui/main_window.py line 994,"The current session has unsaved changes, switch anyway?",,t20209950
+app,gui/main_window.py line 998,"Reset the session to its last saved state, including the image and presets? Can be undone",,t55965208
+app,gui/main_window.py line 1011,Not a session preset,,t266bdd4a
+app,gui/main_window.py line 1016,A preset with id {e.id!r} is already loaded,,t5ea5d05e
+app,gui/main_window.py line 1035,"filmsim {log.version()}
 
 Film emulsion simulator for camera RAW files. MIT licence.",,t61bbcde8
-app,gui/main_window.py line 1038,Save or undo your changes first,,t89cd31f9
-app,gui/main_window.py line 1080,"{e.id!r} has {len(errs)} error(s); fix them first
+app,gui/main_window.py line 1040,Save or undo your changes first,,t89cd31f9
+app,gui/main_window.py line 1082,"{e.id!r} has {len(errs)} error(s); fix them first
 
 ",,t28551ca2
-app,gui/main_window.py line 1085,Save built-in {e.id!r} as,,tc3551bec
-app,gui/main_window.py line 1132,Fix the session's errors first,,t86e8ceac
-app,gui/main_window.py line 1141,Saved session preset {pid}. {e.image.name} keeps its own edits,,t553d6c13
-app,gui/main_window.py line 1148,"The stock, development and output are unchanged presets",,tfe8726a6
-app,gui/main_window.py line 1155,Save this {kind} (from {parent!r}) as a new preset,,t9af646fc
-app,gui/main_window.py line 1168,"The overrides have errors:
+app,gui/main_window.py line 1087,Save built-in {e.id!r} as,,tc3551bec
+app,gui/main_window.py line 1134,Fix the session's errors first,,t86e8ceac
+app,gui/main_window.py line 1143,Saved session preset {pid}. {e.image.name} keeps its own edits,,t553d6c13
+app,gui/main_window.py line 1150,"The stock, development and output are unchanged presets",,tfe8726a6
+app,gui/main_window.py line 1157,Save this {kind} (from {parent!r}) as a new preset,,t9af646fc
+app,gui/main_window.py line 1170,"The overrides have errors:
 ",,te6bba164
-app,gui/main_window.py line 1181,Overrides > preset {pid},,tdea975d6
-app,gui/main_window.py line 1260,Save changes before closing?,,tb952c472
+app,gui/main_window.py line 1183,Overrides > preset {pid},,tdea975d6
+app,gui/main_window.py line 1262,Save changes before closing?,,tb952c472
 app,gui/panels/common.py line 97,{cur} ({('only in this image' if held else 'missing')}),,t8b3f6396
 app,gui/panels/common.py line 108,Choose {self.ptype} {v},,te57d955a
 app,gui/panels/development.py line 29,match published curves,,t405f7d84
@@ -543,44 +544,44 @@ app,gui/panels/development.py line 50,"Developed {variation.describe_time(stock,
 app,gui/panels/development.py line 68,No valid stock selected,,t7948e93e
 app,gui/panels/development.py line 70,{lid} (not in stock!),,ta1b719ba
 app,gui/panels/development.py line 86,". Any developer still works, by the general model",,t29a5bf4b
-app,gui/panels/input.py line 42,The development in use is not one of this film's own,,t3c968be1
-app,gui/panels/input.py line 47,Exposure and tone,,t11401667
-app,gui/panels/input.py line 63,camera SSF file,,t21c064e3
-app,gui/panels/input.py line 71,"Noise, highlights and infrared",,t1c924407
-app,gui/panels/input.py line 72,Colour to spectrum,,t92d8022f
-app,gui/panels/input.py line 80,CSV (*.csv);;All files (*),,t2ccc3766
-app,gui/panels/input.py line 80,Camera spectral sensitivity,,t4f0c792f
-app,gui/panels/input.py line 86,Set camera SSF,,tfa721f38
-app,gui/panels/input.py line 104,Use {self.doc.library.get(own).name} instead,,tbcb34cad
-app,gui/panels/input.py line 115,"Click the darkest part of the picture, sets shadows so that it becomes nearly black",,t4c7c2e98
-app,gui/panels/input.py line 116,"Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",,t341ee90a
-app,gui/panels/input.py line 117,"Click the brightest part of the picture, sets highlights so that it becomes white",,t8901e8bb
-app,gui/panels/input.py line 127,"{tip}, pressing Escape or right clicking to cancel",,t147226a5
-app,gui/panels/input.py line 143,Exposure offset is at its limit of {ev:+g} EV,,t88fcb987
-app,gui/panels/input.py line 153,"That spot is darker than mid-grey, pick a brighter one or pick the middle first",,t90b9bd6d
-app,gui/panels/input.py line 154,"That spot is brighter than mid-grey, pick a darker one or pick the middle first",,tde412219
-app,gui/panels/input.py line 159,"{key.capitalize()} is at its limit of {n:+g}, the {k} spot is still too {('dark' if (want > n) == (k == 'brightest') else 'bright')}",,tbb4c97a3
-app,gui/panels/input.py line 194,Choose a lens profile from a Lensfun database,,t440622f6
-app,gui/panels/input.py line 209,"Use the focal length and sensor width in metadata, turns on correction if it is off",,tea35ae67
-app,gui/panels/input.py line 243,No lens chosen,,t5f48fe6f
-app,gui/panels/input.py line 252,"Nothing corrected yet, choose a lens, or set k1 or k2",,t3cb63e52
-app,gui/panels/input.py line 258,Corrects {abs(d):.2%} {kind} at the corner,,tdad6c67e
-app,gui/panels/input.py line 269,"File: {name or 'unnamed lens'}, {focal:g} mm",,t4cb4e65a
-app,gui/panels/input.py line 269,No focal length in metadata,,tac73d7ce
-app,gui/panels/input.py line 270,Use {focal:g} mm,,t8aceaf79
-app,gui/panels/input.py line 290,Focal length from file,,t972296ed
-app,gui/panels/input.py line 324,"Click something in the picture that should be grey, pressing Escape or right clicking to cancel",,tb2f97dda
-app,gui/panels/input.py line 328,Set the temperature and tint of a light source,,t540240f3
-app,gui/panels/input.py line 333,{name} ({k:g} K),,t98730695
-app,gui/panels/input.py line 340,multipliers R G B,,te40547e3
-app,gui/panels/input.py line 342,Daylight on tungsten film,,t28affffa
-app,gui/panels/input.py line 353,Edit as temperature,,t316eaaa3
-app,gui/panels/input.py line 354,Convert the filter to temperature and tint,,td6009133
-app,gui/panels/input.py line 385,"Filter: red ×{r:.2f}, blue ×{b:.2f}, makes light of about {self.light[0]:.0f} K, tint {self.light[1]:+.0f}, neutral",,t31a9e9ee
-app,gui/panels/input.py line 406,Custom white balance,,tc221cba0
-app,gui/panels/input.py line 408,White balance {mode},,td2735d35
-app,gui/panels/input.py line 413,White balance for {self.sources.itemText(i)},,t530a2fd9
-app,gui/panels/input.py line 418,White balance as temperature,,tf561bead
+app,gui/panels/input.py line 40,The development in use is not one of this film's own,,t3c968be1
+app,gui/panels/input.py line 45,Exposure and tone,,t11401667
+app,gui/panels/input.py line 61,camera SSF file,,t21c064e3
+app,gui/panels/input.py line 69,"Noise, highlights and infrared",,t1c924407
+app,gui/panels/input.py line 70,Colour to spectrum,,t92d8022f
+app,gui/panels/input.py line 78,CSV (*.csv);;All files (*),,t2ccc3766
+app,gui/panels/input.py line 78,Camera spectral sensitivity,,t4f0c792f
+app,gui/panels/input.py line 84,Set camera SSF,,tfa721f38
+app,gui/panels/input.py line 102,Use {self.doc.library.get(own).name} instead,,tbcb34cad
+app,gui/panels/input.py line 113,"Click the darkest part of the picture, sets shadows so that it becomes nearly black",,t4c7c2e98
+app,gui/panels/input.py line 114,"Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",,t341ee90a
+app,gui/panels/input.py line 115,"Click the brightest part of the picture, sets highlights so that it becomes white",,t8901e8bb
+app,gui/panels/input.py line 125,"{tip}, pressing Escape or right clicking to cancel",,t147226a5
+app,gui/panels/input.py line 141,Exposure offset is at its limit of {ev:+g} EV,,t88fcb987
+app,gui/panels/input.py line 151,"That spot is darker than mid-grey, pick a brighter one or pick the middle first",,t90b9bd6d
+app,gui/panels/input.py line 152,"That spot is brighter than mid-grey, pick a darker one or pick the middle first",,tde412219
+app,gui/panels/input.py line 157,"{key.capitalize()} is at its limit of {n:+g}, the {k} spot is still too {('dark' if (want > n) == (k == 'brightest') else 'bright')}",,tbb4c97a3
+app,gui/panels/input.py line 192,Choose a lens profile from a Lensfun database,,t440622f6
+app,gui/panels/input.py line 207,"Use the focal length and sensor width in metadata, turns on correction if it is off",,tea35ae67
+app,gui/panels/input.py line 241,No lens chosen,,t5f48fe6f
+app,gui/panels/input.py line 250,"Nothing corrected yet, choose a lens, or set k1 or k2",,t3cb63e52
+app,gui/panels/input.py line 256,Corrects {abs(d):.2%} {kind} at the corner,,tdad6c67e
+app,gui/panels/input.py line 267,"File: {name or 'unnamed lens'}, {focal:g} mm",,t4cb4e65a
+app,gui/panels/input.py line 267,No focal length in metadata,,tac73d7ce
+app,gui/panels/input.py line 268,Use {focal:g} mm,,t8aceaf79
+app,gui/panels/input.py line 288,Focal length from file,,t972296ed
+app,gui/panels/input.py line 322,"Click something in the picture that should be grey, pressing Escape or right clicking to cancel",,tb2f97dda
+app,gui/panels/input.py line 326,Set the temperature and tint of a light source,,t540240f3
+app,gui/panels/input.py line 331,{name} ({k:g} K),,t98730695
+app,gui/panels/input.py line 338,multipliers R G B,,te40547e3
+app,gui/panels/input.py line 340,Daylight on tungsten film,,t28affffa
+app,gui/panels/input.py line 351,Edit as temperature,,t316eaaa3
+app,gui/panels/input.py line 352,Convert the filter to temperature and tint,,td6009133
+app,gui/panels/input.py line 383,"Filter: red ×{r:.2f}, blue ×{b:.2f}, makes light of about {self.light[0]:.0f} K, tint {self.light[1]:+.0f}, neutral",,t31a9e9ee
+app,gui/panels/input.py line 404,Custom white balance,,tc221cba0
+app,gui/panels/input.py line 406,White balance {mode},,td2735d35
+app,gui/panels/input.py line 411,White balance for {self.sources.itemText(i)},,t530a2fd9
+app,gui/panels/input.py line 416,White balance as temperature,,tf561bead
 app,gui/panels/output.py line 122,Output mode > {mode},,tca876d37
 app,gui/panels/output.py line 129,No valid output preset,,t96690922
 app,gui/panels/render.py line 35,"Monte Carlo draws every grain at the chosen resolution. Only exported images use it, as fast previews use analytic mode.",,tcbaab9e6
@@ -647,30 +648,28 @@ app,gui/preferences.py line 218,Could not save the preferences: {e},,t136fa734
 app,gui/render_controller.py line 50,This photo can't be read: ,,te3ee6c0a
 app,gui/render_controller.py line 110,No image: showing the built-in test chart,,t03c1e0ad
 app,gui/render_controller.py line 154,"{Path(path).name}: {fw}×{fh}, decoded at {('half' if half else 'full')} size",,ta402faf9
-app,gui/render_controller.py line 182,"{why}, so this is not a simulation",,t60beb4ed
-app,gui/render_controller.py line 192,background job failed,,t3abee369
-app,gui/render_controller.py line 193,render failed: {e},,t26932d26
-app,gui/render_controller.py line 251,Pick failed: {e},,t9f9dfe6d
-app,gui/render_controller.py line 271,Developing the grain,,ta3c55f7d
-app,gui/render_controller.py line 271,Exposing the film,,t95d164af
-app,gui/render_controller.py line 271,Opening the image,,tfd7f1c89
-app,gui/render_controller.py line 271,Preparing the film,,t5f52f4f0
-app,gui/render_controller.py line 283,", about {max(5, 5 * round(s / 5))} s left",,t63f56275
-app,gui/render_controller.py line 284,", about {round(s / 3600)} hours left",,tc8c7dbbc
-app,gui/render_controller.py line 284,", about {round(s / 60)} min left",,tfe7c8511
-app,gui/render_controller.py line 316, Placeholder render ({why}): not a simulation,,tb7065e82
-app,gui/render_controller.py line 317,Exported {Path(self.out_path).name} ({w}×{h}).{note},,te632af5f
-app,gui/render_controller.py line 319,Export of {Path(self.out_path).name} cancelled.,,t7711367c
-app,gui/render_controller.py line 322,Export of {Path(self.out_path).name} failed: {e},,tec4fc936
-app,gui/render_controller.py line 405,No preview yet,,tbbcbffb9
-app,gui/render_controller.py line 410,Showing the last preview,,t8f458b8c
-app,gui/render_controller.py line 482,"Rendering blocked: {len(errs)} error(s), click the notice in the status bar",,t51a56aa4
-app,gui/render_controller.py line 483,"Preview out of date, the settings have errors",,t2eda0124
-app,gui/render_controller.py line 503,"{Path(out_path).name} is still being exported, choose another name",,t9e0506b7
-app,gui/render_controller.py line 507,"Export blocked: {len(errs)} error(s), click the notice in the status bar",,tcd4f8b0b
-app,gui/render_controller.py line 540,"Preview failed, refresh to try again",,t5be3468e
-app,gui/render_controller.py line 540,The photo can't be read,,tef6ebd59
-app,gui/render_controller.py line 542,Preview up to date ({time.monotonic() - self._began:.1f} s),,td7eefcf3
+app,gui/render_controller.py line 189,background job failed,,t3abee369
+app,gui/render_controller.py line 190,render failed: {e},,t26932d26
+app,gui/render_controller.py line 248,Pick failed: {e},,t9f9dfe6d
+app,gui/render_controller.py line 268,Developing the grain,,ta3c55f7d
+app,gui/render_controller.py line 268,Exposing the film,,t95d164af
+app,gui/render_controller.py line 268,Opening the image,,tfd7f1c89
+app,gui/render_controller.py line 268,Preparing the film,,t5f52f4f0
+app,gui/render_controller.py line 280,", about {max(5, 5 * round(s / 5))} s left",,t63f56275
+app,gui/render_controller.py line 281,", about {round(s / 3600)} hours left",,tc8c7dbbc
+app,gui/render_controller.py line 281,", about {round(s / 60)} min left",,tfe7c8511
+app,gui/render_controller.py line 313,Exported {Path(self.out_path).name} ({w}×{h}).,,t8c2f2c38
+app,gui/render_controller.py line 315,Export of {Path(self.out_path).name} cancelled.,,t7711367c
+app,gui/render_controller.py line 318,Export of {Path(self.out_path).name} failed: {e},,tec4fc936
+app,gui/render_controller.py line 401,No preview yet,,tbbcbffb9
+app,gui/render_controller.py line 406,Showing the last preview,,t8f458b8c
+app,gui/render_controller.py line 478,"Rendering blocked: {len(errs)} error(s), click the notice in the status bar",,t51a56aa4
+app,gui/render_controller.py line 479,"Preview out of date, the settings have errors",,t2eda0124
+app,gui/render_controller.py line 499,"{Path(out_path).name} is still being exported, choose another name",,t9e0506b7
+app,gui/render_controller.py line 503,"Export blocked: {len(errs)} error(s), click the notice in the status bar",,tcd4f8b0b
+app,gui/render_controller.py line 536,"Preview failed, refresh to try again",,t5be3468e
+app,gui/render_controller.py line 536,The photo can't be read,,tef6ebd59
+app,gui/render_controller.py line 540,Preview up to date ({time.monotonic() - self._began:.1f} s){note},,tf81b8f56
 app,gui/widgets/coupler_matrix.py line 29,DIR coupler {frm} > {to},,t81ca691d
 app,gui/widgets/coupler_matrix.py line 49,Share of developed grains at which the coupler is mostly used up,,t2cb461b9
 app,gui/widgets/coupler_matrix.py line 50,runs out at,,t730f3e9e
@@ -696,15 +695,15 @@ app,gui/widgets/film_format.py line 38,"Full size at {PRINT_DPI} dpi prints {cm_
 app,gui/widgets/film_format.py line 41,"Image is {img_aspect:.2f}:1, frame is {film_aspect:.2f}:1, covers {short_px * um / 1000:.1f} mm of the short edge",,tb7aa03db
 app,gui/widgets/film_format.py line 56,"Common camera formats (image area), pick one to set the label and frame size",,t12b3da6a
 app,gui/widgets/film_format.py line 85,Film format {keys[i]},,tfd2dcc0f
-app,gui/widgets/form.py line 42,Not used by the preview,,tda2514b4
-app,gui/widgets/form.py line 46,Jakob and Hanika,,t591f9342
-app,gui/widgets/form.py line 55,output colour space,,t14466eac
-app,gui/widgets/form.py line 55,push / pull,,t8b2139d8
-app,gui/widgets/form.py line 160,⊘ no preview,,t42cae09a
-app,gui/widgets/form.py line 295,Set a value (unchecked = null),,t03328ed3
-app,gui/widgets/form.py line 314,Reset to parent value,,t74202f0d
-app,gui/widgets/form.py line 482,"FieldEditor { background: rgba(255, 190, 40, 130); }",,tbb1afa9b
-app,gui/widgets/form.py line 569,"{self.title}, in use",,t02336180
+app,gui/widgets/form.py line 41,Not used by the preview,,tda2514b4
+app,gui/widgets/form.py line 45,Jakob and Hanika,,t591f9342
+app,gui/widgets/form.py line 54,output colour space,,t14466eac
+app,gui/widgets/form.py line 54,push / pull,,t8b2139d8
+app,gui/widgets/form.py line 159,⊘ no preview,,t42cae09a
+app,gui/widgets/form.py line 294,Set a value (unchecked = null),,t03328ed3
+app,gui/widgets/form.py line 313,Reset to parent value,,t74202f0d
+app,gui/widgets/form.py line 481,"FieldEditor { background: rgba(255, 190, 40, 130); }",,tbb1afa9b
+app,gui/widgets/form.py line 568,"{self.title}, in use",,t02336180
 app,gui/widgets/histogram.py line 36,"Red, green and blue in the picture shown, from black on the left to white on the right",,t17b1fbc8
 app,gui/widgets/image_strip.py line 51,QListWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); },,t94e541af
 app,gui/widgets/image_strip.py line 53,Not opened yet,,t4be9f9e6
@@ -733,43 +732,46 @@ app,gui/widgets/lens_picker.py line 91,"No lens profiles found in {d}, if it is 
 app,gui/widgets/population_table.py line 92,"
 per-population sensitivity set",,t6d61bd4a
 app,gui/widgets/population_table.py line 147,Remove population {pid},,t91936d1a
-app,gui/widgets/preset_browser.py line 61,Preset id (kebab-case):,,tec894110
-app,gui/widgets/preset_browser.py line 66,"Use lowercase letters, digits and single hyphens, e.g. my-stock-400",,te03faee1
-app,gui/widgets/preset_browser.py line 70,"is a built-in preset, which can't be replaced/modified",,tb8f1d4ad
-app,gui/widgets/preset_browser.py line 71,"{text!r} {what}, please choose another id",,t1fbf5f6f
-app,gui/widgets/preset_browser.py line 89,{('Colour' if colour else 'B&W')} {('print' if d.get('reversal') else 'negative')},,t786fe28c
-app,gui/widgets/preset_browser.py line 196,"Searches all tabs by name, id, group and developer",,t5e859308
-app,gui/widgets/preset_browser.py line 236,"Show the open photo on each film, small. They show colour and tone, not grain",,t94ee683e
-app,gui/widgets/preset_browser.py line 240,"Previews show colour and tone, not grain",,t62ec321b
-app,gui/widgets/preset_browser.py line 250,Double-click or press Enter to use. Right-click for more. ✓ in use · ⚠ replaces a built-in · ● unsaved,,t67ffd518
-app,gui/widgets/preset_browser.py line 278,Edit in Stock,,te6d39ff1
-app,gui/widgets/preset_browser.py line 280,Use this film and change its layers,,t8c8a97c5
-app,gui/widgets/preset_browser.py line 300,Based on {e.inherits},,t0df9477f
-app,gui/widgets/preset_browser.py line 306,Double-click or Enter does the same,,taf647c36
-app,gui/widgets/preset_browser.py line 306,"Put back this preset's saved values, can be undone",,t6e050ba7
-app,gui/widgets/preset_browser.py line 459,"{e}, {('closed' if closed else 'open')}",,t2810d4ed
-app,gui/widgets/preset_browser.py line 479,"Tags: {', '.join(tags[e.id])}",,tfbf215cc
-app,gui/widgets/preset_browser.py line 480,(not saved yet),,tb79b0ae7
-app,gui/widgets/preset_browser.py line 482,Shadows built-in {e.shadows.path},,t48a7eef2
-app,gui/widgets/preset_browser.py line 485,"{it.text()}, in use",,t987ce02e
-app,gui/widgets/preset_browser.py line 523,New preset based on this one,,t411efb87
-app,gui/widgets/preset_browser.py line 530,Reveal in file manager,,t4c370012
-app,gui/widgets/preset_browser.py line 532,Close all groups,,tec6ded7f
-app,gui/widgets/preset_browser.py line 532,Open all groups,,t09f19255
-app,gui/widgets/preset_browser.py line 601,Derive from {e.id},,tfdbcbdb4
-app,gui/widgets/preset_browser.py line 612,{('Add' if on else 'Remove')} tag {tag},,tde037d2c
-app,gui/widgets/preset_browser.py line 638,"These presets still inherit {old_id!r}: {', '.join(refs)}, update them by hand",,tb1e571fe
-app,gui/widgets/preset_browser.py line 667,Delete {e.id!r} ({e.path})? This cannot be undone,,tef235b5d
-app,gui/widgets/preset_browser.py line 670,Cannot delete the session preset already in use,,t1e15240b
-app,gui/widgets/preset_browser.py line 687,Import: id exists,,tacff257b
-app,gui/widgets/preset_browser.py line 701,"The built-in preset folder is read-only, choose another folder",,t9b93ad4a
-app,gui/widgets/preview.py line 23,"Image without exposure, tone and film",,t79c22248
-app,gui/widgets/preview.py line 78,No image yet,,tffb949fb
-app,gui/widgets/preview.py line 400,Fit to window,,ta95440af
-app,gui/widgets/preview.py line 402,One preview pixel per screen pixel. The preview is smaller than the export unless the preview scale is 1,,t3898d7f1
-app,gui/widgets/preview.py line 404,One preview pixel on 2×2 screen pixels,,tc143f5ca
-app,gui/widgets/preview.py line 406,Drag the divider. Before: Image before film simulation with the exposure offset applied,,t71368340
-app,gui/widgets/preview.py line 408,"Red = full white in the film picture
+app,gui/widgets/preset_browser.py line 62,Preset id (kebab-case):,,tec894110
+app,gui/widgets/preset_browser.py line 67,"Use lowercase letters, digits and single hyphens, e.g. my-stock-400",,te03faee1
+app,gui/widgets/preset_browser.py line 71,"is a built-in preset, which can't be replaced/modified",,tb8f1d4ad
+app,gui/widgets/preset_browser.py line 72,"{text!r} {what}, please choose another id",,t1fbf5f6f
+app,gui/widgets/preset_browser.py line 90,{('Colour' if colour else 'B&W')} {('print' if d.get('reversal') else 'negative')},,t786fe28c
+app,gui/widgets/preset_browser.py line 197,"Searches all tabs by name, id, group and developer",,t5e859308
+app,gui/widgets/preset_browser.py line 237,"Show the open photo on each film, small. They show colour and tone, not grain",,t94ee683e
+app,gui/widgets/preset_browser.py line 241,"Previews show colour and tone, not grain",,t62ec321b
+app,gui/widgets/preset_browser.py line 251,Double-click or press Enter to use. Right-click for more. ✓ in use · ⚠ replaces a built-in · ● unsaved,,t67ffd518
+app,gui/widgets/preset_browser.py line 279,Edit in Stock,,te6d39ff1
+app,gui/widgets/preset_browser.py line 281,Use this film and change its layers,,t8c8a97c5
+app,gui/widgets/preset_browser.py line 301,Based on {e.inherits},,t0df9477f
+app,gui/widgets/preset_browser.py line 307,Double-click or Enter does the same,,taf647c36
+app,gui/widgets/preset_browser.py line 307,"Put back this preset's saved values, can be undone",,t6e050ba7
+app,gui/widgets/preset_browser.py line 460,"{e}, {('closed' if closed else 'open')}",,t2810d4ed
+app,gui/widgets/preset_browser.py line 480,"Tags: {', '.join(tags[e.id])}",,tfbf215cc
+app,gui/widgets/preset_browser.py line 481,(not saved yet),,tb79b0ae7
+app,gui/widgets/preset_browser.py line 483,Shadows built-in {e.shadows.path},,t48a7eef2
+app,gui/widgets/preset_browser.py line 486,"{it.text()}, in use",,t987ce02e
+app,gui/widgets/preset_browser.py line 524,New preset based on this one,,t411efb87
+app,gui/widgets/preset_browser.py line 531,Reveal in file manager,,t4c370012
+app,gui/widgets/preset_browser.py line 533,Close all groups,,tec6ded7f
+app,gui/widgets/preset_browser.py line 533,Open all groups,,t09f19255
+app,gui/widgets/preset_browser.py line 602,Derive from {e.id},,tfdbcbdb4
+app,gui/widgets/preset_browser.py line 613,{('Add' if on else 'Remove')} tag {tag},,tde037d2c
+app,gui/widgets/preset_browser.py line 640,"These presets still use {old_id!r}: {', '.join(refs)}, update them by hand",,t64379342
+app,gui/widgets/preset_browser.py line 683,"
+
+These presets use it and will stop working: {', '.join(used)}",,t87ed757f
+app,gui/widgets/preset_browser.py line 683,Delete {e.id!r} ({e.path})? This cannot be undone,,tef235b5d
+app,gui/widgets/preset_browser.py line 687,Cannot delete the session preset already in use,,t1e15240b
+app,gui/widgets/preset_browser.py line 704,Import: id exists,,tacff257b
+app,gui/widgets/preset_browser.py line 718,"The built-in preset folder is read-only, choose another folder",,t9b93ad4a
+app,gui/widgets/preview.py line 22,"Image without exposure, tone and film",,t79c22248
+app,gui/widgets/preview.py line 77,No image yet,,tffb949fb
+app,gui/widgets/preview.py line 391,Fit to window,,ta95440af
+app,gui/widgets/preview.py line 393,One preview pixel per screen pixel. The preview is smaller than the export unless the preview scale is 1,,t3898d7f1
+app,gui/widgets/preview.py line 395,One preview pixel on 2×2 screen pixels,,tc143f5ca
+app,gui/widgets/preview.py line 397,Drag the divider. Before: Image before film simulation with the exposure offset applied,,t71368340
+app,gui/widgets/preview.py line 399,"Red = full white in the film picture
 Blue = full black in the film picture
 Magenta = clipped in the RAW",,tc3a3c392
 app,gui/widgets/spectral_editor.py line 77,How the curve is described,,tb739b570
@@ -801,84 +803,87 @@ app,gui/widgets/validation_panel.py line 51,"{_count(n_err, 'error')}, saving an
 app,gui/widgets/validation_panel.py line 52,"{_count(n_warn, 'warning')}, nothing is blocked",,t72dc9d50
 app,gui/widgets/validation_panel.py line 54,{theme.ERROR} font-weight: bold;,,t83af5946
 app,gui/widgets/validation_panel.py line 84,Show the list of problems,,t1266734f
-message,batch.py line 104,{preset_id!r} is not a session preset,,tfd2f83a1
-message,batch.py line 106,{preset_id!r} has errors: {errs[0].message},,t1f02723c
-message,batch.py line 129,file not found,,tc03dd6a4
-message,batch.py line 131,unsupported file type {image.suffix!r},,t5296d9c3
-message,batch.py line 133,"adjusted, keeps its settings",,ta7e865e3
-message,batch.py line 137,cannot read {side.name}: {old.load_issues[0].message},,tb0b08f20
-message,batch.py line 190,cannot read {side.name}: {e.load_issues[0].message},,t6e92f4de
-message,batch.py line 196,{side.name} has errors: {(errs[0].message if errs else 'incomplete settings')},,te9ee1610
+message,batch.py line 105,{preset_id!r} is not a session preset,,tfd2f83a1
+message,batch.py line 107,{preset_id!r} has errors: {errs[0].message},,t1f02723c
+message,batch.py line 130,file not found,,tc03dd6a4
+message,batch.py line 132,unsupported file type {image.suffix!r},,t5296d9c3
+message,batch.py line 134,"adjusted, keeps its settings",,ta7e865e3
+message,batch.py line 138,cannot read {side.name}: {old.load_issues[0].message},,tb0b08f20
+message,batch.py line 191,cannot read {side.name}: {e.load_issues[0].message},,t6e92f4de
+message,batch.py line 197,{side.name} has errors: {(errs[0].message if errs else 'incomplete settings')},,te9ee1610
 message,batch.py line 265,cannot write {out.name}: {e},,t257f9018
 message,batch.py line 301,unsupported export format {ext!r},,ta193b7f4
 message,batch.py line 314,no settings yet: apply a preset first,,tfb6a9333
 message,batch.py line 323,the export would replace the image itself,,t6d85fbf9
 message,batch.py line 325,"{out.name} is a picture from the camera, choose another folder",,t7d47b709
 message,batch.py line 327,{out.name} already exists,,tad3c049f
-message,batch.py line 395," (placeholder render, not a simulation: {why})",,tc362756b
 message,cli.py line 121,no preset file or id {ref!r},,t900dd655
-message,cli.py line 146,render blocked by errors,,t20c72f0f
-message,cli.py line 172,PLACEHOLDER RENDER ({why}): not a simulation,,t1598a6ea
-message,cli.py line 177,wrote {args.out} ({out.data.shape[1]}x{out.data.shape[0]}),,td5f6174c
-message,cli.py line 191,[{n}/{total}] {item.status:7} {item.image.name},,t76298b79
-message,cli.py line 195,no images found (a folder counts only its RAW files),,tc63c353e
-message,cli.py line 229,passthrough is no film: there is nothing to calibrate,,t2012f4fb
-message,cli.py line 233,calibrate needs a stock and a development preset,,t51450b06
-message,cli.py line 255,3200 K light,,t20f252af
-message,cli.py line 257,{stock_id} developed in {dev_id}   (log H in lux·s of {lit}; D per scanner channel),,t759d6f25
-message,cli.py line 258,"10 / H, midway between D-min + 0.2 and + 2.0 of the green channel",,t02345785
-message,cli.py line 259,"√2 / H, green and slowest channel at D-min + 0.15",,ta8962b6b
-message,cli.py line 260,"  speed          ISO {f(cal.iso, '.0f')}   ({how})",,t5f6462eb
-message,cli.py line 262,"{f(c.rms_granularity * 1000, '.1f')}",,t44501d4d
-message,cli.py line 264," (Monte Carlo {f(c.rms_granularity_mc * 1000, '.1f')})",,t01e91531
-message,cli.py line 265,"  {n}  D-min {f(c.d_min, '.3f')}  D-max {f(c.d_max, '.2f')}  gradient {f(c.avg_gradient, '.3f')}  speed point {f(c.log_h_speed, '.2f')}  σD×1000 {gran}",,tdd229651
-message,cli.py line 269,  log H     R       G       B,,t032906ca
-message,cli.py line 273,{stock_id} developed in {dev_id}   (log H in lux·s of {lit}; D is total diffuse density),,tb9ed7cee
-message,cli.py line 274,"  speed          ISO {f(cal.iso, '.0f')}   (0.8 / H at D-min + 0.1; log H {f(cal.log_h_speed, '.2f')})",,tb3446396
-message,cli.py line 275,"  D-min / D-max  {f(cal.d_min, '.3f')} / {f(cal.d_max, '.2f')}",,tc3cc470b
-message,cli.py line 276,"  avg gradient   {f(cal.avg_gradient, '.3f')}   (speed point to +1.3 log H)",,tbb54c025
-message,cli.py line 277,"{f(cal.rms_granularity * 1000, '.1f')} analytic",,td5ee0238
-message,cli.py line 279,", {f(cal.rms_granularity_mc * 1000, '.1f')} Monte Carlo",,t23e18bdd
-message,cli.py line 280,"  RMS granularity  σD×1000 = {gran}   ({APERTURE_UM:.0f} µm aperture, net D 1.0)",,t74619e9c
-message,cli.py line 282,"  clumps ({c['layer']})  {c['diameter_um']:.1f} µm across, {c['clumps_per_point']:.2f} per point, {c['fraction']:.0%} of grains; {c['share_of_variance']:.0%} of the granularity variance",,t0487bf5e
-message,cli.py line 286,  log H     D,,t4aaa19c0
-message,cli.py line 295,must be above 0 and at most 2,,tf189396a
-message,cli.py line 303,Film emulsion simulator,,t958395fc
-message,cli.py line 306,validate preset files (exit 1 on errors),,t8cc419e5
-message,cli.py line 309,print the fully resolved preset,,te5a08ffc
-message,cli.py line 311,annotate where each value came from,,t868ada1c
-message,cli.py line 313,JSON Schema tools,,tb36feb71
-message,cli.py line 316,output directory (default: repo schemas/),,tdba1ce1a
-message,cli.py line 318,render a session to an image file,,tb63a9efe
-message,cli.py line 319,"an image (rendered with its .rdv sidecar if it has one), a sidecar, or a session file or id",,tbb661a66
-message,cli.py line 320,output .png or .tif (16-bit),,t76953674
-message,cli.py line 321,image to render instead of the session's input.path,,t8ce3b7b0
-message,cli.py line 322,"render scale relative to the full-resolution RAW; 1 = every sensor pixel, 2 = twice the width and height (default: session preview_scale)",,t9b88e4d1
-message,cli.py line 325,"x,y,w,h in scale-1 pixels",,t997f0c21
-message,cli.py line 326,"also write the input here, with only the exposure offset applied",,t375ad713
-message,cli.py line 328,"many images, each with its own .rdv sidecar",,tff68d59b
-message,cli.py line 330,"give each image its own sidecar, copied from a session preset",,ta8df1f0a
-message,cli.py line 331,session preset id or file,,t37186377
-message,cli.py line 332,"images, or folders (their RAW files)",,t7e7c4a0f
-message,cli.py line 333,also replace the settings of adjusted images,,t30a42ab3
-message,cli.py line 334,render each image with its own sidecar,,te18283b8
-message,cli.py line 338,"relative to the full-resolution RAW, 2 = twice the width and height (default: 1)",,t5110c013
-message,cli.py line 339,"for all images, instead of each one's own setting",,t0cfe2d48
-message,cli.py line 340,replace existing output files,,tca2c2250
-message,cli.py line 342,"simulate a step wedge: curve, speed, gradient, granularity",,t121e0cdf
-message,cli.py line 343,stock file or id,,t14260904
-message,cli.py line 344,development id (default: bw-standard / c41-standard),,t81c3af31
-message,cli.py line 345,also measure granularity on a Monte Carlo render,,tada499b2
-message,cli.py line 347,log H step of the printed curve,,t15e89bce
+message,cli.py line 140,"{f}: unsupported export format, use .png, .jpg or .tif",,tba517fb3
+message,cli.py line 161,render blocked by errors,,t20c72f0f
+message,cli.py line 189,wrote {args.out} ({out.data.shape[1]}x{out.data.shape[0]}),,td5f6174c
+message,cli.py line 203,[{n}/{total}] {item.status:7} {item.image.name},,t76298b79
+message,cli.py line 207,no images found (a folder counts only its RAW files),,tc63c353e
+message,cli.py line 241,passthrough is no film: there is nothing to calibrate,,t2012f4fb
+message,cli.py line 245,calibrate needs a stock and a development preset,,t51450b06
+message,cli.py line 267,3200 K light,,t20f252af
+message,cli.py line 269,{stock_id} developed in {dev_id}   (log H in lux·s of {lit}; D per scanner channel),,t759d6f25
+message,cli.py line 270,"10 / H, midway between D-min + 0.2 and + 2.0 of the green channel",,t02345785
+message,cli.py line 271,"√2 / H, green and slowest channel at D-min + 0.15",,ta8962b6b
+message,cli.py line 272,"  speed          ISO {f(cal.iso, '.0f')}   ({how})",,t5f6462eb
+message,cli.py line 274,"{f(c.rms_granularity * 1000, '.1f')}",,t44501d4d
+message,cli.py line 276," (Monte Carlo {f(c.rms_granularity_mc * 1000, '.1f')})",,t01e91531
+message,cli.py line 277,"  {n}  D-min {f(c.d_min, '.3f')}  D-max {f(c.d_max, '.2f')}  gradient {f(c.avg_gradient, '.3f')}  speed point {f(c.log_h_speed, '.2f')}  σD×1000 {gran}",,tdd229651
+message,cli.py line 281,  log H     R       G       B,,t032906ca
+message,cli.py line 285,{stock_id} developed in {dev_id}   (log H in lux·s of {lit}; D is total diffuse density),,tb9ed7cee
+message,cli.py line 286,"  speed          ISO {f(cal.iso, '.0f')}   (0.8 / H at D-min + 0.1; log H {f(cal.log_h_speed, '.2f')})",,tb3446396
+message,cli.py line 287,"  D-min / D-max  {f(cal.d_min, '.3f')} / {f(cal.d_max, '.2f')}",,tc3cc470b
+message,cli.py line 288,"  avg gradient   {f(cal.avg_gradient, '.3f')}   (speed point to +1.3 log H)",,tbb54c025
+message,cli.py line 289,"{f(cal.rms_granularity * 1000, '.1f')} analytic",,td5ee0238
+message,cli.py line 291,", {f(cal.rms_granularity_mc * 1000, '.1f')} Monte Carlo",,t23e18bdd
+message,cli.py line 292,"  RMS granularity  σD×1000 = {gran}   ({APERTURE_UM:.0f} µm aperture, net D 1.0)",,t74619e9c
+message,cli.py line 294,"  clumps ({c['layer']})  {c['diameter_um']:.1f} µm across, {c['clumps_per_point']:.2f} per point, {c['fraction']:.0%} of grains; {c['share_of_variance']:.0%} of the granularity variance",,t0487bf5e
+message,cli.py line 298,  log H     D,,t4aaa19c0
+message,cli.py line 307,must be above 0 and at most 2,,tf189396a
+message,cli.py line 315,Film emulsion simulator,,t958395fc
+message,cli.py line 318,validate preset files (exit 1 on errors),,t8cc419e5
+message,cli.py line 321,print the fully resolved preset,,te5a08ffc
+message,cli.py line 323,annotate where each value came from,,t868ada1c
+message,cli.py line 325,JSON Schema tools,,tb36feb71
+message,cli.py line 328,output directory (default: repo schemas/),,tdba1ce1a
+message,cli.py line 330,render a session to an image file,,tb63a9efe
+message,cli.py line 331,"an image (rendered with its .rdv sidecar if it has one), a sidecar, or a session file or id",,tbb661a66
+message,cli.py line 332,output .png or .tif (16-bit),,t76953674
+message,cli.py line 333,image to render instead of the session's input.path,,t8ce3b7b0
+message,cli.py line 334,"render scale relative to the full-resolution RAW; 1 = every sensor pixel, 2 = twice the width and height (default: session preview_scale)",,t9b88e4d1
+message,cli.py line 337,"x,y,w,h in scale-1 pixels",,t997f0c21
+message,cli.py line 338,"also write the input here, with only the exposure offset applied",,t375ad713
+message,cli.py line 340,"many images, each with its own .rdv sidecar",,tff68d59b
+message,cli.py line 342,"give each image its own sidecar, copied from a session preset",,ta8df1f0a
+message,cli.py line 343,session preset id or file,,t37186377
+message,cli.py line 344,"images, or folders (their RAW files)",,t7e7c4a0f
+message,cli.py line 345,also replace the settings of adjusted images,,t30a42ab3
+message,cli.py line 346,render each image with its own sidecar,,te18283b8
+message,cli.py line 350,"relative to the full-resolution RAW, 2 = twice the width and height (default: 1)",,t5110c013
+message,cli.py line 351,"for all images, instead of each one's own setting",,t0cfe2d48
+message,cli.py line 352,replace existing output files,,tca2c2250
+message,cli.py line 354,"simulate a step wedge: curve, speed, gradient, granularity",,t121e0cdf
+message,cli.py line 355,stock file or id,,t14260904
+message,cli.py line 356,development id (default: bw-standard / c41-standard),,t81c3af31
+message,cli.py line 357,also measure granularity on a Monte Carlo render,,tada499b2
+message,cli.py line 359,log H step of the printed curve,,t15e89bce
 message,io/export.py line 46,"unsupported export format {ext!r}: use .png, .jpg or .tif",,t6c81866d
 message,io/export.py line 62,cannot write {p.name}: {e},,ta462e397
 message,io/raf.py line 73,{e}{2 * cnt}i,,t14127a15
-message,io/raw.py line 35,"That spot is overexposed, please pick a darker one",,t63e5bf62
-message,io/raw.py line 36,"That spot is too dark, please pick a brighter one",,ta35a00f3
-message,io/raw.py line 112,file not found: {p},,t2192e899
-message,io/raw.py line 118,unsupported file type {ext!r},,t50d3775d
-message,io/raw.py line 196,"no camera colour matrix, so highlights cannot be reconstructed",,tb7df332e
-message,io/raw.py line 252,cannot decode RAW {self.path.name}: {why},,tbdeba96f
+message,io/raw.py line 36,"That spot is overexposed, please pick a darker one",,t63e5bf62
+message,io/raw.py line 37,"That spot is too dark, please pick a brighter one",,ta35a00f3
+message,io/raw.py line 113,file not found: {p},,t2192e899
+message,io/raw.py line 119,unsupported file type {ext!r},,t50d3775d
+message,io/raw.py line 198,"no camera colour matrix, so highlights cannot be reconstructed",,tb7df332e
+message,io/raw.py line 254,cannot decode RAW {self.path.name}: {why},,tbdeba96f
+message,io/raw.py line 458,an unknown one,,t0d5edab7
+message,io/raw.py line 460,"colour profile {name} not used, save it as sRGB",,t47e2cc5f
+message,io/raw.py line 470,"read with 8 of its 16 bits, save it as TIFF",,t56c1effb
+message,io/raw.py line 480,"colour profile not readable, taken as sRGB",,t935f5d8b
 message,io/xtrans.py line 50,not an X-Trans pattern,,tcdf6bad8
 message,io/xtrans.py line 369,picture too small,,t5202eaf7
 message,log.py line 60,no log file: %s,,tfea572b4
@@ -886,29 +891,33 @@ message,log.py line 62,%(asctime)s %(levelname)s %(name)s: %(message)s,,tc0c8606
 message,log.py line 65,"filmsim %s, Python %s, %s",,t05121801
 message,presets/issues.py line 28,{self.severity.upper():7} {tgt}{where}{self.path}: {self.message},,t35b86c69
 message,presets/jsonio.py line 30,"{msg} (line {line}, column {col})",,t577d52a3
-message,presets/jsonio.py line 138,NaN/Infinity cannot be saved as JSON,,tac16f6f9
-message,presets/jsonio.py line 151,"{json.dumps(k, ensure_ascii=False)}: {_inline(x)}",,tdeee55fa
-message,presets/jsonio.py line 165,"{pad1}{json.dumps(k, ensure_ascii=False)}: {_fmt(x, indent + 1)}",,te29e0f12
-message,presets/library.py line 123,duplicate id {entry.id!r} (also in {existing.path}),,tbdc16449
-message,presets/library.py line 129,user preset shadows built-in {entry.id!r},,t6f665ffa
-message,presets/library.py line 143,id {entry.id!r} already exists,,tb9dfd5a9
-message,presets/library.py line 181,unknown preset id {preset_id!r},,t236837a3
-message,presets/library.py line 185,inheritance cycle: {cyc},,tabc47511
-message,presets/library.py line 194,inherits unknown preset {parent_id!r},,t01bcc94b
-message,presets/library.py line 200,"inherits {parent_id!r} of type {parent.type!r}, expected {cur.type!r}",,t92115d23
-message,presets/library.py line 239,no writable preset directory,,t07eb58d5
-message,presets/library.py line 245,{entry.id!r} is a built-in preset (read-only),,tbb4c28a4
-message,presets/library.py line 248,{entry.id!r} is the id of a built-in preset: choose another id,,teb1454d4
-message,presets/library.py line 252,{path} is in the built-in preset folder (read-only),,ta08ea156
-message,presets/library.py line 298,cannot read: {e},,t33c4cc06
-message,presets/library.py line 302,invalid JSON: {e},,tf5cf16c7
-message,presets/library.py line 308,not a filmsim sidecar file,,t205adba4
-message,presets/library.py line 313,preset copy: {e},,tca32b024
-message,presets/library.py line 329,a preset must be a JSON object,,te3482338
-message,presets/library.py line 333,missing string 'id',,t27216272
-message,presets/library.py line 335,unknown type {t!r},,t609149eb
-message,presets/library.py line 341,type {t!r} file is in the {TYPE_DIRS[expected_type]}/ folder,,t1293b55b
-message,presets/library.py line 343,file name {path.name!r} does not match id {pid!r},,t384d7ad7
+message,presets/jsonio.py line 108,nested too deeply,,tec8bba42
+message,presets/jsonio.py line 143,NaN/Infinity cannot be saved as JSON,,tac16f6f9
+message,presets/jsonio.py line 156,"{json.dumps(k, ensure_ascii=False)}: {_inline(x)}",,tdeee55fa
+message,presets/jsonio.py line 170,"{pad1}{json.dumps(k, ensure_ascii=False)}: {_fmt(x, indent + 1)}",,te29e0f12
+message,presets/library.py line 126,duplicate id {entry.id!r} (also in {existing.path}),,tbdc16449
+message,presets/library.py line 132,user preset shadows built-in {entry.id!r},,t6f665ffa
+message,presets/library.py line 146,id {entry.id!r} already exists,,tb9dfd5a9
+message,presets/library.py line 184,unknown preset id {preset_id!r},,t236837a3
+message,presets/library.py line 188,inheritance cycle: {cyc},,tabc47511
+message,presets/library.py line 197,inherits unknown preset {parent_id!r},,t01bcc94b
+message,presets/library.py line 203,"inherits {parent_id!r} of type {parent.type!r}, expected {cur.type!r}",,t92115d23
+message,presets/library.py line 246,no writable preset directory,,t07eb58d5
+message,presets/library.py line 248,"{entry.id!r} can't be a preset id: use lowercase letters, digits and single hyphens",,t4cf02020
+message,presets/library.py line 254,{entry.id!r} is a built-in preset (read-only),,tbb4c28a4
+message,presets/library.py line 257,{entry.id!r} is the id of a built-in preset: choose another id,,teb1454d4
+message,presets/library.py line 261,{path} is in the built-in preset folder (read-only),,ta08ea156
+message,presets/library.py line 263,{path} already exists,,t55bb97a8
+message,presets/library.py line 311,cannot read: {e},,t33c4cc06
+message,presets/library.py line 315,invalid JSON: {e},,tf5cf16c7
+message,presets/library.py line 321,not a filmsim sidecar file,,t205adba4
+message,presets/library.py line 326,preset copy: {e},,tca32b024
+message,presets/library.py line 342,a preset must be a JSON object,,te3482338
+message,presets/library.py line 346,missing string 'id',,t27216272
+message,presets/library.py line 348,unknown type {t!r},,t609149eb
+message,presets/library.py line 354,type {t!r} file is in the {TYPE_DIRS[expected_type]}/ folder,,t1293b55b
+message,presets/library.py line 356,file name {path.name!r} does not match id {pid!r},,t384d7ad7
+message,presets/library.py line 362,invalid number: {e},,ta82197a6
 message,presets/migrate.py line 35,schema_version must be an integer,,ta26f9c0b
 message,presets/migrate.py line 37,schema_version {v} is newer than this app supports ({SCHEMA_VERSION}),,ta21558ab
 message,presets/migrate.py line 42,no migration from schema_version {v},,t087ba5ad
@@ -959,36 +968,35 @@ message,presets/validate.py line 358,"{ref!r} is a {e.type}, not a {want}",,t30a
 message,presets/validate.py line 361,white_balance 'custom' needs custom_wb multipliers,,te8f8b6dc
 message,presets/validate.py line 363,custom_wb multipliers must be above 0,,tfbd2ae74
 message,presets/validate.py line 365,"camera_ssf can't be used, smooth is used instead: {why}",,t6c5ed44a
-message,render/physical.py line 67,the paper has no emulsion layer,,tf7194a5f
-message,render/physical.py line 69,no scan settings,,t64623fdc
-message,render/physical.py line 72,stock has no emulsion layer,,t65dfffde
-message,render/physical.py line 74,a colour screen needs a silver image behind it,,t05d3ed7e
-message,render/physical.py line 116,"graphics card failed, using the CPU: %s",,t4f69ea38
-message,render/physical.py line 148,"graphics card failed, starting again on the CPU: %s",,t84041848
-message,render/physical.py line 206,No. {stock.lens_filter} filter,,t9cc57474
-message,render/physical.py line 211,this film sees almost nothing through the filter,,t69c4a7b3
-message,render/physical.py line 213,exposure {math.log2(gain):+.1f} stops for the filter,,t94c399d2
-message,render/physical.py line 216,infrared is estimated from colour,,t2dc47386
-message,render/physical.py line 220,", without halation",,t0d11c5a0
-message,render/physical.py line 220,exposed through the base,,t63991848
-message,render/physical.py line 224,{m.id} {h * m.pops[0].halation_ratio:.1%},,t5e158ea7
-message,render/physical.py line 230,light from outside the region is not included,,t1603905d
-message,render/physical.py line 235,its driver gives another picture than the CPU,,t53717dfd
-message,render/physical.py line 264,"grain is too fine for this preview scale, raise it",,t6d599e67
-message,render/physical.py line 275,seen through a screen of {mosaic.grain_um:g} µm grains,,tbcb95ae2
-message,render/physical.py line 286,printed from a scan of the film,,t6e70af14
-message,render/physical.py line 294,reversal stock developed as a negative,,tad7fd0a6
-message,render/physical.py line 296,negative stock reversal-processed,,t9db6338c
-message,render/physical.py line 298,Monte Carlo grain,,tda77a321
-message,render/physical.py line 302,"{ENGINE_LABEL} · {('colour' if fm.is_colour or mosaic else 'B&W')} · {grain} · {fmt.label} film ({max(fmt.width_mm, fmt.height_mm):g}×{min(fmt.width_mm, fmt.height_mm):g} mm) · {px_um:.1f} µm/px",,ta8754421
-message,render/physical.py line 402,"{ENGINE_LABEL} · paper only, no film",,tdfe2d824
-message,render/physical.py line 405,NO SIMULATION · passthrough: the picture as it came in,,tca62b732
-message,render/physical.py line 450,halation in paper is not simulated,,t8d41c3ae
-message,render/physical.py line 452,this combination gives a negative print,,tb70b68ad
-message,render/physical.py line 454,a metal plate can't be printed; shown as if it was a glass plate,,tf1d751c9
-message,render/physical.py line 465,scanned as ordinary C-41 film,,tbdc7903b
-message,render/physical.py line 491,plate seen by reflected light,,tf98407dd
-message,render/placeholder.py line 158,print stage has no preview effect yet,,tcbb730b6
+message,render/physical.py line 64,the paper has no emulsion layer,,tf7194a5f
+message,render/physical.py line 66,no scan settings,,t64623fdc
+message,render/physical.py line 69,stock has no emulsion layer,,t65dfffde
+message,render/physical.py line 71,a colour screen needs a silver image behind it,,t05d3ed7e
+message,render/physical.py line 113,"graphics card failed, using the CPU: %s",,t4f69ea38
+message,render/physical.py line 145,"graphics card failed, starting again on the CPU: %s",,t84041848
+message,render/physical.py line 203,No. {stock.lens_filter} filter,,t9cc57474
+message,render/physical.py line 208,this film sees almost nothing through the filter,,t69c4a7b3
+message,render/physical.py line 210,exposure {math.log2(gain):+.1f} stops for the filter,,t94c399d2
+message,render/physical.py line 213,infrared is estimated from colour,,t2dc47386
+message,render/physical.py line 217,", without halation",,t0d11c5a0
+message,render/physical.py line 217,exposed through the base,,t63991848
+message,render/physical.py line 221,{m.id} {h * m.pops[0].halation_ratio:.1%},,t5e158ea7
+message,render/physical.py line 227,light from outside the region is not included,,t1603905d
+message,render/physical.py line 232,its driver gives another picture than the CPU,,t53717dfd
+message,render/physical.py line 261,"grain is too fine for this preview scale, raise it",,t6d599e67
+message,render/physical.py line 272,seen through a screen of {mosaic.grain_um:g} µm grains,,tbcb95ae2
+message,render/physical.py line 283,printed from a scan of the film,,t6e70af14
+message,render/physical.py line 291,reversal stock developed as a negative,,tad7fd0a6
+message,render/physical.py line 293,negative stock reversal-processed,,t9db6338c
+message,render/physical.py line 295,Monte Carlo grain,,tda77a321
+message,render/physical.py line 299,"{ENGINE_LABEL} · {('colour' if fm.is_colour or mosaic else 'B&W')} · {grain} · {fmt.label} film ({max(fmt.width_mm, fmt.height_mm):g}×{min(fmt.width_mm, fmt.height_mm):g} mm) · {px_um:.1f} µm/px",,ta8754421
+message,render/physical.py line 398,"{ENGINE_LABEL} · paper only, no film",,tdfe2d824
+message,render/physical.py line 401,NO SIMULATION · passthrough: the picture as it came in,,tca62b732
+message,render/physical.py line 446,halation in paper is not simulated,,t8d41c3ae
+message,render/physical.py line 448,this combination gives a negative print,,tb70b68ad
+message,render/physical.py line 450,a metal plate can't be printed; shown as if it was a glass plate,,tf1d751c9
+message,render/physical.py line 461,scanned as ordinary C-41 film,,tbdc7903b
+message,render/physical.py line 487,plate seen by reflected light,,tf98407dd
 message,settings.py line 182,{path} doesn't hold settings,,tbf4cbcdf
 message,sim/calibrate.py line 222,positive (reversal) curve: speed from 0.1 below D-max,,tabd82c2f
 message,sim/emulsion.py line 398,layer has no grains,,t1b7bb2e2

@@ -45,7 +45,7 @@ def names(d):
 
 
 def test_find_images(photos):
-    for n in ("z.RAF", "Y.raf", "z.RAF.rdv"):
+    for n in ("z.RAF", "Y.raf", "z.RAF.rdv", "._Y.raf"):
         (photos / n).write_bytes(b"")
     (photos / "sub.raf").mkdir()
     found = batch.find_images([photos, photos / "a.tif", photos / "z.RAF.rdv", photos / "a.tif"])
@@ -212,6 +212,7 @@ def test_exports_overlap_but_are_told_in_order(photos, tmp_path, monkeypatch, ah
         return run
 
     monkeypatch.setattr(gpu, "available", lambda: ahead == 2)
+    monkeypatch.setattr(gpu, "film", lambda: None)  # there may be no card
     monkeypatch.setattr(batch, "_open", slow("open", batch._open, 0.1))
     monkeypatch.setattr(batch, "_save", slow("save", batch._save, 0.3))
     told, started = [], []
@@ -316,7 +317,7 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3 and b.counts.text() == "3 photos, reading 3 thumbnails"
     picture = lambda i: b.list.topLevelItem(i).icon(0).pixmap(72, 48).toImage().pixelColor(36, 24).alpha()  # noqa: E731
     qtbot.waitUntil(lambda: all(picture(i) for i in range(3)), timeout=10000)
-    assert b.counts.text() == "3 photos"
+    qtbot.waitUntil(lambda: b.counts.text() == "3 photos", timeout=2000)
     b.preset.setCurrentIndex(b.preset.findData(BW))
     b.apply_btn.click()
     assert column(b, 1) == ["not adjusted"] * 3 and column(b, 2) == ["done"] * 3

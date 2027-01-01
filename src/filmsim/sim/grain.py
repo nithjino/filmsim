@@ -196,10 +196,6 @@ class PopulationModel:
         return (float(self.hal_weights.sum()) + self.hal_tail_blue + self.hal_tail_red + self.infrared_weight) / self.daylight_weight
 
     @property
-    def mean_area(self) -> float:
-        return float(self.area @ self.w)
-
-    @property
     def mean_silver(self) -> float:
         return float(self.silver @ self.w)
 

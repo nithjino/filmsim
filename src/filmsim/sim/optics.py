@@ -139,12 +139,6 @@ def halation_kernel(stock: Stock, f: np.ndarray) -> tuple[np.ndarray, float]:
     return back, h
 
 
-def halation_transfer(stock: Stock, f: np.ndarray) -> np.ndarray:
-    """(1 + h·K̂(f)) / (1 + h): direct and returning light together, for a single layer."""
-    back, h = halation_kernel(stock, f)
-    return (1.0 + back) / (1.0 + h)
-
-
 def layer_depth(stock: Stock, layer_id: str) -> float:
     """Depth (µm) of a layer's lower face below the film surface."""
     z = 0.0

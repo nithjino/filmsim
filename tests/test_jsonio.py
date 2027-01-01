@@ -69,3 +69,16 @@ def test_session_override_keys_ordered():
     text = jsonio.format_preset(data)
     ov = json.loads(text)["overrides"]["stock"]
     assert list(ov) == ["kind", "box_iso"]
+
+
+def test_a_new_file_has_the_usual_rights_and_a_replaced_one_keeps_its_own(tmp_path):
+    import stat
+
+    (tmp_path / "plain").write_text("")
+    f, rights = tmp_path / "a.json", lambda p: stat.S_IMODE(p.stat().st_mode)
+    write_atomic(f, "{}")
+    assert rights(f) == rights(tmp_path / "plain")
+    f.chmod(0o600)
+    want = rights(f)
+    write_atomic(f, "[]")
+    assert rights(f) == want and f.read_text() == "[]" and len(list(tmp_path.glob("*a.json*"))) == 1

@@ -62,13 +62,14 @@ Progress = Callable[[int, int, Item], None]  # images finished, in total, the la
 def find_images(paths: Iterable[str | Path]) -> list[Path]:
     """Images named directly, and the RAW files in folders (not subfolders), without duplicates.
 
-    A folder's TIFF, PNG and JPEG files are left out: they are often exports.
+    A folder's TIFF, PNG and JPEG files are left out: they are often exports.  So are the "._" files that macOS puts
+    next to the photos on memory cards and network drives.
     """
     out: dict[str, Path] = {}
     for p in map(Path, paths):
         p = Path(os.path.abspath(p))
         if p.is_dir():
-            found = sorted((f for f in p.iterdir() if f.suffix.lower() in RAW_EXTS and f.is_file()), key=lambda f: f.name.lower())
+            found = sorted((f for f in p.iterdir() if f.suffix.lower() in RAW_EXTS and not f.name.startswith("._") and f.is_file()), key=lambda f: f.name.lower())
         else:
             found = [sidecar.image_of(p) if sidecar.is_sidecar(p) else p]
         for f in found:
@@ -198,11 +199,11 @@ def image_session(image: Path, lib: Library) -> ResolvedSession | None:
 
 
 def render_file(rs: ResolvedSession, image: str | Path | None, out: str | Path, roots, scale: float = 1.0,
-                cancel: CancelToken | None = None, grain: str = "image", source: Source | None = None) -> tuple[tuple[int, int], str]:
+                cancel: CancelToken | None = None, grain: str = "image", source: Source | None = None) -> tuple[int, int]:
     """Render ``image`` (None: the test chart) and save it.  ``grain``: "image" (as in ``rs``) or a grain mode.
     ``source``: ``image`` as already decoded, large enough for ``scale``.
 
-    Returns the size (height, width), and why the result is only a placeholder, if it is.
+    Returns the size: height, width.
     """
     cancel = cancel or CancelToken()
     parallel.limit_here()
@@ -211,11 +212,11 @@ def render_file(rs: ResolvedSession, image: str | Path | None, out: str | Path, 
     cancel.begin("open")
     img = _open(rs, image, scale, source)
     del source
-    data, why = _render(rs, img, roots, scale, cancel)
+    data = _render(rs, img, roots, scale, cancel)
     del img
     cancel.begin("save")
     _save(rs, data, out)
-    return data.shape[:2], why
+    return data.shape[:2]
 
 
 def _with_grain(rs: ResolvedSession, grain: str) -> ResolvedSession:
@@ -245,14 +246,13 @@ def _open(rs: ResolvedSession, image: str | Path | None, scale: float, source: S
     return src.develop(WhiteBalance.of(rs.session.input), rs.session.input.highlights.reconstruction, with_reference=False)
 
 
-def _render(rs: ResolvedSession, img: LinearImage, roots, scale: float, cancel: CancelToken) -> tuple[np.ndarray, str]:
+def _render(rs: ResolvedSession, img: LinearImage, roots, scale: float, cancel: CancelToken) -> np.ndarray:
     from .render.physical import select_renderer
 
     cancel.check()
-    renderer, why = select_renderer(rs, roots)
-    data = renderer.render(rs, img, None, scale, cancel, with_before=False).data
+    data = select_renderer(rs, roots).render(rs, img, None, scale, cancel, with_before=False).data
     cancel.check()
-    return data, why
+    return data
 
 
 def _save(rs: ResolvedSession, data: np.ndarray, out: str | Path) -> None:
@@ -381,7 +381,7 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                     finally:
                         del opened
                         look_ahead(i + ahead, i + ahead + 1)  # only now: this one's place is free
-                    data, why = _render(rs, img, lib.curve_roots, scale, cancel)
+                    data = _render(rs, img, lib.curve_roots, scale, cancel)
                     del img
                 except Cancelled:
                     raise
@@ -392,7 +392,7 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                 settle(behind - 1)
                 cancel.check()
                 cancel.begin("save")
-                saving.append((Item(image, DONE, out.name + (f" (placeholder render, not a simulation: {why})" if why else "")), saver.submit(_save, rs, data, out)))
+                saving.append((Item(image, DONE, out.name), saver.submit(_save, rs, data, out)))
                 del data
             settle()
         except Cancelled:

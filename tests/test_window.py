@@ -350,11 +350,14 @@ def test_films_can_be_chosen_by_process(w):
 
 def test_a_photo_does_not_need_a_wider_window(w, tmp_path, qtbot):
     w.show()
-    p = tmp_path / f"{'a long name ' * 15}.tif"
-    tifffile.imwrite(p, np.full((400, 600, 3), 9000, np.uint16), photometric="rgb")
-    w.open_image(str(p))
-    qtbot.waitUntil(lambda: w.renderer.idle, timeout=30000)
-    assert w.minimumSizeHint().width() < 1050
+    widths = []
+    for name in ("a", "a long name " * 15):
+        p = tmp_path / f"{name}.tif"
+        tifffile.imwrite(p, np.full((400, 600, 3), 9000, np.uint16), photometric="rgb")
+        w.open_image(str(p))
+        qtbot.waitUntil(lambda: w.renderer.idle, timeout=30000)
+        widths.append(w.minimumSizeHint().width())
+    assert widths[1] <= widths[0] + 100  # the whole name takes far more; the rest depends on the font and on what is going on
 
 
 def test_every_control_has_a_name_for_a_screen_reader(w):
@@ -580,6 +583,54 @@ def test_new_and_renamed_presets_are_named_as_typed(w, monkeypatch):
     assert w.library.get("my-film") is None and w.library.get("my-other-film").name == "my-other-film"
     w.browser.select("stock", "my-other-film")
     assert w.browser.derive().name == "my-derived-film"
+
+
+def test_an_imported_preset_cannot_leave_the_preset_folder(w, tmp_path, monkeypatch, no_dialogs):  # noqa: F811
+    f, root = tmp_path / "in.json", w.library.user_root.path
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *_: (str(f), "")))
+    for pid in ("good-film", "../../config"):
+        f.write_text(json.dumps({"schema_version": 1, "type": "stock", "id": pid, "name": pid, "inherits": "gold-200-style"}), encoding="utf-8")
+        w.browser.import_()
+    assert w.library.get("good-film").path == root / "stocks" / "good-film.json"
+    assert w.library.get("../../config") is None and "can't be a preset id" in no_dialogs[-1]
+    assert not (root / "stocks" / "../../config.json").exists()
+
+
+def test_deleting_a_preset_names_those_that_need_it(w, monkeypatch):
+    from filmsim.gui.widgets import preset_browser
+
+    typed, asked = iter(["my-film", "my-variant"]), []
+    monkeypatch.setattr(preset_browser, "ask_id", lambda *_: next(typed))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.Yes))
+    w.browser.select("stock", "gold-200-style")
+    w.browser.duplicate()
+    w.browser.derive()
+    for pid in ("my-film", "my-variant"):
+        w.browser.select("stock", pid)
+        path = w.library.get(pid).path
+        w.browser.delete()
+        assert w.library.get(pid) is None and not path.exists()
+    assert "stop working: my-variant" in asked[0] and "stop working: untitled-session" in asked[1]
+
+
+def test_renaming_brings_back_a_hidden_built_in_or_changes_nothing(w, monkeypatch, no_dialogs):  # noqa: F811
+    from filmsim.gui.widgets import preset_browser
+
+    lib, pid = w.library, "gold-200-style"
+    mine = lib.user_root.path / "stocks" / f"{pid}.json"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text(json.dumps({**lib.get(pid).data, "notes": "mine"}), encoding="utf-8")
+    lib._add_loaded(load_file(mine, lib.user_root))
+    monkeypatch.setattr(preset_browser, "ask_id", lambda *_: "my-gold")
+    w.browser.refresh()
+    w.browser.select("stock", pid)
+    with monkeypatch.context() as m:
+        m.setattr(lib, "save", lambda *_: (_ for _ in ()).throw(PermissionError("read-only folder")))
+        w.browser.rename()
+    assert "read-only folder" in no_dialogs[-1] and lib.get("my-gold") is None and lib.get(pid).data["id"] == pid and mine.exists()
+    w.browser.rename()
+    assert lib.get(pid).builtin and lib.get("my-gold").data["notes"] == "mine" and lib.get("my-gold").shadows is None
+    assert not mine.exists() and mine.with_name("my-gold.json").exists()
 
 
 def test_copy_settings_except_exposure_and_tone(w, raws, qtbot, monkeypatch):

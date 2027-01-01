@@ -54,6 +54,7 @@ PAPER = "paper"  # a tab of its own: stocks that are printed on, not exposed in 
 TABS = (("stock", "Film"), ("development", "Development"), ("output", "Output"), (PAPER, "Paper"), ("session", "Sessions"))
 PID, SPEED, PROCESS, USED, CLOSED = (Qt.ItemDataRole.UserRole + i for i in range(5))  # what a row holds besides its text; CLOSED is for headings
 PICTURE = QSize(72, 48)
+REFS = (("inherits",), ("film", "stock"), ("film", "development"), ("output",), ("print", "paper_stock"), ("print", "paper_development"))  # where a preset names another
 
 
 def ask_id(parent, title: str, default: str, lib) -> str | None:
@@ -624,20 +625,34 @@ class PresetBrowser(QWidget):
         if not pid or pid == e.id:
             return
         old_id, old_path = e.id, e.path
-        e.data["id"] = e.data["name"] = pid
-        e.id = pid
-        self.lib.entries.pop(old_id, None)
+        new = new_entry({**e.data, "id": pid, "name": pid})
+        try:  # before anything changes here
+            self.lib.save(new, self.lib.path_for(new))
+        except OSError as ex:
+            QMessageBox.critical(self, "Rename", str(ex))
+            return
+        self.lib.remove(old_id)  # a built-in preset that it hid comes back
+        e.data["id"] = e.data["name"] = e.id = pid
+        e.path, e.root, e.saved_text, e.shadows, e.load_issues = new.path, new.root, new.saved_text, None, []
         self.lib.add(e)
-        e.path = self.lib.path_for(e)
-        self.lib.save(e, e.path)
-        if old_path is not None and old_path != e.path and old_path.exists():
-            old_path.unlink()
-        refs = [x.id for x in self.lib.entries.values() if x.inherits == old_id and x.image is None]
         self._retarget_session(old_id, pid)
-        if refs:
-            QMessageBox.information(self, "Rename", f"These presets still inherit {old_id!r}: {', '.join(refs)}, update them by hand")
+        if refs := self._used_by(old_id):
+            QMessageBox.information(self, "Rename", f"These presets still use {old_id!r}: {', '.join(refs)}, update them by hand")
+        self._unlink(old_path)
         self.doc.library_changed.emit()
         self.doc.notify()
+
+    def _used_by(self, pid: str) -> list[str]:
+        return [x.id for x in self.lib.entries.values() if x.image is None and any(paths.get(x.data, p) == pid for p in REFS)]
+
+    def _unlink(self, path: Path | None) -> bool:
+        try:
+            if path is not None:
+                path.unlink(missing_ok=True)
+        except OSError as ex:
+            QMessageBox.critical(self, "Delete preset", str(ex))
+            return False
+        return True
 
     def _retarget_session(self, old: str, new: str) -> None:
         entry = self.doc.session_entry
@@ -664,13 +679,15 @@ class PresetBrowser(QWidget):
         e = self.current_entry()
         if e is None or e.builtin:
             return
-        if QMessageBox.question(self, "Delete preset", f"Delete {e.id!r} ({e.path})? This cannot be undone") != QMessageBox.StandardButton.Yes:
+        used = [] if e.shadows is not None else self._used_by(e.id)  # the built-in preset takes over
+        what = f"Delete {e.id!r} ({e.path})? This cannot be undone" + (f"\n\nThese presets use it and will stop working: {', '.join(used)}" if used else "")
+        if QMessageBox.question(self, "Delete preset", what) != QMessageBox.StandardButton.Yes:
             return
         if e.id in (self.doc.session_id, self.doc.session_entry.inherits):
             QMessageBox.warning(self, "Delete preset", "Cannot delete the session preset already in use")
             return
-        if e.path is not None and e.path.exists():
-            e.path.unlink()
+        if not self._unlink(e.path):
+            return
         self.lib.remove(e.id)
         self.doc.library_changed.emit()
         self.doc.notify()

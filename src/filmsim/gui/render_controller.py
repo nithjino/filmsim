@@ -152,7 +152,7 @@ class ImageCache:
         if not msg:
             fh, fw = self.image.full_hw
             msg = f"{Path(path).name}: {fw}×{fh}, decoded at {'half' if half else 'full'} size"
-        return self.image, msg
+        return self.image, ", ".join(filter(None, (msg, self.image.note)))
 
 
 class RenderJob(QRunnable):
@@ -176,10 +176,7 @@ class RenderJob(QRunnable):
             self.token.check()
             self.signals.progress.emit(self.gen, "prepare", 0.0)
             self.token.plan(**render_costs(self.rs, self.rs.session.render.preview_scale))
-            renderer, why = select_renderer(self.rs, self.roots)
-            out = renderer.render(self.rs, img, None, self.rs.session.render.preview_scale, self.token)
-            if why:
-                out.note = "; ".join(x for x in (f"{why}, so this is not a simulation", out.note) if x)
+            out = select_renderer(self.rs, self.roots).render(self.rs, img, None, self.rs.session.render.preview_scale, self.token)
             self.token.check()
             out.screen = tuple(None if a is None else to_qimage(a) for a in (out.data, out.before))  # here, so that the window doesn't wait
             out.levels = count_levels(out.screen[0])
@@ -311,10 +308,9 @@ class ExportJob(QRunnable):
         try:
             self.token.check()  # cancelled while it waited for another export
             path = self.image_key[0]
-            (h, w), why = render_file(self.rs, path, self.out_path, self.roots, self.scale, cancel=self.token, grain=self.grain,
-                                      source=self.cache.loaded(path, not needs_full_size(self.scale)))
-            note = f" Placeholder render ({why}): not a simulation" if why else ""
-            self.signals.done.emit(str(self.out_path), f"Exported {Path(self.out_path).name} ({w}×{h}).{note}")
+            h, w = render_file(self.rs, path, self.out_path, self.roots, self.scale, cancel=self.token, grain=self.grain,
+                               source=self.cache.loaded(path, not needs_full_size(self.scale)))
+            self.signals.done.emit(str(self.out_path), f"Exported {Path(self.out_path).name} ({w}×{h}).")
         except Cancelled:
             self.signals.done.emit("", f"Export of {Path(self.out_path).name} cancelled.")
         except Exception as e:  # noqa: BLE001 - report in the UI
@@ -539,7 +535,9 @@ class RenderController(QObject):
         elif out is None:
             self.state.emit("failed", "The photo can't be read" if msg.startswith(UNREADABLE) else "Preview failed, refresh to try again", self._showing())
         else:
-            self.state.emit("done", f"Preview up to date ({time.monotonic() - self._began:.1f} s)", self._recipe)
+            img = self.current_image()
+            note = f", {img.note}" if img is not None and img.note else ""
+            self.state.emit("done", f"Preview up to date ({time.monotonic() - self._began:.1f} s){note}", self._recipe)
         self.rendered.emit(out, msg)
         if not self.timer.isActive():
             self._busy = False

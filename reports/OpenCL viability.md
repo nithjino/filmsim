@@ -83,6 +83,8 @@ If only NVIDIA cards ever matter, step 3 still pays off through size and upkeep.
 
 ## Run it again
 
+The scripts are in the git history: `git checkout 41ac73e -- tools/opencl_prototype` brings them back.
+
 PyOpenCL is not in the app's environment. Install it in a folder of its own with `pip install --target`, and put that folder and `src` on `PYTHONPATH`.
 
 ```

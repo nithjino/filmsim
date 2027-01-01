@@ -28,14 +28,14 @@ Windows:
 
 ```sh
 py -3.15 -m venv .venv
-.venv\bin\python -m pip install -e .
-.venv\bin\filmsim-gui
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\filmsim-gui
 ```
 
 Linux, macOS:
 
 ```sh
-py -3.15 -m venv .venv
+python3 -m venv .venv
 .venv/bin/python -m pip install -e .
 .venv/bin/filmsim-gui
 ```

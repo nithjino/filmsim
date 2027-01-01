@@ -7,7 +7,7 @@ Last updated: 2027-01-01.
 
 ## Window and feedback
 
-- **The narrowest Photo window** is about 1040 pixels wide with all its panels. Closing one makes more room. Near that width the size of the preview isn't shown above the picture, and the last tab of the preset list needs a click on the arrows.
+- **The narrowest Photo window** is about 1040 pixels wide with all its panels, and 1240 with the larger font of a Windows test computer. Closing one makes more room. Near that width the size of the preview isn't shown above the picture, and the last tab of the preset list needs a click on the arrows.
 - **Groups in the film list** have no number of films beside them, and the filter by process has only the processes that come with a film: C-41, E-6, ECN-2, K-14 and Instant. Developers of B&W films are found with the search.
 - **A photo that had the wrong development from before** films chose their own (2026-12-31) still has it. *Basic* now offers the film's own with one click, for each photo. It can't be changed for all at once, as it may have been chosen on purpose.
 
@@ -21,9 +21,20 @@ Last updated: 2027-01-01.
 ## Not checked
 
 - X-Trans files from other cameras than an X-T3, an X-T4 and an X100VI (40 MP). To check some: set `FILMSIM_TEST_RAWS` to a folder of them and run `tests/test_xtrans.py`.
-- The changes of 2026-12-31 on Windows and Linux. Some Linux desktops open and use things with a single click, the film list then follows that.
+- The app on Windows and Linux, other than with the tests. On 2027-01-01 nearly all passed there: 3 of 1,993 failed on Windows and 10 of 1,992 on Linux, because of what the tests took for granted. They are corrected, but have not run there again. Some Linux desktops open and use things with a single click, the film list then follows that.
 - The packaged program on Windows. A package built the same way on a Mac opens its window and renders.
 - The window with a real screen reader. Every control has a name for one, which a test checks. The picture, the histogram and the curves are not described.
+
+## Photos that are not RAWs
+
+- **A TIFF's colour profile isn't used**, unless it is sRGB. Pictures in Display P3 or Adobe RGB look duller than they are. The line below the picture says so, in full with the mouse over it. JPEGs and PNGs are converted.
+- **16-bit colour PNGs are read with 8 bits**, and the line below the picture says so. TIFFs keep all 16.
+- **Scans saved as CMYK, with a palette or with white as zero** aren't told apart from RGB and grey TIFFs, so their colours are wrong. Seen in the code, not tried (2027-01-01).
+
+## Presets and settings files
+
+- **Giving thousands of photos a preset** blocks the window, for about 3 ms per photo.
+- **Settings files written before 2027-01-01** stay readable for your own user account only, on macOS and Linux. New ones have the usual rights, and replaced ones keep theirs.
 
 ## Accepted
 
@@ -39,12 +50,25 @@ These stay as they are, for the reason given.
 - **Our X-Trans decoder and LibRaw's don't give identical pictures.** On 2 files of 26 MP and 14 from an X100VI, 1.0 to 1.2% of the pixels differ, nearly all along the edges of LibRaw's tiles, where LibRaw is the less exact one.
   Up to 30 pixels in a million are off by more than 1% of white, up to 290 in pictures at high ISO. At the worst spots looked at, no difference can be seen.
 - **The last digit of a decoded RAW depends on the processor.** ARM processors round differently, so a RAW decoded on a Mac and on a Windows PC should differ in up to a few pixels per thousand. Worked out on a Mac, not compared with a PC.
+  LibRaw's own build for Linux differs too: 2 to 3 times as many pixels are not the same as ours than on macOS and Windows, at most 1.1% in the test pictures. Why isn't known.
 - **LibRaw's own decode** is not the same twice when it uses several threads.
 
 ## Solved
 
 On 2026-12-31, unless another date is given.
 
+- **Found in an audit of the code** (all 2027-01-01):
+  - Importing a preset could overwrite another `.json` file, since the id inside the file became part of the path.
+  - One damaged preset file stopped the program from starting. Now it is listed as a problem, and a new preset can't take its place by accident.
+  - Turned JPEGs and TIFFs opened on their side, and 16-bit grey PNGs opened white.
+  - TIFFs with several pages, with one plane per colour, or grey with transparency opened wrong. Now the first page opens.
+  - The colour profile of JPEGs and PNGs was ignored.
+  - The `._` files that macOS puts on memory cards counted as photos.
+  - Deleting a preset didn't say which others use it. Renaming one in a folder that can't be written changed the list but not the file.
+  - An export with an unknown ending, such as "Berlin 2.5", failed after the render. Now the chosen format is added.
+  - Lists of thousands of photos in Shoot took seconds to fill: 2,000 thumbnails 2.2 s, now 0.06 s.
+  - A setting that a message pointed to, and that was gone a second later, caused an error.
+  - A settings file with a byte order mark, as some Windows editors write it, counted as unreadable.
 - **Some RAFs opened slowly** (2027-01-01): for those that LibRaw opens with the camera's own crop, 153 of 530 from an X100VI, it tells a wrong colour pattern, and our decoder left them to LibRaw. Now the pattern is read from the RAF. A 40 MP file is decoded in 1.8 s instead of 11 s (M5). The pictures were right before too.
 - **40 MP X-Trans files were not checked** (2027-01-01): now 14 from an X100VI were, at ISO 125 to 12800.
 

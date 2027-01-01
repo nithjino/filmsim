@@ -96,11 +96,16 @@ def strip_jsonc(text: str) -> str:
     return "".join(res)
 
 
-def loads(text: str, *, jsonc: bool = True) -> Any:
+def loads(text: str) -> Any:
     try:
-        return json.loads(strip_jsonc(text) if jsonc else text)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:  # only now, since taking out comments is slow and few files have any
+            return json.loads(strip_jsonc(text))
     except json.JSONDecodeError as e:
         raise JsonSyntaxError(e.msg, e.lineno, e.colno) from e
+    except RecursionError as e:
+        raise JsonSyntaxError("nested too deeply") from e
 
 
 # ---------------------------------------------------------------- key order

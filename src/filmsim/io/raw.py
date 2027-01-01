@@ -12,6 +12,7 @@ filter and the highlight reconstruction to a decode it keeps.
 
 from __future__ import annotations
 
+import io
 import math
 from pathlib import Path
 
@@ -142,6 +143,7 @@ class Source:
 
     is_raw = False
     lens_profile: tuple[np.ndarray, np.ndarray] | None = None
+    note = ""  # see LinearImage
     from_xyz = np.linalg.inv(SRGB_TO_XYZ)  # XYZ → the channels the filter acts on
 
     def __init__(self, name: str, data: np.ndarray, clipped: np.ndarray, clips: bool = True):
@@ -185,7 +187,7 @@ class Source:
         g = self.gains(wb)
         if (g != 1.0).any():
             data = data * g.astype(np.float32)
-        return LinearImage(data, self.clipped, self.name, wb.mode, False,
+        return LinearImage(data, self.clipped, self.name, wb.mode, False, note=self.note,
                            reference=None if data is self.data else self.data, wb_gains=tuple(g / g[1]), wb_from_xyz=self.from_xyz)
 
 
@@ -437,22 +439,56 @@ def _clip_mask(photosites: np.ndarray, flip: int, h: int, w: int) -> np.ndarray:
     return np.ascontiguousarray(m) if m.shape == (h, w) else np.zeros((h, w), bool)
 
 
+def _read_tiff(p: Path) -> tuple[np.ndarray, str]:
+    """The first page, and a note."""
+    import tifffile
+    from PIL import ImageCms
+
+    with tifffile.TiffFile(p) as tif:
+        page = tif.pages[0]
+        arr, icc = page.asarray(), page.tags.valueof("InterColorProfile")
+        if page.axes.startswith("S"):  # one plane per colour
+            arr = np.moveaxis(arr, 0, -1)
+        arr = np.rot90(arr, {3: 2, 6: 3, 8: 1}.get(page.tags.valueof("Orientation"), 0))
+    if not icc:
+        return arr, ""
+    try:
+        name = ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(io.BytesIO(icc))).strip()
+    except (ImageCms.PyCMSError, OSError):
+        name = "an unknown one"
+    # shortcut: Pillow converts 8 bits per colour only, so these stay as they are until something here can convert 16
+    return arr, "" if "srgb" in name.lower() else f"colour profile {name} not used, save it as sRGB"
+
+
+def _read_picture(p: Path) -> tuple[np.ndarray, str]:
+    """A PNG or JPEG upright and in sRGB, and a note."""
+    from PIL import Image, ImageCms, ImageOps
+
+    with Image.open(p) as im:
+        grey16 = im.mode.startswith("I")
+        deep = not grey16 and any("16B" in str(t) for t in im.tile)  # Pillow reads 8 bits of each colour
+        note = "read with 8 of its 16 bits, save it as TIFF" if deep else ""
+        icc = im.info.get("icc_profile")
+        im = ImageOps.exif_transpose(im)
+        if grey16:  # convert("RGB") would cut it off at 255
+            return np.asarray(im).astype(np.uint16), note
+        if icc:
+            try:
+                im = ImageCms.profileToProfile(im if im.mode in ("RGB", "L", "CMYK") else im.convert("RGB"),
+                                               ImageCms.ImageCmsProfile(io.BytesIO(icc)), ImageCms.createProfile("sRGB"), outputMode="RGB")
+            except (ImageCms.PyCMSError, OSError):
+                note = "; ".join(filter(None, (note, "colour profile not readable, taken as sRGB")))
+        return np.asarray(im.convert("RGB")), note
+
+
 def _open_raster(p: Path) -> Source:
     try:
-        if p.suffix.lower() in (".tif", ".tiff"):
-            import tifffile
-
-            arr = tifffile.imread(str(p))
-        else:
-            from PIL import Image
-
-            with Image.open(p) as im:
-                arr = np.asarray(im.convert("RGB"))
+        arr, note = (_read_tiff if p.suffix.lower() in (".tif", ".tiff") else _read_picture)(p)
     except Exception as e:  # noqa: BLE001 - a damaged file can go wrong in many ways
         raise ImageLoadError(str(e) or type(e).__name__) from e
     if arr.ndim == 2:
-        arr = np.stack([arr] * 3, axis=-1)
-    arr = arr[..., :3]
+        arr = arr[..., None]
+    arr = arr[..., :3] if arr.shape[-1] >= 3 else np.repeat(arr[..., :1], 3, axis=-1)  # grey, maybe with transparency
     if arr.dtype == np.uint8:
         data, maxv, linear = arr.astype(np.float32) / 255.0, 1.0, False
     elif arr.dtype == np.uint16:
@@ -462,7 +498,9 @@ def _open_raster(p: Path) -> Source:
     clipped = (data >= 0.999).any(axis=-1) if maxv is not None else np.zeros(data.shape[:2], bool)
     if not linear:
         data = srgb_to_linear(np.clip(data, 0, 1))
-    return Source(str(p), np.ascontiguousarray(data, dtype=np.float32), clipped, clips=maxv is not None)
+    src = Source(str(p), np.ascontiguousarray(data, dtype=np.float32), clipped, clips=maxv is not None)
+    src.note = note
+    return src
 
 
 # The 24 patches of a ColorChecker Classic, row by row: nominal sRGB, 0 to 255

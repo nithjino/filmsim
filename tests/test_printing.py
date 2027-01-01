@@ -201,11 +201,10 @@ def test_print_of_an_even_patch(lib, session, output, grain):
     rs.paper_development = model(lib, rs.output.print.paper_development)
     rs.session.render.grain = grain
     rs.session.film.format = FilmFormat(label="tiny", width_mm=0.6, height_mm=0.4)
-    renderer, why = select_renderer(rs, lib.curve_roots)
-    assert not why
+    renderer = select_renderer(rs, lib.curve_roots)
     flat = LinearImage(np.full((40, 60, 3), 0.18, np.float32), np.zeros((40, 60), bool))
     out = renderer.render(rs, flat, None, 1.0, CancelToken())
-    assert not out.placeholder and "print on" in out.note
+    assert "print on" in out.note
     assert np.median(out.data.reshape(-1, 3), axis=0) == pytest.approx([0.4613] * 3, abs=0.08)
     again = renderer.render(rs, flat, None, 1.0, CancelToken())
     assert np.array_equal(out.data, again.data)
@@ -225,9 +224,7 @@ def test_a_paper_negative_is_simulated_and_printed_from_a_scan(lib):
     img[:, 40:] = 0.36
 
     def render():
-        r, why = select_renderer(rs, lib.curve_roots)
-        assert not why
-        out = r.render(rs, LinearImage(img, np.zeros((40, 60), bool)), None, 1.0, CancelToken())
+        out = select_renderer(rs, lib.curve_roots).render(rs, LinearImage(img, np.zeros((40, 60), bool)), None, 1.0, CancelToken())
         return [float(np.median(out.data[:, s])) for s in (slice(2, 18), slice(22, 38), slice(42, 58))], out.note
 
     (grey, red, light), _ = render()

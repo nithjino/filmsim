@@ -33,7 +33,7 @@ def _render(lib, image, sid="session-bw-example", **parts):
     rs = resolve_session(lib, sid).resolved
     for key, fn in parts.items():
         fn(getattr(rs, key))
-    r, _ = select_renderer(rs, lib.curve_roots)
+    r = select_renderer(rs, lib.curve_roots)
     return r.render(rs, image, None, 1.0, CancelToken())
 
 

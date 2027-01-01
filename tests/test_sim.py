@@ -229,15 +229,14 @@ def test_physical_renderer_on_test_chart(lib):
     from filmsim.io.raw import synthetic_test_image
     from filmsim.presets.session import resolve_session
     from filmsim.render.interface import CancelToken
-    from filmsim.render.physical import PhysicalRenderer, select_renderer
+    from filmsim.render.physical import select_renderer
 
     rs = resolve_session(lib, "session-bw-example").resolved
     assert rs is not None
-    renderer, why = select_renderer(rs, lib.curve_roots)
-    assert isinstance(renderer, PhysicalRenderer) and why == ""
+    renderer = select_renderer(rs, lib.curve_roots)
     img = synthetic_test_image(360, 540)
     out = renderer.render(rs, img, None, 0.5, CancelToken())
-    assert out.placeholder is False and "SIMULATION" in out.note
+    assert "SIMULATION" in out.note
     assert out.data.shape == (180, 270, 3) and np.isfinite(out.data).all()
     # the step wedge at the top gets brighter left → right (an inverted negative)
     row = out.data[8:24].mean(axis=(0, 2))
@@ -275,24 +274,23 @@ def test_metered_mid_grey_scans_to_mid_grey(lib):
 
 def test_prints_and_paper_as_film_are_simulated_but_nothing_is_not(lib):
     from filmsim.presets.session import resolve_session
-    from filmsim.render.physical import PhysicalRenderer, select_renderer
-    from filmsim.render.placeholder import PlaceholderRenderer
+    from filmsim.render.physical import select_renderer
 
     rs = resolve_session(lib, "session-example").resolved
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = lib.resolve("generic-colour-reversal-100").model
     rs.development = lib.resolve("e6-standard").model
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = lib.resolve("generic-colour-neg-400").model
     rs.output = lib.resolve("print-ra4-neutral").model
     rs.paper_stock = lib.resolve("endura-premier-style").model
     rs.paper_development = lib.resolve("ra4-standard").model
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = rs.paper_stock
-    assert isinstance(select_renderer(rs, lib.curve_roots)[0], PhysicalRenderer)
+    select_renderer(rs, lib.curve_roots)
     rs.stock = rs.stock.model_copy(update={"layers": []})
-    renderer, why = select_renderer(rs, lib.curve_roots)
-    assert isinstance(renderer, PlaceholderRenderer) and "emulsion" in why
+    with pytest.raises(ValueError, match="emulsion"):
+        select_renderer(rs, lib.curve_roots)
 
 
 def test_denoise_reduces_noise():

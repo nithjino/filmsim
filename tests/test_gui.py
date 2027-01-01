@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from filmsim.gui import main_window as mw_mod
 from filmsim.gui.main_window import (
@@ -92,7 +92,7 @@ def test_open_every_panel_and_render(win, qtbot):
         win.stock_panel.tabs.setCurrentIndex(i)
     qtbot.waitUntil(lambda: win.renderer.renders >= 1, timeout=15000)
     c = win.preview.canvas
-    assert c.after is not None and not c.placeholder and "SIMULATION" in c.note
+    assert c.after is not None and "SIMULATION" in c.note
     win.preview.split_btn.setChecked(True)
     win.preview.clip_btn.setChecked(True)
     c.set_zoom(1.0)
@@ -357,7 +357,6 @@ def test_open_tiff_shows_preview(win, qtbot, tmp_path):
     qtbot.waitUntil(lambda: win.renderer.renders > start and "frame.tif" in win.preview_label.toolTip(), timeout=15000)
     c = win.preview.canvas
     assert (c.after.width(), c.after.height()) == (150, 100)  # 300×200 TIFF at the default preview_scale 0.5
-    assert not c.placeholder
     # a missing file shows a message, and no picture that could pass for it
     win.doc.set_session_value(("input", "path"), str(tmp_path / "missing.arw"), "Open image", merge=False)
     start = win.renderer.renders
@@ -508,7 +507,7 @@ def held(monkeypatch):
             cancel.check()
         if "bad" in str(out):
             raise OSError("disk full")
-        return (4, 6), ""
+        return 4, 6
 
     monkeypatch.setattr(rc, "render_file", render_file)
     yield go, seen
@@ -1339,3 +1338,14 @@ def test_tags_of_own_films(win, ids, monkeypatch):
     assert _films(b) == {"my-film"}
     win.doc.undo_stack.undo()  # the tag is gone, and with it the filter
     assert not b.tags.chosen and "gold-200-style" in _films(b)
+
+
+def test_an_export_gets_an_ending_that_can_be_written(win, monkeypatch, tmp_path):
+    asked, paths, answer = [], [], [QMessageBox.StandardButton.No]
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a: (str(tmp_path / "x.webp"), mw_mod.EXPORT_FILTERS["png"])))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: asked.append(a[2]) or answer[0]))
+    monkeypatch.setattr(win.renderer, "export", lambda path, scale: paths.append(Path(path).name))
+    win.export_image()
+    (tmp_path / "x.webp.png").write_bytes(b"")
+    win.export_image()  # the dialog only asked about x.webp
+    assert paths == ["x.webp.png"] and "x.webp.png already exists" in asked[0]
