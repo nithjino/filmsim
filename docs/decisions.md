@@ -1086,7 +1086,8 @@ under "Start here".
   `hits_to_develop` are kept. H is in the light the film is balanced for,
   through its lens filter, if the response has `"light": "balanced"`, as the
   editor writes since 2027-01-01. Without it H is in daylight, as in all curves
-  made before, so that films made with them stay the same.
+  made before, so that films made with them stay the same. The editor shows
+  those on the film's own scale (`render/estimate.py`, `daylight_shift`).
 
 ### Development (all constants in `sim/develop.py`; D7 replaces them where a stock has published curves)
 

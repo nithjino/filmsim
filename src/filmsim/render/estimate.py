@@ -66,6 +66,29 @@ def _model_curve(layer: dict, fog_scale: float, log_h: np.ndarray, reversal: boo
                        film.balance, film.lens_filter)
 
 
+def daylight_shift(layer: dict, stock: dict, roots=()) -> float:
+    """What to add to the log H of a target curve with exposures in daylight, to have them in the light the film is balanced for.
+
+    Exact if all grains of the layer see the same colours, and otherwise their mean.
+    """
+    from ..schema.models import EmulsionLayer, Stock
+    from ..settings import spectral_grid
+    from ..sim.emulsion import light_above, population_models
+    from ..sim.fit import STANDARD
+
+    try:
+        lay, film, grid = EmulsionLayer.model_validate(layer), Stock.model_validate(stock), spectral_grid()
+        if lay.response.mode != "target" or lay.response.light != "daylight":
+            return 0.0
+        above = light_above(film, grid, roots)[lay.id]
+        day = population_models(lay, above, grid, roots, STANDARD)
+        own = population_models(lay, above, grid, roots, STANDARD, balance=film.balance, lens_filter=film.lens_filter)
+        shift = float(np.mean([math.log10(a.neutral_weight / b.neutral_weight) for a, b in zip(day, own, strict=True)]))
+        return round(shift, 3) if math.isfinite(shift) else 0.0  # few digits, so that a typed number is shown as it was typed
+    except Exception:  # noqa: BLE001 - invalid/half-edited film, which has its own message
+        return 0.0
+
+
 def _rough_curve(layer: dict, fog_scale: float, log_h: np.ndarray) -> np.ndarray:
     h = 10.0 ** log_h
     grain = layer.get("grain") or {}

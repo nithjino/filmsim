@@ -33,7 +33,7 @@ from .grain import LN10, coupler_supply
 
 BOUNDS = {"d": (0.03, 6.0), "s": (0.02, 1.5), "n": (1e-3, 1e4)}
 _CACHE: dict[str, tuple[list, float]] = {}
-_STD = LayerDevelopment(1.0, 1.0, 1.0, False)
+STANDARD = LayerDevelopment(1.0, 1.0, 1.0, False)
 
 
 def clear_cache() -> None:
@@ -75,7 +75,7 @@ def layer_curve(layer, pops, above, grid, roots, log_h: np.ndarray, fog_scale: f
     """Layer density above base vs log H, standard development, no inhibition."""
     if layer.response.mode == "target" and layer.response.light == "daylight":
         balance, lens_filter = "daylight", "none"
-    ld = _STD if fog_scale == 1.0 else LayerDevelopment(1.0, 1.0, fog_scale, False)
+    ld = STANDARD if fog_scale == 1.0 else LayerDevelopment(1.0, 1.0, fog_scale, False)
     models = population_models(layer, above, grid, roots, ld, pops, balance=balance, lens_filter=lens_filter)
     clump = clump_model(layer, models)
     o = layer_opacity(layer)

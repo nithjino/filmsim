@@ -596,32 +596,32 @@ app,gui/panels/stock.py line 178,Response (characteristic curve),,t13b64588
 app,gui/panels/stock.py line 191,MTF (switched on above the layers),,tb3d744e8
 app,gui/panels/stock.py line 197,Spacer: makes the layers below softer when MTF is derived,,t74bd145b
 app,gui/panels/stock.py line 227,log₁₀ H (lux·s),,t1bff0fd6
-app,gui/panels/stock.py line 263,"Dashed: this layer behind the ones above it, without couplers
+app,gui/panels/stock.py line 268,"Dashed: this layer behind the ones above it, without couplers
 ",,t8a1e440a
-app,gui/panels/stock.py line 264,Emergent mode: the curve comes from the grains,,tf8d7cd07
-app,gui/panels/stock.py line 266,Target mode: grains are fitted to these points,,tc8c6702c
-app,gui/panels/stock.py line 282,Gathers some of the grains into clumps. Maximum density stays the same,,t1ae54ca4
-app,gui/panels/stock.py line 305,Toggle grain clumping,,t6faba818
-app,gui/panels/stock.py line 316,Dye spectral density,,t731f2726
-app,gui/panels/stock.py line 317,Masking coupler (orange mask),,ta601a6f7
-app,gui/panels/stock.py line 324,Mask spectral density,,t7671d0c7
-app,gui/panels/stock.py line 341,Toggle masking coupler,,t4684ef8e
-app,gui/panels/stock.py line 374,Population {pid} sensitised response,,t01d0f59c
-app,gui/panels/stock.py line 386,Population '{self.pid}' has its own spectral sensitivity,,taf632864
-app,gui/panels/stock.py line 399,Toggle population sensitivity,,t3322f030
-app,gui/panels/stock.py line 413,accurate light path,,tc8d58bd7
-app,gui/panels/stock.py line 414,exposed through the base (redscale),,t9183d6d1
-app,gui/panels/stock.py line 464,exposure time on film,,td122ead0
-app,gui/panels/stock.py line 478,MTF on (all layers),,tbbfa5684
-app,gui/panels/stock.py line 528,Film format (session): sets the grain scale,,ta3c9c087
-app,gui/panels/stock.py line 530,Stock && base,,t7e0f02c8
-app,gui/panels/stock.py line 564,Add {role} layer,,t870314c9
-app,gui/panels/stock.py line 573,Duplicate layer {lid},,te981079d
-app,gui/panels/stock.py line 581,Delete layer {lid},,t38e1522b
-app,gui/panels/stock.py line 586,Move layer {lid},,tecf795e7
-app,gui/panels/stock.py line 620,No film simulation. {mode_txt},,tb7ac13d4
-app,gui/panels/stock.py line 622,"No valid stock: pick one, or fix the errors",,t877105cc
-app,gui/panels/stock.py line 627,"base · {t.get(('base', 'material'), '')} · {t.get(('base', 'thickness_um'), '?')} µm",,tbae16143
+app,gui/panels/stock.py line 269,Emergent mode: the curve comes from the grains,,tf8d7cd07
+app,gui/panels/stock.py line 271,Target mode: grains are fitted to these points,,tc8c6702c
+app,gui/panels/stock.py line 287,Gathers some of the grains into clumps. Maximum density stays the same,,t1ae54ca4
+app,gui/panels/stock.py line 310,Toggle grain clumping,,t6faba818
+app,gui/panels/stock.py line 321,Dye spectral density,,t731f2726
+app,gui/panels/stock.py line 322,Masking coupler (orange mask),,ta601a6f7
+app,gui/panels/stock.py line 329,Mask spectral density,,t7671d0c7
+app,gui/panels/stock.py line 346,Toggle masking coupler,,t4684ef8e
+app,gui/panels/stock.py line 379,Population {pid} sensitised response,,t01d0f59c
+app,gui/panels/stock.py line 391,Population '{self.pid}' has its own spectral sensitivity,,taf632864
+app,gui/panels/stock.py line 404,Toggle population sensitivity,,t3322f030
+app,gui/panels/stock.py line 418,accurate light path,,tc8d58bd7
+app,gui/panels/stock.py line 419,exposed through the base (redscale),,t9183d6d1
+app,gui/panels/stock.py line 469,exposure time on film,,td122ead0
+app,gui/panels/stock.py line 483,MTF on (all layers),,tbbfa5684
+app,gui/panels/stock.py line 533,Film format (session): sets the grain scale,,ta3c9c087
+app,gui/panels/stock.py line 535,Stock && base,,t7e0f02c8
+app,gui/panels/stock.py line 569,Add {role} layer,,t870314c9
+app,gui/panels/stock.py line 578,Duplicate layer {lid},,te981079d
+app,gui/panels/stock.py line 586,Delete layer {lid},,t38e1522b
+app,gui/panels/stock.py line 591,Move layer {lid},,tecf795e7
+app,gui/panels/stock.py line 625,No film simulation. {mode_txt},,tb7ac13d4
+app,gui/panels/stock.py line 627,"No valid stock: pick one, or fix the errors",,t877105cc
+app,gui/panels/stock.py line 632,"base · {t.get(('base', 'material'), '')} · {t.get(('base', 'thickness_um'), '?')} µm",,tbae16143
 app,gui/preferences.py line 64,Automatic (all {n}),,t8439da96
 app,gui/preferences.py line 65,1 switches threading/multiple CPU cores off,,t267811a8
 app,gui/preferences.py line 67,"More threads will typically decrease export times, fewer threads save battery",,tbb42482d
@@ -683,11 +683,11 @@ from {t.provenance(path + ('strength',))}",,t8a92741c
 app,gui/widgets/coupler_matrix.py line 122,", runs out at {e['runs_out_at']}",,t0fc01efc
 app,gui/widgets/coupler_matrix.py line 143,Remove coupler {a} > {b},,t94111b45
 app,gui/widgets/coupler_matrix.py line 147,Set coupler {a} > {b},,ta1d37215
-app,gui/widgets/curve_editor.py line 140,drag points | double-click to add | right click to delete,,t246984b4
-app,gui/widgets/curve_editor.py line 141,{theme.QUIET} font-size: 9pt;,,t079293f4
-app,gui/widgets/curve_editor.py line 146,↺ reset to parent,,tc5925dd9
-app,gui/widgets/curve_editor.py line 152,Points of the curve,,t75de02fb
-app,gui/widgets/curve_editor.py line 190,Edit curve points,,t15624922
+app,gui/widgets/curve_editor.py line 143,drag points | double-click to add | right click to delete,,t246984b4
+app,gui/widgets/curve_editor.py line 144,{theme.QUIET} font-size: 9pt;,,t079293f4
+app,gui/widgets/curve_editor.py line 149,↺ reset to parent,,tc5925dd9
+app,gui/widgets/curve_editor.py line 155,Points of the curve,,t75de02fb
+app,gui/widgets/curve_editor.py line 193,Edit curve points,,t15624922
 app,gui/widgets/film_format.py line 26,Frame {fmt.label}: {long_mm:g} × {short_mm:g} mm of film,,tbafbbeb3
 app,gui/widgets/film_format.py line 28,Open an image to see how much film each pixel covers,,t2b02bae6
 app,gui/widgets/film_format.py line 33,"Image {w} × {h} px > {um:.1f} µm of film per pixel at full size, {um / preview_scale:.0f} µm in the preview (scale {preview_scale:g})",,ta4b61a74

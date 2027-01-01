@@ -117,11 +117,14 @@ class PointsEditor(QWidget):
         x_range: tuple[float, float],
         y_range: tuple[float, float],
         overlays: Callable[[], list[tuple[np.ndarray, np.ndarray, str]]] | None = None,
+        shift: Callable[[], float] | None = None,  # added to the stored x where they are shown
     ):
         super().__init__()
         self.doc, self.kind, self.path = doc, kind, path
         self.x_range, self.y_range = x_range, y_range
         self.overlays = overlays
+        self.shift = shift
+        self._shift = 0.0
         self._drag_index: int | None = None
         self._pts: list[list[float]] = []
         self._updating = False
@@ -178,7 +181,7 @@ class PointsEditor(QWidget):
         t = self.doc.target(self.kind)
         v = t.get(self.path) if t is not None else None
         try:
-            return [[float(p[0]), float(p[1])] for p in (v or [])]
+            return [[float(p[0]) + self._shift, float(p[1])] for p in (v or [])]
         except (TypeError, ValueError, IndexError):
             return []
 
@@ -186,12 +189,13 @@ class PointsEditor(QWidget):
         t = self.doc.target(self.kind)
         if t is None:
             return
-        clean = [[_r(x), max(_r(y), 0.0)] for x, y in pts]  # densities and responses, which have no negative values
+        clean = [[_r(x - self._shift), max(_r(y), 0.0)] for x, y in pts]  # densities and responses, which have no negative values
         t.set(self.path, clean, text="Edit curve points", merge=merge)
         self.edited.emit()
 
     def refresh(self) -> None:
         t = self.doc.target(self.kind)
+        self._shift = self.shift() if self.shift is not None else 0.0
         self._pts = self.points()
         xs = [p[0] for p in self._pts]
         ys = [p[1] for p in self._pts]

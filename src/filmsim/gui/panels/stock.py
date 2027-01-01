@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from ...presets import stock_ops
 from ...presets.groups import is_paper
 from ...presets.paths import Ident, IdPath
-from ...render.estimate import estimate_curve
+from ...render.estimate import daylight_shift, estimate_curve
 from ...schema.models import (
     Clumping,
     ColourScreen,
@@ -225,7 +225,7 @@ class ResponseEditor(QWidget):
         })
         lay.addWidget(self.switch)
         self.points = PointsEditor(doc, kind, (*lp, "response", "points"), "log₁₀ H (lux·s)", "density",
-                                   (-4.5, 1.0), (0, 3.5), overlays=self._overlays)
+                                   (-4.5, 1.0), (0, 3.5), overlays=self._overlays, shift=self._shift)
         lay.addWidget(self.points)
         self.note = QLabel()
         self.note.setWordWrap(True)
@@ -245,7 +245,12 @@ class ResponseEditor(QWidget):
 
     def _overlays(self):
         x, d = self._estimate()
-        return [(x, d, "estimate")]
+        return [(x + self._shift(), d, "estimate")]
+
+    def _shift(self) -> float:
+        """Old curves keep their exposures in daylight, and are shown in the film's own light."""
+        t = self.doc.target(self.kind)
+        return daylight_shift(self._layer(), t.data, self.doc.library.curve_roots) if t else 0.0
 
     def _target_from_estimate(self) -> dict:
         x, d = self._estimate()

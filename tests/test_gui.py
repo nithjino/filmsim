@@ -1425,3 +1425,26 @@ def test_bands_start_where_the_curve_was():
     blue = {"model": "edge", "cut_nm": 480, "slope_nm": 5, "pass": "below"}
     assert 400 < default_curve("bands", blue, ())["bands"][0]["peak_nm"] < 460
     assert default_curve("bands", None, ())["bands"][0]["peak_nm"] == 545
+
+
+def test_an_old_target_curve_is_shown_in_the_films_own_light(win):
+    """Its exposures are in daylight, and stay so in the file."""
+    from filmsim.render.estimate import estimate_curve
+
+    win.use_preset("stock", "vision3-500t-style")  # for tungsten light
+    win.stock_panel.select_layer("blue")
+    lp = ("layers", Ident("blue"))
+    t = win.doc.target("stock")
+    log_h, own = estimate_curve(t.get(lp), stock=t.data)  # by its grains, in tungsten light
+    t.set((*lp, "response"), {"mode": "target", "points": [[-4, 0.1], [-2, 1.0], [0, 2.2]]})
+    points = win.stock_panel.layer_editor.response.points
+    points.refresh()
+    x, y = points.overlay_items[0].getData()
+    assert np.abs(np.interp(log_h[20:-20], x, y) - own[20:-20]).max() < 0.02
+    shown = points.points()
+    assert shown[1][0] + 2 == pytest.approx(0.436, abs=0.01)
+    points.table.item(1, 0).setText("-1.25")
+    points.refresh()
+    stored = win.doc.target("stock").get((*lp, "response", "points"))
+    assert points.table.item(1, 0).text() == "-1.25" and stored[1][0] == pytest.approx(-1.25 - 0.436, abs=0.01)
+    assert stored[0] == [-4, 0.1] and stored[2] == [0, 2.2] and "light" not in win.doc.target("stock").get((*lp, "response"))
