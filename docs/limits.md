@@ -14,9 +14,13 @@ Last updated: 2027-01-01.
 - **What macOS says when a downloaded package is opened.** macOS's own check refuses it, as expected for a program that isn't signed. The steps in *If filmsim does not start.txt* are described from what is known of it.
 - **The Mac packages on older versions of macOS,** and using the one for Intel by hand on a real Intel Mac. The workflow on GitHub makes it on one with macOS 15, renders a picture with it and opens its window unseen (2027-01-01).
   PySide's own files say that they are made for macOS 26, but need nothing newer than macOS 14 as far as can be seen.
+- **Building on Linux distributions other than Ubuntu.** The list of packages in the README was tried on a bare Ubuntu 24.04 with an ARM processor (2027-01-01), and the program's window opened on a virtual screen.
+  The workflow on GitHub builds on Ubuntu 22.04 with an Intel or AMD processor and a Python of its own.
 
 ## Packages
 
+- **The downloads under Releases** are for Windows only, and the latest, 0.3.1, has the window from before *Photo*, *Shoot* and *Stock* (2027-01-01).
+- **Linux on ARM processors** needs glibc 2.39, which Ubuntu 24.04 has, since PySide6 6.12 is made for that (2027-01-01). On Debian 12 the installation fails there. On Intel and AMD processors PySide6 needs glibc 2.34.
 - **None is signed.** macOS stops the program the first time and has to be told to allow it, Windows warns. Signing needs paid certificates from Apple and for Windows.
 - **Macs with an Intel processor** get the last versions of numba (0.62) and rawpy (0.25) that were made for them, with Python up to 3.13. Newer cameras that only later versions of rawpy read can't be opened there.
 - **The package for Intel doesn't open on a Mac with an Apple processor** from macOS 28 on, macOS 27 says so when it runs (2027-01-01). These Macs need the arm64 package, which has no parts for Intel.

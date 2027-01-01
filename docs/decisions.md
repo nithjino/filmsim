@@ -170,7 +170,7 @@ the file is the history, by phase. Where they disagree, this section wins.
   Anaconda's Python 3.13.5 no longer works: its Microsoft runtime (14.42) is too old for PySide6 6.10 and newer. This replaces the Phase 1 decisions on Anaconda and on PySide6 below 6.10.
 - **Show Clipping Pixels** (user, 2026-12-29), the new name of the button *Clipped* and its menu entry. Red (full white) and blue (full black) come only from
   the film picture, magenta only from the RAW's photosites. The before side of the split view used to mark what the exposure offset alone clipped, in the same red and blue; now it shows only magenta.
-- **The README is short** (user, 2026-12-27): what it is, install, use. Not a manual. What developers need is in `docs/development.md`.
+- **The README is short** (user, 2026-12-27): what it is, install, use. Since 2027-01-01 also screenshots of the window and how to build the program on each system (user). Not a manual. What developers need is in `docs/development.md`.
 - **Release preparation** (user, 2026-12-27): the Windows package has the licence of every library in `licenses/`; `filmsim.log` in the user's data folder holds errors and crashes (`log.py`);
   `--version` in both programs, a Help menu with the log folder and the version, which in the package includes the commit.
   The package also has the source code, the library versions it was tested with and a guide to run it with Python, as a last resort. Python has to be below 3.16, because of the PySide6 cap.

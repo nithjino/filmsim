@@ -88,7 +88,8 @@ Nothing to set up on Windows: OpenCL comes with the normal driver. *Edit › Pre
 python tools/package.py
 ```
 
-It makes the package for the system it runs on, from the files as they are, committed or not, in about two minutes. It needs Python 3.11 to 3.15 and the internet, nothing else.
+It makes the package for the system it runs on, from the files as they are, committed or not, in about two minutes. It needs Python 3.11 to 3.15 and the internet.
+On Linux it also needs `objdump`, Python's shared library and the libraries of Qt, see the [README](../README.md#linux) for the packages.
 A package for another system can't be made. The workflow on GitHub makes all of them with every push, as `filmsim-Windows`, `filmsim-macOS`, `filmsim-macOS-Intel` and `filmsim-Linux` at the end of the run's page.
 
 | System | Package | Start | Runs on |
