@@ -18,6 +18,38 @@ For more example photographs at 40MP, see [https://photo.dumpster.studio/album/_
 
 The film presets are unofficial approximations. Film names belong to their makers, who have nothing to do with this project.
 
+## The window
+
+This branch keeps the window as it was before the redesign. The screenshots are from macOS, with the dark theme. The photos in them are the examples above, opened as JPEGs.
+
+**Input** has the white balance, exposure, noise and lens settings. Presets, the histogram and the images stay in view on every tab.
+
+![The Input tab: preset list and histogram on the left, a picture on Portra 400 in the middle, input settings on the right](docs/images/window-input.jpg)
+
+**Stock** changes the film itself, layer by layer.
+
+![The Stock tab: the layers of Portra 400 in the order that light meets them, and the settings of one layer](docs/images/window-stock.jpg)
+
+**Development**
+
+![The Development tab: push and pull, time, contrast, developer and settings for each layer](docs/images/window-development.jpg)
+
+**Output**
+
+![The Output tab: scan or print, with the black, white and gamma of each channel](docs/images/window-output.jpg)
+
+**Render**
+
+![The Render tab: preview scale, grain, seed and export](docs/images/window-render.jpg)
+
+*Before/after* puts a divider on the picture, here with Tri-X 400 on the right of it.
+
+![The same picture with the before/after divider, in colour on the left and on Tri-X 400 on the right](docs/images/window-before-after.jpg)
+
+*File > Batch…* opens a window of its own.
+
+![The batch window: a list of six images, a preset to give them and the export settings](docs/images/window-batch.jpg)
+
 ## Install
 
 **Windows:** Go to [Releases](https://github.com/Jordach/filmsim/releases) and download the latest version, then unzip the package and start `filmsim-gui.exe`. Windows SmartScreen might complain, so just tell it to continue.
