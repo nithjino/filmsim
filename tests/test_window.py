@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHeaderView,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QProgressBar,
@@ -376,6 +377,8 @@ def test_every_control_has_a_name_for_a_screen_reader(w):
                 and not x.isHidden() and not (x.accessibleName() if isinstance(x, QComboBox) else  # Qt gives its value otherwise
                                               QAccessible.queryAccessibleInterface(x).text(QAccessible.Text.Name))]
     assert not nameless
+    said = {x.buddy() for x in w.findChildren(QLabel)}  # on macOS and Linux, Qt gives the value of a list as its name, and the label only as its buddy
+    assert not [x.accessibleName() for x in w.findChildren(QComboBox) if x not in said and not x.accessibleDescription() and not x.toolTip()]
 
 
 def test_right_click_menu(w):
@@ -403,7 +406,7 @@ def test_view_shortcuts_drive_the_preview(w):
 def test_labels_leave_out_the_unit():
     assert field_label("exposure_offset_ev", "EV") == "Exposure offset"
     assert field_label("thickness_um", "µm") == "Thickness"
-    assert field_label("hits_to_develop") == "Hits to develop"
+    assert field_label("fog_probability") == "Fog probability"
     assert field_label("r") == "Red"
 
 

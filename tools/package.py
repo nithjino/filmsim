@@ -16,6 +16,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import sysconfig
 import time
 import tomllib
 from pathlib import Path
@@ -51,7 +52,7 @@ for d in m.distributions():
         "name": re.sub("[-_.]+", "-", i["Name"]).lower(), "version": d.version,
         "licence": i.get("License-Expression") or (i.get("License") or "").strip().split("\\n")[0] or "see its folder",
         "url": urls.get("Repository") or urls.get("Source") or i.get("Home-page") or "https://pypi.org/project/" + i["Name"],
-        "files": [str(d.locate_file(f)) for f in d.files or [] if ".dist-info" in str(f) and re.search("licen[cs]e|copying|notice|authors", str(f).split(".dist-info")[1], re.I)],
+        "files": [str(d.locate_file(f)) for f in d.files or [] if (".dist-info" in str(f) or "/licenses/" in f.as_posix()) and re.search("licen[cs]e|copying|notice|authors", f.as_posix().split(".dist-info")[-1], re.I)],
     })
 print(json.dumps({"base": sys.base_prefix, "library": os.path.dirname(os.__file__), "python": sys.version.split()[0], "packages": out}))
 """
@@ -158,7 +159,7 @@ def add_licences(python: Path, own: Path, to: Path, internal: Path, listed: Path
     for p in sorted(found["packages"], key=lambda p: p["name"]):
         if p["name"] in BUILD_ONLY or p["name"] == "filmsim":
             continue
-        texts = {Path(f).as_posix().split(".dist-info/")[1].removeprefix("licenses/"): Path(f) for f in p["files"]}
+        texts = {Path(f).as_posix().split(".dist-info/" if ".dist-info/" in Path(f).as_posix() else "/licenses/")[-1].removeprefix("licenses/"): Path(f) for f in p["files"]}
         if p["name"] in OWN_TEXTS:  # instead of what is there: for Qt that is only the commercial licence, which isn't the one used
             texts = {n: own / n for n in OWN_TEXTS[p["name"]]}
         texts |= {n: own / n for n in MORE_TEXTS.get(p["name"], ())}
@@ -180,6 +181,21 @@ def add_licences(python: Path, own: Path, to: Path, internal: Path, listed: Path
               f"LibRaw ({'_internal/rawpy/raw_r.dll' if WINDOWS else f'libraw_r in {inside}'}) is used under the LGPL 2.1. Source: https://github.com/LibRaw/LibRaw, as built by https://github.com/letmaik/rawpy"]
     (to / "README.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return "".join(versions)
+
+
+def other_python() -> list[str]:
+    """On macOS a package runs on the version that its Python was made for, or newer.  Homebrew's is made for the one it is on.
+    The command that starts this script with one for macOS 14 or older, if uv is there to get it."""
+    made_for = str(sysconfig.get_config_var("MACOSX_DEPLOYMENT_TARGET") or "0")
+    if not MAC or int(made_for.split(".")[0]) <= 14:  # which Qt needs anyway
+        return []
+    uv = shutil.which("uv")
+    if uv is None:
+        print(f"The package will only run on macOS {made_for} or newer, like this Python. For older ones use Python from python.org, or install uv.", file=sys.stderr)
+        return []
+    print(f"This Python is for macOS {made_for} and newer: uv gets one for older ones too", flush=True)
+    wanted = "{}.{}".format(*sys.version_info)
+    return [uv, "run", "--no-project", "--python-preference", "only-managed", "--python", wanted, "python"]
 
 
 def main(source: Path = REPO, commit: str = "") -> int:
@@ -247,4 +263,5 @@ def main(source: Path = REPO, commit: str = "") -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    other = other_python()
+    sys.exit(subprocess.run([*other, __file__]).returncode if other else main())

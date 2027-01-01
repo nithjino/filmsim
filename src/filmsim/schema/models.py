@@ -449,7 +449,7 @@ class Stock(Base):
     box_iso: float = F(400, ge=0.001, le=100000, soft=(6, 3200), step=1, desc="Nominal speed in box ISO")
     balance: Literal["daylight", "tungsten"] = F("daylight", desc="Light for which the film is balanced. tungsten: 3200 K, daylight turns blue")
     lens_filter: LensFilter = F("none", desc="Filter this film is meant to be used with, box ISO already includes its loss of light")
-    daylight_filter_ev: tuple[float, float] | None = F(None, unit="EV", desc="Tungsten film: red and blue of the orange filter that makes a grey in daylight neutral, used by Daylight on tungsten film under Input")
+    daylight_filter_ev: tuple[float, float] | None = F(None, unit="EV", desc="Tungsten film: red and blue of the orange filter that makes a grey in daylight neutral, used by Daylight on tungsten film under White balance")
     base: FilmBase = F(default_factory=FilmBase)
     optics: Optics = F(default_factory=Optics)
     layers: list[Layer] = F([], desc="The layer stack index, where zero is the topmost layer where light enters the film stock first")
@@ -459,7 +459,7 @@ class Stock(Base):
         None, desc="Colour profile for scanning, dyes = from the film's own dyes, matrix = custom, plate = silver image on a dark plate, none = no profile")
     reciprocity: Reciprocity = F(default_factory=Reciprocity, desc="Speed lost in long and very short exposures")
     published_development: list[PublishedDevelopment] = F(
-        [], desc="Development curves from the datasheet, used when match_published is on")
+        [], desc="Development curves from the datasheet, used when Match published curves is on")
 
 
 # --------------------------------------------------------------------------
@@ -541,7 +541,7 @@ class Scan(Base):
     invert: Literal["auto", "always", "never"] = F("auto", desc="Auto inverts negatives but not reversal stocks")
     mask_removal: MaskRemoval = F(default_factory=MaskAuto)
     auto_balance: bool = F(False, desc="Removes a colour cast by equalising the channels")
-    hold_mid_grey: bool = F(False, desc="The mid-grey point is not adjusted when the developer changes")
+    hold_mid_grey: bool = F(False, desc="Keeps mid-grey equally bright when the film is pushed or developed differently")
     film_profile: bool = F(True, desc="Use the film's colour profile, if it has one")
     set_up_for: Literal["auto", "film", "c41"] = F("auto", desc="Contrast the scanner expects, film = this film's, c41 = an ordinary C-41 film's, auto = c41 for cross-processed slide film, otherwise film")
     channels: Channels = F(default_factory=Channels)
@@ -633,7 +633,7 @@ class Lens(Base):
         "none", desc="Lens distortion correction, embedded = profile in the RAW file, lensfun = the chosen lens, manual = k1 and k2")
     profile: LensProfile | None = F(None, desc="The chosen lens, kept with the image")
     focal_length_mm: float | None = F(None, unit="mm", ge=1, le=5000, soft=(8, 400), step=0.5, desc="Focal length including any speed booster or teleconverter, blank = k1 and k2 relative to the image corner")
-    sensor_width_mm: float = F(23.5, unit="mm", ge=1, le=300, soft=(4, 60), step=0.1, desc="Long edge of the sensor: 23.5 = APS-C, 36 = full frame, 43.8 = med format/GFX, 17.3 Micro Four Thirds")
+    sensor_width_mm: float = F(23.5, unit="mm", ge=1, le=300, soft=(4, 60), step=0.1, desc="Long edge of the sensor: 23.5 = APS-C, 36 = full frame, 43.8 = med format/GFX, 17.3 = Micro Four Thirds")
     k1: float = F(0.0, ge=-50, le=50, soft=(-0.12, 0.12), step=0.001, desc="Main distortion term, negative values correct barrel, positive values correct pincushion")
     k2: float = F(0.0, ge=-1000, le=1000, soft=(-0.05, 0.05), step=0.001, desc="Distortion term for the corners")
     fill_frame: bool = F(True, desc="Scale the corrected image to fill the frame without empty edges")
@@ -656,7 +656,7 @@ class Infrared(Base):
 
 
 class Tone(Base):
-    brightness: float = F(1.0, ge=0, le=8, soft=(0.25, 2), step=0.01, desc="Light after contrast and gamma, before the film: 1 = unchanged, 2 = one stop more")
+    brightness: float = F(1.0, ge=0, le=8, soft=(0.25, 2), step=0.01, desc="Light after contrast and gamma, before the film: 1 = unchanged, 2 = one stop more. Unlike Exposure, it doesn't show in the before view")
     contrast: float = F(1.0, ge=0.1, le=4, soft=(0.5, 2), step=0.01, desc="Contrast before the film, around mid-grey")
     highlights: float = F(0.0, ge=-2, le=4, soft=(-2, 4), step=0.5, desc="Contrast of the tones above mid-grey, before the film: positive = harder and brighter, negative = softer and darker")
     shadows: float = F(0.0, ge=-2, le=4, soft=(-2, 4), step=0.5, desc="Contrast of the tones below mid-grey, before the film: positive = harder and darker, negative = softer and brighter")
@@ -667,9 +667,9 @@ class Tone(Base):
 
 class Input(Base):
     path: str | None = F(None, desc="RAW (or TIFF/PNG) file")
-    exposure_offset_ev: float = F(0.0, unit="EV", ge=-12, le=12, soft=(-10, 10), step=0.1, desc="Exposure offset applied to the current image")
+    exposure_offset_ev: float = F(0.0, unit="EV", ge=-12, le=12, soft=(-10, 10), step=0.1, desc="Light before contrast and tone, +1 = one stop more, also applied to the before view")
     white_balance: Literal["none", "as_shot", "temperature", "custom"] = F(
-        "none", desc="Filter in front of the film, none = no filter, as_shot = the camera's white balance, temperature = temperature and tint, custom = multipliers or the neutral picker"
+        "none", desc="Filter in front of the film, none = no filter, so daylight is neutral as on daylight film, as shot = the camera's white balance, temperature = temperature and tint, custom = multipliers or the neutral picker"
     )
     custom_wb: tuple[float, float, float] | None = F(None, desc="RGB multipliers for custom white balance, relative to daylight")
     wb_temperature_k: float = F(6500.0, unit="K", ge=1800, le=25000, soft=(2000, 10000), step=50, desc="Colour temperature that becomes neutral, 6500 = no filter; lower is cooler/blue, higher is warmer/red")
@@ -682,11 +682,11 @@ class Input(Base):
     lens: Lens = F(default_factory=Lens)
     tone: Tone = F(default_factory=Tone)
     infrared: Infrared = F(default_factory=Infrared)
-    camera_spectral_sensitivity: str | None = F(None, desc="Measured camera SSF CSV for camera_ssf: wavelength in nm, red, green, blue")
+    camera_spectral_sensitivity: str | None = F(None, desc="Measured camera SSF CSV, used with Camera SSF: wavelength in nm, red, green, blue")
     camera_ssf_curves: CameraCurves | None = F(None, desc="The curves from the camera SSF file, kept with the image")
     spectral_upsampling: Literal["smooth", "placeholder", "smits", "jakob_hanika", "camera_ssf"] = F(
         "jakob_hanika",
-        desc="How RGB becomes a spectrum, greys are the same with all, camera_ssf is RAW only",
+        desc="How RGB becomes a spectrum, greys are the same with all, Camera SSF is RAW only",
     )
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import platform
 import struct
 import sys
 from pathlib import Path
@@ -118,7 +119,7 @@ def different(a, b, where=...) -> float:
     return float((a != b).any(-1)[where].mean())
 
 
-ROUNDS = 4 if sys.platform == "linux" else 1  # LibRaw in rawpy's package for Linux rounds more pixels otherwise than those for macOS and Windows
+ROUNDS = 2 if sys.platform == "darwin" and platform.machine() == "x86_64" else 1  # the last rawpy for these has LibRaw 0.21, with other digits in its colour constants
 LIMIT = {n: ROUNDS * (0.004 if n == "clipped" else 0.0005) for n in SCENES}  # share of pixels; on a smooth slope the last digit decides more often
 
 

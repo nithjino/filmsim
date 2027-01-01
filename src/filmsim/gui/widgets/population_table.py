@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -20,7 +20,7 @@ from ...schema.fields import field_meta
 from ...schema.models import Population
 from .. import theme
 from ..document import Document
-from .form import IntSpinBox, PreciseSpinBox
+from .form import IntSpinBox, PreciseSpinBox, edit_name
 
 COLUMNS = ("mean_diameter_um", "log_sigma", "per_um2", "quantum_efficiency", "hits_to_develop", "aspect_ratio", "dye_limit")
 HEADERS = ("id", "Ø µm", "log σ", "per µm²", "QE", "hits", "AR", "dye limit")
@@ -113,6 +113,7 @@ class PopulationTable(QWidget):
                     w.valueChanged.connect(lambda v, pth=path, i=integer, opt=key in OPTIONAL: self._edit(
                         pth, None if opt and v < 1.0 else (int(v) if i else float(v))))
                     self.table.setCellWidget(r, c, w)
+                    self.table.setItem(r, c, QTableWidgetItem())  # for a screen reader, which goes through the cells
                 w.blockSignals(True)
                 v = p.get(key)
                 if isinstance(v, (int, float)):
@@ -120,6 +121,7 @@ class PopulationTable(QWidget):
                 elif key in OPTIONAL:
                     w.setValue(0.0)
                 w.blockSignals(False)
+                self.table.item(r, c).setData(Qt.ItemDataRole.AccessibleTextRole, f"{HEADERS[c]}: {w.text()}")
                 inherited = t.is_inherited(path)
                 w.setStyleSheet(theme.QUIET if inherited else "")
                 w.setToolTip(f"from {t.provenance(path)}")
@@ -131,7 +133,7 @@ class PopulationTable(QWidget):
     def _edit(self, path: IdPath, value) -> None:
         t = self.doc.target(self.kind)
         if t is not None:
-            t.set(path, value)
+            t.set(path, value, text=f"Set {edit_name(path, HEADERS[COLUMNS.index(path[-1]) + 1])}")
 
     def _add(self) -> None:
         t = self.doc.target(self.kind)

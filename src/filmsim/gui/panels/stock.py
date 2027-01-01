@@ -47,7 +47,14 @@ from ..document import Document
 from ..widgets.coupler_matrix import CouplerMatrix
 from ..widgets.curve_editor import PointsEditor
 from ..widgets.film_format import FilmFormatEditor
-from ..widgets.form import FieldEditor, ModelForm, section_label
+from ..widgets.form import (
+    FieldEditor,
+    ModelForm,
+    choice_label,
+    edit_name,
+    field_label,
+    section_label,
+)
 from ..widgets.layer_stack import LayerStackWidget
 from ..widgets.population_table import PopulationTable
 from ..widgets.spectral_editor import SpectralCurveEditor
@@ -80,6 +87,7 @@ class ModeSwitch(QWidget):
         lay.addWidget(lab)
         self.combo = QComboBox()
         self.combo.setAccessibleName(label)
+        lab.setBuddy(self.combo)  # as in FieldEditor
         self.combo.addItems(list(options))
         self.combo.currentTextChanged.connect(self._changed)
         lay.addWidget(self.combo, 1)
@@ -87,9 +95,12 @@ class ModeSwitch(QWidget):
         self.reset_btn.setText("↺")
         self.reset_btn.setAutoRaise(True)
         self.reset_btn.setToolTip("Reset to parent")
-        self.reset_btn.clicked.connect(lambda: self.doc.target(self.kind).reset(self.path))
+        self.reset_btn.clicked.connect(lambda: self.doc.target(self.kind).reset(self.path, f"Reset {self._name()}"))
         lay.addWidget(self.reset_btn)
         doc.register(kind, path, self)
+
+    def _name(self) -> str:
+        return edit_name(self.path, field_label(self.path[-1]))
 
     def mode(self) -> str | None:
         t = self.doc.target(self.kind)
@@ -109,7 +120,7 @@ class ModeSwitch(QWidget):
         t = self.doc.target(self.kind)
         if t is None or mode == self.mode():
             return
-        t.set(self.path, self.options[mode](), text=f"{self.path[-1]} > {mode}", merge=False)
+        t.set(self.path, self.options[mode](), text=f"{self._name()}: {choice_label(mode)}", merge=False)
 
 
 class LayerEditor(QWidget):

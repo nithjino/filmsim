@@ -29,10 +29,6 @@ Inside the tails the method is linear, so exposure per population is
 is that saturated colours still get small negative lobes inside the visible
 range, and exposure is clamped at zero per pixel.
 
-``camera_ssf``: as ``smooth``, but the spectrum reproduces the *camera's* RGB, through its measured
-sensitivities.  Pixels are linear sRGB here, so they go back through the camera's matrix first.  Colours
-outside sRGB were clipped when the RAW was decoded, and stay so.
-
 ``smits`` (Smits 1999): white, cyan, magenta, yellow, red, green and blue each have a spectrum, the one with the
 smallest slopes between 0 and 1 that gives the colour exactly.  A pixel is a sum of three of them.  The spectra are
 solved for this app's light and observer, not taken from the paper's table, which is for other primaries.
@@ -41,14 +37,18 @@ solved for this app's light and observer, not taken from the paper's table, whic
 is smooth and always within 0 to 1.  Its shape depends on the brightness, so every colour is fitted at a
 brightest channel of ½ and scaled, as renderers do for light sources.
 
-The last two aren't linear in RGB.  As they are proportional to the light, their spectra only have to be known where
-the brightest channel is 1: three faces of the RGB cube (``Faces``).  Both are flat in the tails too.
+``camera_ssf``: as ``jakob_hanika``, but the spectrum reproduces the *camera's* RGB, through its measured
+sensitivities.  Pixels are linear sRGB here, so they go back through the camera's matrix first.  Colours
+outside sRGB were clipped when the RAW was decoded, and stay so.
+
+These three aren't linear in RGB.  As they are proportional to the light, their spectra only have to be known where
+the brightest channel is 1: three faces of the RGB cube (``Faces``).  All are flat in the tails too.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 
 import numpy as np
 from numba import njit
@@ -269,7 +269,11 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
 @cache
 def _jakob_hanika(start: float, end: float, step: float) -> Faces:
     grid = SpectralGrid(start, end, step)
-    a = _observer(grid)
+    return _sigmoids(_observer(grid), grid)
+
+
+def _sigmoids(a: np.ndarray, grid: SpectralGrid) -> Faces:
+    """``a`` (3×N) gives the colour of a reflectance."""
     x = (np.clip(grid.wavelengths, TAIL_BLUE_NM, TAIL_RED_NM) - 550.0) / 150.0
     powers = np.stack([x * x, x, np.ones_like(x)])
     nodes = (np.arange(JH_NODES) / (JH_NODES - 1)) ** 2
@@ -303,8 +307,8 @@ def _gauss_newton(c: np.ndarray, want: np.ndarray, a: np.ndarray, powers: np.nda
     return c
 
 
-def camera_basis(ssf: np.ndarray, to_srgb: np.ndarray, grid: SpectralGrid | None = None) -> np.ndarray:
-    """Reflectance basis for linear sRGB made from camera RGB with ``to_srgb``.
+def camera_faces(ssf: np.ndarray, to_srgb: np.ndarray, grid: SpectralGrid | None = None) -> Faces:
+    """Reflectances for linear sRGB made from camera RGB with ``to_srgb``.
 
     ``ssf`` (3×N): the camera's sensitivities per unit of energy, in any scale: white balance makes the scene
     illuminant neutral, which sets the scale of each channel.
@@ -314,13 +318,18 @@ def camera_basis(ssf: np.ndarray, to_srgb: np.ndarray, grid: SpectralGrid | None
     total = seen.sum(axis=1, keepdims=True)
     if not (total > 0).all():
         raise ValueError("a channel sees no light")
-    b = _smoothest(seen / total, g) @ np.linalg.inv(to_srgb)
-    if not np.isfinite(b).all():
+    a = np.asarray(to_srgb, float) @ (seen / total)
+    if not np.isfinite(a).all() or np.linalg.cond(a) > 1e6:
         raise ValueError("the channels can't be told apart")
-    return b
+    return _camera_faces(a.tobytes(), g)
 
 
-def choose(method: str, ssf: np.ndarray | None = None, to_srgb: np.ndarray | None = None) -> tuple[Linear | Faces | None, str]:
+@lru_cache(maxsize=4)  # one per camera, about a second each
+def _camera_faces(a: bytes, grid: SpectralGrid) -> Faces:
+    return _sigmoids(np.frombuffer(a).reshape(3, -1), grid)
+
+
+def choose(method: str, ssf: np.ndarray | None = None, to_srgb: np.ndarray | None = None) -> tuple[Faces | None, str]:
     """(method, note).  None is ``smooth``."""
     g = spectral_grid()
     if method == "smits":
@@ -331,8 +340,8 @@ def choose(method: str, ssf: np.ndarray | None = None, to_srgb: np.ndarray | Non
         why = "no camera SSF file" if ssf is None else "the image is not a RAW with a colour matrix" if to_srgb is None else ""
         if not why:
             try:
-                return Linear(camera_basis(ssf, to_srgb, g)), "spectra from the camera's sensitivities"
+                return camera_faces(ssf, to_srgb, g), "spectra from the camera's sensitivities"
             except (ValueError, np.linalg.LinAlgError) as e:
                 why = str(e)
-        return None, f"camera_ssf can't be used ({why}), using smooth"
+        return None, f"Camera SSF can't be used ({why}), using smooth"
     return None, ""

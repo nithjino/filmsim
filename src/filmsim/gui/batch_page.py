@@ -200,6 +200,7 @@ class BatchPage(QWidget):
         col = QVBoxLayout(self.apply_box)
         self.preset = narrow(QComboBox())
         self.preset.setAccessibleName("Preset")
+        self.preset.setAccessibleDescription("Preset for every image")  # without a label of its own, see the curve editor
         col.addWidget(self.preset)
         self.replace_settings = QCheckBox("Also replace adjusted images")
         self.replace_settings.setToolTip("Off = images you have adjusted keep their settings.\nOn = their adjustments are lost")
@@ -513,7 +514,7 @@ class BatchPage(QWidget):
         self._summarise()
 
     def _summarise(self) -> None:
-        self.summary.emit(f"Batch: {100 * self.bar.value() // max(self.bar.maximum(), 1)}%" if self.token is not None else "")
+        self.summary.emit(f"Shoot: {100 * self.bar.value() // max(self.bar.maximum(), 1)}%" if self.token is not None else "")
 
     def _started(self, n: int) -> None:
         self._current = n
@@ -546,5 +547,5 @@ class BatchPage(QWidget):
         """Ask before the application closes during an export."""
         if self.token is None:
             return True
-        r = QMessageBox.question(self, "Batch export", "A batch export is still running, stop exporting and close now?")
+        r = QMessageBox.question(self, "Shoot", "An export in Shoot is still running, stop exporting and close now?")
         return r == QMessageBox.StandardButton.Yes

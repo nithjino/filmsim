@@ -33,7 +33,8 @@ PATTERNS = ((0, 1, 0, -1, 2, 0, -1, 0, 1, 1, 1, -1, 0, 0, 0, 0), (0, 1, 0, -2, 1
 F = np.float32
 # In single precision, as LibRaw's: the last digit decides now and then which direction a pixel is taken from
 _t = np.arange(0x10000, dtype=F) / F(65535)
-CUBE_ROOT = np.where(_t > F(0.008856), np.power(_t, F(1) / F(3)), F(7.787) * _t + F(16) / F(116))
+# the power in double precision: on Linux, NumPy's own single one is less exact on processors with AVX-512
+CUBE_ROOT = np.where(_t > F(0.008856), np.power(_t, float(F(1) / F(3)), dtype=float).astype(F), F(7.787) * _t + F(16) / F(116))
 
 
 # LibRaw's builds for ARM processors, so for every new Mac, round once where a product is added, those for others round twice

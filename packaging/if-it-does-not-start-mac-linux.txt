@@ -13,7 +13,8 @@ The program isn't signed, so macOS stops it the first time.
 If macOS says that the program is damaged, open Terminal, paste this and press Return:
        xattr -dr com.apple.quarantine /Applications/filmsim.app
 
-It needs a Mac with an Apple processor and macOS 14 or newer.
+It needs macOS 14 or newer. There is one package for Apple processors (arm64) and one for Intel (x86_64).
+The one for Intel doesn't open on a Mac with an Apple processor from macOS 28 on.
 The command line program is inside: /Applications/filmsim.app/Contents/MacOS/filmsim
 
 On Linux
@@ -21,7 +22,8 @@ On Linux
 
 1. Unpack the whole tar.gz file:  tar xf filmsim-*.tar.gz
 2. Start filmsim/filmsim-gui. The command line program is filmsim/filmsim.
-3. If nothing appears, start it from a terminal and read what it says. A missing "xcb" library is solved on Debian and Ubuntu with:
+3. To have it in the menu of programs, choose Help, "Add to the menu of programs".
+4. If nothing appears, start it from a terminal and read what it says. A missing "xcb" library is solved on Debian and Ubuntu with:
        sudo apt install libxcb-cursor0 libxkbcommon-x11-0 libegl1
 
 It needs glibc 2.35 or newer, which Ubuntu 22.04, Debian 12 and Fedora 36 have.
@@ -38,7 +40,7 @@ Running it from its source code
 
 The source code is in the folder "source". This needs the internet once, and about 0.5 GB of disk space.
 
-1. Install Python 3.15. Other versions may not work: 3.16 and newer do NOT.
+1. Install Python 3.15. Other versions may not work: 3.16 and newer do NOT. A Mac with an Intel processor needs 3.13.
    Mac: https://www.python.org/downloads/macos/   Linux: your system's package, with "venv"
 2. Copy the folder "source" to where it can stay, and open a terminal in it.
 3. Type these two lines, with Return after each. The second one takes a few minutes.

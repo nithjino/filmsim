@@ -105,7 +105,7 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 - **Fixes after an audit of the code** (user, 2027-01-01). What was wrong is in `docs/limits.md` under "Solved".
   - The placeholder renderer and its red badge are gone. The checks of the presets already stop everything that it was for: `select_renderer` raises an error if one gets past them.
-  - JPEGs and PNGs are converted to sRGB by their colour profile. Pillow can only convert 8 bits per colour, so TIFFs stay as they are and the line below the picture says so (`LinearImage.note`).
+  - JPEGs and PNGs are converted to sRGB by their colour profile. Pillow can only convert 8 bits per colour, so TIFFs with more are converted by Qt (since 2027-01-01, see "The limits, second round").
   - Nothing in a preset file may stop the program. What can't be read is listed as broken, and a value of the wrong kind is an error of that preset alone.
   - GitHub Actions runs the tests on macOS too.
 - **Work on the known limits** (user, 2026-12-31). What stays open is in `docs/limits.md`.
@@ -125,6 +125,21 @@ the file is the history, by phase. Where they disagree, this section wins.
   - The panel on the right needs 364 pixels instead of 560, and 560 only for layers. At 1280 pixels the picture gets 590 instead of 380.
   - The buttons above the picture have shorter names, *100%*, *200%* and *Clipping*. Their menu entries keep the long ones.
   - Return opens the selected thumbnail on macOS too.
+- **The limits, second round** (user, 2027-01-01). What was solved is listed in [limits.md](limits.md). The choices:
+  - *`imagecodecs` is a new dependency*, for packed TIFFs: `tifffile` needs it for LZW, JPEG and others, and Pillow reads 16-bit colour with 8 bits. The package only takes the kinds that TIFFs have (`packaging/hooks/hook-imagecodecs.py`).
+  - *Profiles that are tables* go through Qt, which keeps decimal numbers and colours outside sRGB. Against the true colours of made-up profiles it is off by 0.0001 on average and 0.006 at most, on the 0 to 1 scale of sRGB.
+    16-bit CMYK is worked out between the nodes of a table that Qt fills, as Qt only takes 8 bits there.
+  - *LogLuv* (`io/logluv.py`) is our own, with the colour table from libtiff. Checked against files that libtiff wrote, which are in `tests/data`.
+  - *Camera SSF with real cameras:* the measurements of six (Canon 5D Mark II, Nikon D700, D90 and D7000, Pentax K-5, Sony NEX-5N) and 24 measured colour patches. The spectra gave the camera's colours back, but for
+    strong colours they went below zero and left layers of Portra 400 without light. Now they are fitted as those of Jakob and Hanika are, which can't happen: a layer's exposure is off by 0.16 stops on average and at most 0.64,
+    Jakob and Hanika without the camera 0.15 and 1.04. So it helps with the worst colours only. Images that use it render differently now. No photo from one of these cameras was at hand. The data may not be bundled (CC BY-NC-SA).
+  - *How long steps take* is kept in `config.json` (`pace`).
+- **Labels that misled** (user, 2027-01-01), found by comparing the app's text with what the code does.
+  - Passthrough's label says "the picture as it came in" only if no adjustment or scan setting changes it, otherwise "no film, your adjustments only".
+  - With passthrough, the development can't be chosen and isn't named below the picture, as it has no effect.
+  - A fold says "In use" only for values that have an effect: a colour temperature counts only with the white balance mode *Temperature*.
+  - The undo list names a setting by its label ("Set Brightness"), with its layer or colour channel, not by its name in the files.
+  - *Shoot* is the only name of that page, *Save as preset* the only one of saving changes as presets. *Reset film* says that it leaves the photo's adjustments alone.
 - **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
 - **Nothing waits for another loop on macOS** (user, 2027-01-01; `parallel.njit`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once, for example a preview during an export.
   So each loop is compiled twice, for all threads and for one. The second is used there when another loop is running, and inside the threads of `parallel.each`. On Macs with Apple's processors both give the same picture, tests compare them.
@@ -197,7 +212,7 @@ the file is the history, by phase. Where they disagree, this section wins.
   - *Jakob and Hanika:* fitted with the brightest channel at ½ and scaled, because their spectra depend on brightness. A table over the colours, within 0.0003 of a direct fit; about 1 s when first used.
   - *Seen on a RAF with a leaf against the light:* foliage is clearly greener with `jakob_hanika` than with `smooth`, which leans to yellow. Which one is right is for the correctness phase.
   - *Camera SSF:* a CSV with wavelength, red, green, blue, per unit of energy, in any scale. The curves are copied into the sidecar (`camera_ssf_curves`), so the image stands alone. RAWs only; otherwise
-    `smooth` is used and the render and the checks say so. No camera data is bundled, and none was found for the user's Fujifilm cameras. It was tested with made-up curves only.
+    `smooth` is used and the render and the checks say so. No camera data is bundled, and none was found for the user's Fujifilm cameras. Since tried with real measurements, see "The limits, second round".
     Colours outside sRGB are clipped at decoding, before this step, which limits what it can gain.
 - **Polaroid films** (2026-12-23, `tools/make_instant_stocks.py`): 600, 669, 690, 667 and 55 (print and negative), from Polaroid's sheets. Prints are reversal film on paper: the dye that developed grains
   don't hold back moves to the paper.
@@ -710,7 +725,7 @@ the file is the history, by phase. Where they disagree, this section wins.
   curve at one time, with relative exposure. The FP4 file is for respooled cine film and has only a table of times.
   Acros 100 II (D-76, Microfine) and Delta 3200 (DD-X, Microphen) have curves, but as images.
 - **D9: batch work, with a sidecar per image** (built 2026-12-22). `batch.py` does the work;
-  `filmsim batch apply` / `batch export` and *File → Batch…* use it.
+  `filmsim batch apply` / `batch export` and *File → Shoot* use it.
   - Applying a session preset writes each image its own complete `.rdv`. Existing ones stay
     unless replacing is asked for; one that can't be read is never replaced.
   - Export renders each image with its own sidecar, as `<image>.jpg` (user, 2026-12-24; it was `<image>_<stock>.jpg`). An image without
@@ -953,7 +968,7 @@ sidecars store settings, not the engine.
 - The native blue sensitivity is an approximate curve that reaches too far (half at 485 nm, a measured film has it at 447). Stocks made from datasheets don't use it.
 - Dye clouds were measured only in C-41 film. Those of slides are assumed.
 - No reciprocity data beyond 1 s for today's Portra, Ektar, Gold and Vision3.
-- `camera_ssf` has not been tried with a real camera's measurements.
+- `camera_ssf` has been tried with real cameras' measurements, but not with a photo from one of them.
 - Settings files hold the values of all curves, but not the simulation: fixing the engine can change how old settings render.
 
 ### Settled questions that older entries still mention

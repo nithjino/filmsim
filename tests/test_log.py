@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -123,3 +124,33 @@ def test_a_thread_that_ends_itself_is_no_error(clean):
     t.start()
     t.join()
     assert "uncaught" not in path.read_text(encoding="utf-8")
+
+
+def test_photos_that_a_mac_hands_over_are_opened_together(qtbot, tmp_path):
+    """In a program of its own, since there can be only one QApplication."""
+    code = """
+import sys
+from pathlib import Path
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QFileOpenEvent
+from filmsim.gui.main_window import Application
+app = Application(["filmsim-gui"])
+app.given.connect(lambda files: (print(*[f.name for f in files]), app.quit()))
+QTimer.singleShot(20000, app.quit)
+for name in ("a.RAF", "b c.RAF"):
+    app.sendEvent(app, QFileOpenEvent(QUrl.fromLocalFile(sys.argv[1] + "/" + name)))
+app.exec()
+"""
+    got = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, timeout=120)
+    assert got.stdout == "a.RAF b c.RAF\n", got.stderr
+
+
+def test_the_entry_in_the_menu_of_linux(qapp, tmp_path, monkeypatch):
+    from filmsim.gui import linux_menu
+
+    monkeypatch.setattr(linux_menu.platformdirs, "user_data_dir", lambda: str(tmp_path / "share"))
+    monkeypatch.setattr(linux_menu, "program", lambda: PurePosixPath("/home/a b/100% $x/filmsim-gui"))
+    text = linux_menu.add().read_text(encoding="utf-8")
+    assert r'Exec="/home/a b/100%% \\$x/filmsim-gui" %F' in text.splitlines()
+    icon = next(line.removeprefix("Icon=") for line in text.splitlines() if line.startswith("Icon="))
+    assert Path(icon).is_file()

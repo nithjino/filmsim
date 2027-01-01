@@ -37,13 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parse(argv[1:])
     log.start()
 
-    from PySide6.QtWidgets import QApplication
+    from . import linux_menu, theme
+    from .main_window import Application, MainWindow
 
-    from . import theme
-    from .main_window import MainWindow
-
-    app = QApplication.instance() or QApplication(argv)
+    app = Application.instance() or Application(argv)
     app.setApplicationName("filmsim")
+    app.setDesktopFileName(linux_menu.NAME)  # the entry in the menu, whose icon the desktop then shows
     app.setWindowIcon(theme.app_icon())
     theme.start()
     win = MainWindow()
@@ -52,6 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.paths:
         path = Path(args.paths[0])
         win.open_folder(path) if path.is_dir() else win.open_image(args.paths[0])
+    if isinstance(app, Application):  # a test has its own
+        app.given.connect(win.take)
     win.show()
     code = app.exec()
     win.renderer.finish()

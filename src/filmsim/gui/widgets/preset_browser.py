@@ -52,6 +52,7 @@ from .tag_filter import TagFilter, TagMenu
 
 PAPER = "paper"  # a tab of its own: stocks that are printed on, not exposed in a camera
 TABS = (("stock", "Film"), ("development", "Development"), ("output", "Output"), (PAPER, "Paper"), ("session", "Sessions"))
+RESET = {"stock": "Reset film", "development": "Reset development", "output": "Reset output", PAPER: "Reset paper", "session": "Reset session"}  # not the photo's adjustments
 PID, SPEED, PROCESS, USED, CLOSED, COUNT = (Qt.ItemDataRole.UserRole + i for i in range(6))  # what a row holds besides its text; CLOSED and COUNT are for headings
 PICTURE = QSize(72, 48)
 REFS = (("inherits",), ("film", "stock"), ("film", "development"), ("output",), ("print", "paper_stock"), ("print", "paper_development"))  # where a preset names another
@@ -307,7 +308,7 @@ class PresetBrowser(QWidget):
         self.tags_label.setText(", ".join(tags_of(self.lib, e.id)) if tab == "stock" else "")
         self.tags_label.setVisible(bool(self.tags_label.text()))
         used = e.id in self.in_use()
-        self.use_btn.setText("Reset" if used else "Use")
+        self.use_btn.setText(RESET[tab] if used else "Use")
         self.use_btn.setToolTip("Put back this preset's saved values, can be undone" if used else "Double-click or Enter does the same")
 
     def _use_or_reset(self) -> None:
@@ -487,7 +488,7 @@ class PresetBrowser(QWidget):
                     tip.append(f"Tags: {', '.join(tags[e.id])}")
                 tip.append(str(e.path) if e.path else "(not saved yet)")
                 if e.shadows is not None:
-                    tip.append(f"Shadows built-in {e.shadows.path}")
+                    tip.append(f"Replaces built-in {e.shadows.path}")
                 it.setToolTip("\n".join(tip))
                 if e.id in used:
                     it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{it.text()}, in use")
@@ -523,7 +524,7 @@ class PresetBrowser(QWidget):
             self.lists[tab].setCurrentItem(item)
             e = self.current_entry()
             own = e is not None and not e.builtin
-            m.addAction("Reset" if item.data(USED) else "Use", self._use_or_reset)
+            m.addAction(RESET[tab] if item.data(USED) else "Use", self._use_or_reset)
             if tab == "stock" and e is not None:
                 m.addAction("Edit in Stock", lambda: self.edit_requested.emit(e.id))
             m.addSeparator()
@@ -606,7 +607,7 @@ class PresetBrowser(QWidget):
         e = self.current_entry()
         if e is None:
             return None
-        pid = pid or ask_id(self, f"Derive from {e.id}", self.lib.unique_id(f"{e.id}-variant"), self.lib)
+        pid = pid or ask_id(self, f"Derive from {e.name}", self.lib.unique_id(f"{e.id}-variant"), self.lib)
         if not pid:
             return None
         return self._create(derived_preset(e.type or "stock", pid, e.id, pid))
@@ -680,7 +681,7 @@ class PresetBrowser(QWidget):
                 if ov:
                     paths.set_(d, ("overrides", p[-1]), ov)
 
-        self.doc.edit(entry, f"Use {new}", fn)
+        self.doc.edit(entry, f"Use {self.doc.name_of(new)}", fn)
 
     def delete(self) -> None:
         e = self.current_entry()

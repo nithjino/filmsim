@@ -63,10 +63,12 @@ def test_the_camera_sees_its_own_colours_again():
     g = spectral_grid()
     ssf = np.array([np.interp(g.wavelengths, WL, s, left=0, right=0) for s in SSF])
     m = matrix()
-    b = upsample.camera_basis(ssf * np.array([[3.0], [1.0], [0.2]]), m, g)  # in any scale
+    up = upsample.camera_faces(ssf * np.array([[3.0], [1.0], [0.2]]), m, g)  # in any scale
     seen = ssf * colour.illuminant(g)
-    assert np.allclose(seen / seen.sum(axis=1, keepdims=True) @ b, np.linalg.inv(m), atol=1e-6)
-    assert np.allclose(b.sum(axis=1), 1.0, atol=1e-3)
+    rgb = COLOURS[[0, 4, 5, 6, 7]]  # no spectrum of a surface gives this camera the primaries
+    cam = np.stack([up.exposure(rgb, x) for x in seen / seen.sum(axis=1, keepdims=True)], axis=-1)
+    assert np.allclose(cam, rgb @ np.linalg.inv(m).T, atol=2e-3)
+    assert up.spectra.min() >= 0 and np.allclose(up.spectra[:, -1, -1], 1.0, atol=1e-6)  # none absorbs more than all light
 
 
 @pytest.mark.parametrize("method", ["smits", "jakob_hanika", "camera_ssf"])
@@ -134,6 +136,6 @@ def test_without_a_file_or_a_raw_it_says_that_smooth_is_used(tmp_path):
     out = picture(lib, d, matrix())
     assert "using smooth" in out.note and np.array_equal(out.data, smooth.data)
     issues = resolve_session(lib.view([new_entry(d)]), "t").issues
-    assert any("camera_ssf" in i.message and not i.is_error for i in issues)
+    assert any("Camera SSF" in i.message and not i.is_error for i in issues)
     d = session(lib, spectral_upsampling="camera_ssf", camera_spectral_sensitivity=str(write_ssf(tmp_path / "c.csv")))
     assert "not a RAW" in picture(lib, d, None).note

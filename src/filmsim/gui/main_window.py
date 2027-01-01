@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import copy
 import os
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -46,7 +47,7 @@ from ..presets.library import Library, PresetEntry, load_file, new_entry
 from ..presets.paths import Ident
 from ..presets.templates import new_preset
 from ..sim import gpu
-from . import theme
+from . import linux_menu, theme
 from .batch_page import BatchPage, confirm, with_progress
 from .document import Document
 from .export_window import ExportWindow
@@ -70,7 +71,7 @@ from .widgets.validation_panel import ValidationWindow
 TAB_INPUT, TAB_STOCK, TAB_DEV, TAB_OUTPUT, TAB_RENDER = range(5)
 AUTOSAVE_MS = 800
 POSITION_WIDTH = 400  # pixels for folder and file name in the status bar
-SAVED_WIDTH = 220  # for the save state: a fixed width, so that nothing beside it moves with every edit
+SAVED_WIDTH = 150  # for the save state: a fixed width, so that nothing beside it moves with every edit
 INSPECTOR_WIDTH = {False: 364, True: 560}  # at least; True: with the film's or paper's layers
 LAYOUT_VERSION = 3  # of the panels: a saved layout with another number is not used
 MODES = {"photo": ("Photo", "Choose a film and adjust the open image"),
@@ -97,6 +98,34 @@ def untitled_session(lib: Library) -> PresetEntry:
     e.saved_text = jsonio.format_preset(e.data)  # clean until edited
     lib.add(e)
     return e
+
+
+class Application(QApplication):
+    """On a Mac the system tells the program which photos to open, also when it runs already, and one by one."""
+
+    given = Signal(list)
+
+    def __init__(self, argv: list[str]) -> None:
+        super().__init__(argv)
+        self._files: list[Path] = []
+        self._soon = QTimer(self)
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(200)
+        self._soon.timeout.connect(self._give)
+
+    def event(self, ev: QEvent) -> bool:
+        if ev.type() != QEvent.Type.FileOpen or not ev.file():
+            return super().event(ev)
+        self._files.append(Path(ev.file()))
+        self._soon.start()
+        return True
+
+    def _give(self) -> None:
+        if self.activeModalWidget() is not None:  # a question is open: after that
+            self._soon.start()
+            return
+        files, self._files = self._files, []
+        self.given.emit(files)
 
 
 class MainWindow(QMainWindow):
@@ -137,11 +166,12 @@ class MainWindow(QMainWindow):
             p.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # the narrow tabs must not get the width of this one
         self.target_row = QWidget()
         row = QHBoxLayout(self.target_row)
-        row.addWidget(QLabel("Edits go to"))
+        row.addWidget(label := QLabel("Edits go to"))
         self.mode_combo = QComboBox()
+        label.setBuddy(self.mode_combo)
         self.mode_combo.setAccessibleName("Edits go to")
         self.mode_combo.addItems(["This image / session", "The preset file"])
-        self.mode_combo.setToolTip("Save the changes as a new preset with 'Save overrides as new preset'")
+        self.mode_combo.setToolTip("Save the changes as a new preset with 'Save as preset'")
         self.mode_combo.currentIndexChanged.connect(lambda i: self.doc.set_edit_mode("override" if i == 0 else "preset"))
         row.addWidget(self.mode_combo, 1)
         inspector = QWidget()
@@ -175,7 +205,7 @@ class MainWindow(QMainWindow):
         self._tab_changed(TAB_INPUT)
         self.reset_layout()
         self.setAcceptDrops(True)
-        self.problems = ValidationWindow(self)
+        self.problems = ValidationWindow(self, self.doc.name_of)
         self.validation = self.problems.panel
         self.validation.activated.connect(self.jump_to)
 
@@ -186,7 +216,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.position_label)
         self.statusBar().addPermanentWidget(self.problems.notice)
         self.export_btn, self.batch_btn = QToolButton(), QToolButton()  # there during exports only
-        for b, tip in ((self.export_btn, "Show the export window"), (self.batch_btn, "Show the batch")):
+        for b, tip in ((self.export_btn, "Show the export window"), (self.batch_btn, "Show the exports in Shoot")):
             b.setAutoRaise(True)
             b.setToolTip(tip)
             b.hide()
@@ -382,7 +412,7 @@ class MainWindow(QMainWindow):
         self.act_export = f.addAction("Export", self.export_image, QKeySequence("Ctrl+E"))
         self.act_export.setToolTip("Render with the current settings and save, the size is set on the Render tab")
         self.render_panel.export_btn.setDefaultAction(self.act_export)
-        f.addAction("Batch", self.open_batch, QKeySequence("Ctrl+B"))
+        f.addAction("Shoot", self.open_batch, QKeySequence("Ctrl+B"))
         f.addSeparator()
         self.act_save = f.addAction("Save", self.save, QKeySequence.StandardKey.Save)
         ses = f.addAction("Save as session preset", self.save_session_as, QKeySequence("Ctrl+Shift+S"))
@@ -442,11 +472,13 @@ class MainWindow(QMainWindow):
         p.addAction("New preset", self.browser.new)
         p.addAction("Import preset…", self.browser.import_)
         p.addSeparator()
-        sov = p.addAction("Save overrides as new preset", self.save_overrides_as_preset)
+        sov = p.addAction("Save as preset", self.save_overrides_as_preset)
         p.addAction("Reload presets from disk", self.reload_presets)
         p.addAction("Open my presets folder", self.open_user_presets)
         h = m.addMenu("&Help")
         h.addAction("Open log folder", self.open_log_folder)
+        if sys.platform == "linux":
+            h.addAction("Add to the menu of programs", self.add_to_menu)
         h.addAction("About filmsim", self.about).setMenuRole(QAction.MenuRole.AboutRole)
 
         self._build_header([*opens, self.act_open], [self.act_save, ses, sov])
@@ -564,7 +596,7 @@ class MainWindow(QMainWindow):
     def _show_saved_state(self) -> None:
         e = self.doc.session_entry
         dirty = self.doc.dirty_entries()
-        names = ", ".join(x.path.name if x.image is not None and x.path is not None else x.id for x in dirty)
+        names = ", ".join(x.path.name if x.image is not None and x.path is not None else x.name for x in dirty)
         title = e.image.name if e.image is not None else self.doc.session_id
         self.setWindowTitle(f"filmsim — {title}{' *' if dirty else ''}")
         text = f"Unsaved: {names}" if dirty else "All saved"
@@ -665,7 +697,10 @@ class MainWindow(QMainWindow):
 
     def dropEvent(self, ev) -> None:  # noqa: N802
         ev.acceptProposedAction()
-        paths = [Path(u.toLocalFile()) for u in ev.mimeData().urls() if u.isLocalFile()]
+        self.take([Path(u.toLocalFile()) for u in ev.mimeData().urls() if u.isLocalFile()])
+
+    def take(self, paths: list[Path]) -> None:
+        """Photos or folders that were dropped on the window, or on the program's icon on a Mac."""
         self.batch.add(paths) if self.mode == "shoot" else self.open_paths(paths)
 
     def open_image(self, fn: str) -> bool:
@@ -842,7 +877,7 @@ class MainWindow(QMainWindow):
             return
         self._last_export_dir = str(Path(path).parent)
         grain = self.render_panel.export_grain()
-        slow = ", Monte Carlo grain takes " + ("a few minutes" if gpu.available() else "hours without the GPU (see Edit > Preferences)") if grain == "monte_carlo" else ""
+        slow = ", Monte Carlo grain takes " + ("a few minutes" if gpu.available() else "hours without the GPU (see Preferences)") if grain == "monte_carlo" else ""
         self.export_window.add(f"Rendering {Path(path).name} at {size}x{slow}")
         self.statusBar().showMessage(f"Exporting {Path(path).name}…", 8000)
 
@@ -953,7 +988,7 @@ class MainWindow(QMainWindow):
         if t is None or t.get(("mode",)) != "print":
             self.start_print(preset_id)
         elif t.get(("print", "paper_stock")) != preset_id:
-            t.set(("print", "paper_stock"), preset_id, text=f"Print on {preset_id}", merge=False)
+            t.set(("print", "paper_stock"), preset_id, text=f"Print on {self.doc.name_of(preset_id)}", merge=False)
         else:
             self.doc.renew_copy("paper_stock", preset_id)
 
@@ -964,15 +999,15 @@ class MainWindow(QMainWindow):
         output = prints.get(paper)
         if output is None:  # a paper without an output preset of its own
             output = "print-bw-multigrade" if str(inherited(self.library, paper, "process_type")).startswith("bw") else "print-ra4-neutral"
-        self.doc.undo_stack.beginMacro(f"Print on {paper}")
+        self.doc.undo_stack.beginMacro(f"Print on {self.doc.name_of(paper)}")
         try:
             self.doc.use_preset(("output",), output)
             t = self.doc.target("output")
             if t is not None and t.get(("print", "paper_stock")) != paper:
-                t.set(("print", "paper_stock"), paper, text=f"Print on {paper}", merge=False)
+                t.set(("print", "paper_stock"), paper, text=f"Print on {self.doc.name_of(paper)}", merge=False)
         finally:
             self.doc.undo_stack.endMacro()
-        self.doc.message.emit(f"The output is now a print ({output}), can be undone")
+        self.doc.message.emit(f"The output is now a print ({self.doc.name_of(output)}), can be undone")
 
     def show_paper_stock(self) -> None:
         """The paper's layers, on the Output tab.  Only a print has them."""
@@ -1021,6 +1056,14 @@ class MainWindow(QMainWindow):
         if root is not None:
             root.path.mkdir(parents=True, exist_ok=True)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(root.path)))
+
+    def add_to_menu(self) -> None:
+        try:
+            file = linux_menu.add()
+        except OSError as ex:
+            self.statusBar().showMessage(f"Could not add filmsim to the menu of programs: {ex}", 10000)
+        else:
+            self.statusBar().showMessage(f"filmsim is in the menu of programs now. To remove it, delete {file}", 20000)
 
     def open_log_folder(self) -> None:
         folder = log.log_path().parent
@@ -1080,7 +1123,7 @@ class MainWindow(QMainWindow):
             self.jump_to(self._issue_for_entry(e, errs[0]))
             return False
         if e.builtin:
-            pid = ask_id(self, f"Save built-in {e.id!r} as", self.library.unique_id(f"{e.id}-edit"), self.library)
+            pid = ask_id(self, f"Save built-in {e.name} as", self.library.unique_id(f"{e.id}-edit"), self.library)
             if not pid:
                 return False
             data = copy.deepcopy(e.data)
@@ -1141,14 +1184,14 @@ class MainWindow(QMainWindow):
     def save_overrides_as_preset(self) -> None:
         types = {"paper_stock": "stock", "paper_development": "development", "stock": "stock", "development": "development", "output": "output"}  # the output last, it names the paper
         if not any(self.doc.effective_overrides(k) for k in types) and not self.doc.own_copies():
-            QMessageBox.information(self, "Save overrides", "The stock, development, output and paper are unchanged presets")
+            QMessageBox.information(self, "Save as preset", "Nothing was changed in the film, development, output or paper")
             return
         for kind in types:
             res, ov, own = self.doc.sres.parts.get(kind), self.doc.effective_overrides(kind), kind in self.doc.own_copies()
             if res is None or not (ov or own):
                 continue
             parent = res.id
-            pid = ask_id(self, f"Save this {kind.replace('_', ' ')} (from {parent!r}) as a new preset", self.library.unique_id(f"{parent}-custom"), self.library)
+            pid = ask_id(self, f"Save this {kind.replace('_', ' ')} (from {self.doc.name_of(parent)}) as a new preset", self.library.unique_id(f"{parent}-custom"), self.library)
             if not pid:
                 continue
             data = {"schema_version": 1, "type": types[kind], "id": pid, "name": pid, "notes": "",
@@ -1161,7 +1204,7 @@ class MainWindow(QMainWindow):
             errs = self.entry_errors(new)
             if errs:
                 self.library.remove(pid)
-                QMessageBox.warning(self, "Save overrides", "The overrides have errors:\n" + "\n".join(i.format() for i in errs[:8]))
+                QMessageBox.warning(self, "Save as preset", "The changes have errors:\n" + "\n".join(i.format() for i in errs[:8]))
                 continue
             if not self._write_new(new):
                 self.library.remove(pid)
@@ -1177,7 +1220,7 @@ class MainWindow(QMainWindow):
                 else:
                     d.setdefault("overrides", {})[kind] = {}
 
-            self.doc.edit(self.doc.session_entry, f"Overrides > preset {pid}", fn)
+            self.doc.edit(self.doc.session_entry, f"Save as preset {pid}", fn)
         self.doc.library_changed.emit()
         self.doc.notify()
 

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from ...presets.paths import IdPath
 from .. import theme
 from ..document import Document
+from .form import edit_name
 
 pg.setConfigOptions(antialias=True, background=None, foreground="#888")
 
@@ -241,7 +242,7 @@ class PointsEditor(QWidget):
     def _reset(self) -> None:
         t = self.doc.target(self.kind)
         if t is not None:
-            t.reset(self.path)
+            t.reset(self.path, f"Reset {edit_name(self.path, 'curve points')}")
 
     # ------------------------------------------------------------ interaction
 

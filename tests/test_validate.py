@@ -219,7 +219,7 @@ def test_shadowed_builtin_warning(tmp_path, colour_neg):
     lib = Library()
     e = lib.get("generic-colour-neg-400")
     assert not e.builtin and e.shadows is not None and e.shadows.builtin
-    assert any("shadows built-in" in i.message for i in warnings(lib, e.id))
+    assert any("replaces built-in" in i.message for i in warnings(lib, e.id))
 
 
 def test_file_curve_found_and_missing(make_lib, colour_neg):

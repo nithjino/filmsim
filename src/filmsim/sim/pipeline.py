@@ -151,7 +151,7 @@ def filter_gain(fm: FilmModel, own: FilmModel) -> float:
 
 
 def exposure(
-    fm: FilmModel, lin: np.ndarray, h_white: float, up: upsample.Linear | upsample.Faces | None = None, scene: InfraredScene | None = None,
+    fm: FilmModel, lin: np.ndarray, h_white: float, up: upsample.Faces | None = None, scene: InfraredScene | None = None,
 ) -> list[list[np.ndarray]]:
     """Per layer, per population: effective photons/µm² (H×W float32).  ``up``: how RGB becomes a spectrum, None is ``smooth``."""
     if fm.sees_infrared:
@@ -162,7 +162,7 @@ def exposure(
 
 
 def returning_exposure(
-    fm: FilmModel, lin: np.ndarray, h_white: float, direct: list[list[np.ndarray]], up: upsample.Linear | upsample.Faces | None = None,
+    fm: FilmModel, lin: np.ndarray, h_white: float, direct: list[list[np.ndarray]], up: upsample.Faces | None = None,
     scene: InfraredScene | None = None,
 ) -> list[list[tuple[np.ndarray, float]]]:
     """As ``exposure``, for light coming back from the base (halation), with its ratio ρ for grey.

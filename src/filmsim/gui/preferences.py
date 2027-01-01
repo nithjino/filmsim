@@ -70,7 +70,7 @@ class PerformancePage(QWidget):
         self.gpu_status = _note("Looking for a GPU")
         self.gpu_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         form.addRow("", self.gpu_status)
-        form.addRow(_note("Analytic grain always uses the CPU, these settings don't change the picture settings"))
+        form.addRow(_note("These settings don't change the picture settings"))
 
         self.own_demosaic = QCheckBox("Use filmsim's own X-Trans demosaic")
         self.own_demosaic.setToolTip("Applies to images opened from now on")

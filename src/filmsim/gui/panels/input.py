@@ -57,8 +57,9 @@ class InputPanel(QWidget):
         ssf = QWidget()
         ss = QHBoxLayout(ssf)
         ss.setContentsMargins(0, 0, 0, 0)
-        ss.addWidget(FieldEditor(doc, "session", ("input", "camera_spectral_sensitivity"), Input,
-                                 "camera_spectral_sensitivity", "camera SSF file"), 1)
+        ssf_file = FieldEditor(doc, "session", ("input", "camera_spectral_sensitivity"), Input, "camera_spectral_sensitivity", "camera SSF file")
+        ssf_file.only_with = ("input", "spectral_upsampling"), ("camera_ssf",)
+        ss.addWidget(ssf_file, 1)
         pick = QPushButton("Browse…")
         pick.clicked.connect(self._pick_ssf)
         ss.addWidget(pick)
@@ -66,7 +67,7 @@ class InputPanel(QWidget):
             Fold("More tone", ModelForm(doc, "session", Tone, ("input", "tone"), exclude=main)),
             Fold("White balance", self.wb),
             Fold("Lens", self.lens),
-            Fold("Noise, highlights and infrared", ModelForm(doc, "session", Input, ("input",), include=("noise", "highlights", "infrared"))),
+            Fold("Noise, clipping and infrared", ModelForm(doc, "session", Input, ("input",), include=("noise", "highlights", "infrared"), labels={"highlights": "Clipped highlights"})),
             Fold("Colour to spectrum", ModelForm(doc, "session", Input, ("input",), include=("spectral_upsampling",)), ssf),
         ]
         lay.setSpacing(4)
@@ -111,7 +112,7 @@ class ExposurePickers:
     """
 
     TIPS = {"darkest": "Click the darkest part of the picture, sets shadows so that it becomes nearly black",
-            "middle": "Click something of middle brightness, sets the exposure offset so that it becomes mid-grey",
+            "middle": "Click something of middle brightness, sets the exposure so that it becomes mid-grey",
             "brightest": "Click the brightest part of the picture, sets highlights so that it becomes white"}
     LABELS = {"darkest": "Pick darkest", "middle": "Pick middle", "brightest": "Pick brightest"}
     SIDES = {"darkest": ("shadows", BLACK_STOPS), "brightest": ("highlights", WHITE_STOPS)}
@@ -138,7 +139,7 @@ class ExposurePickers:
             want = exposure_for_mid_grey(level, tone)
             ev = values["input", "exposure_offset_ev"] = _limited(Input, "exposure_offset_ev", want)
             if abs(ev - want) > 0.01:
-                msg = f"Exposure offset is at its limit of {ev:+g} EV"
+                msg = f"Exposure is at its limit of {ev:+g} EV"
             # not those changed by hand or undone since
             sides = {k: lv for k, (lv, was) in self._levels.items() if getattr(tone, self.SIDES[k][0]) == was}
         else:
@@ -195,6 +196,9 @@ class LensEditor(QWidget):
         lay.addLayout(row)
         self.form = ModelForm(doc, "session", Lens, ("input", "lens"))
         lay.addWidget(self.form)
+        for key, modes in (("focal_length_mm", ("lensfun", "manual")), ("sensor_width_mm", ("lensfun", "manual")), ("k1", ("manual",)), ("k2", ("manual",)),
+                           ("fill_frame", ("embedded", "lensfun", "manual"))):
+            self.form.editors[key].only_with = (*self.PATH, "correction"), modes
         self.effect = QLabel()
         self.effect.setWordWrap(True)
         lay.addWidget(self.effect)
@@ -333,6 +337,7 @@ class WhiteBalanceEditor(QWidget):
         row.addWidget(self.sources, 1)
         lay.addLayout(row)
         self.mode = FieldEditor(doc, "session", ("input", "white_balance"), Input, "white_balance", "mode")
+        self.mode.editor.setItemText(self.mode.editor.findData("none"), "None (daylight)")
         lay.addWidget(self.mode)
         self.fields = {}
         for key, label in (("wb_temperature_k", "temperature"), ("wb_tint", "tint"), ("custom_wb", "multipliers R G B"),
@@ -340,6 +345,8 @@ class WhiteBalanceEditor(QWidget):
                            ("daylight_filter", "Daylight on tungsten film")):
             self.fields[key] = FieldEditor(doc, "session", ("input", key), Input, key, label)
             lay.addWidget(self.fields[key])
+        for key, mode in (("wb_temperature_k", "temperature"), ("wb_tint", "temperature"), ("custom_wb", "custom")):
+            self.fields[key].only_with = ("input", "white_balance"), (mode,)
         # "custom" is an error without multipliers: start from the filter in use
         self.mode.editor.currentIndexChanged.disconnect()
         self.mode.editor.currentIndexChanged.connect(self._mode_chosen)
@@ -403,7 +410,7 @@ class WhiteBalanceEditor(QWidget):
             r, g, b = self.gains
             self._set("Custom white balance", white_balance=mode, custom_wb=[r / trim[0], g, b / trim[1]])
         else:
-            self._set(f"White balance {mode}", white_balance=mode)
+            self._set(f"White balance: {self.mode.editor.itemText(i)}", white_balance=mode)
 
     def _source(self, i: int) -> None:
         light = self.sources.itemData(i)

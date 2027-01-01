@@ -374,8 +374,8 @@ class ImageStrip(QWidget):
         m = QMenu(self)
         m.setToolTipsVisible(True)
         m.addAction("Open", lambda: self.open_requested.emit(it.data(PATH)))
-        m.addAction(f"Add {len(chosen)} images to the batch" if len(chosen) > 1 else "Add to the batch", lambda: self.batch_requested.emit(chosen))
-        m.addAction("Add all to the batch", lambda: self.batch_requested.emit(self.images()))
+        m.addAction(f"Add {len(chosen)} images to Shoot" if len(chosen) > 1 else "Add to Shoot", lambda: self.batch_requested.emit(chosen))
+        m.addAction("Add all to Shoot", lambda: self.batch_requested.emit(self.images()))
         m.addSeparator()
         m.addAction("Select all", self.list.selectAll)
         others = [p for p in chosen if self._current is None or _key(p) != _key(self._current)]

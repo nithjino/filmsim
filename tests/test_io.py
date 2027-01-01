@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import struct
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
 import tifffile
 from PIL import Image, ImageCms, ImageOps
 
-from filmsim.io.colourspace import read_profile
+from filmsim.io.colourspace import PCS_D50, read_profile, to_pcs
 from filmsim.io.export import save_image
 from filmsim.io.raw import ImageLoadError, linear_to_srgb, load_image, srgb_to_linear
 
@@ -187,3 +188,84 @@ def test_unusual_tiffs(tmp_path, how):
         a = np.full((40, 60), 204, np.uint8) if how == "white is zero" else np.zeros((40, 64), bool)
         tifffile.imwrite(p, a, photometric="miniswhite")
     assert _mean(p) == pytest.approx(want, abs=3e-3)
+
+
+def _table_profile(space: bytes, colours, n: int) -> bytes:
+    """An ICC profile with a table from ``space`` (b"RGB " or b"CMYK") to Lab.  ``colours``: numbers of 0 to 1 → linear sRGB."""
+    channels = 3 if space == b"RGB " else 4
+    nodes = np.stack(np.meshgrid(*[np.linspace(0, 1, n)] * channels, indexing="ij"), axis=-1)
+    xyz = colours(nodes) @ to_pcs("sRGB").T / PCS_D50
+    f = np.where(xyz > (6 / 29) ** 3, np.cbrt(xyz), xyz / (3 * (6 / 29) ** 2) + 4 / 29)
+    lab = np.stack([(116 * f[..., 1] - 16) / 100, (500 * (f[..., 0] - f[..., 1]) + 128) / 255, (200 * (f[..., 1] - f[..., 2]) + 128) / 255], axis=-1)
+    straight = struct.pack(">HH", 0, 65535)
+    white = np.round(PCS_D50 * 65536).astype(">i4").tobytes()
+    table = b"mft2" + bytes(4) + bytes([channels, 3, n, 0]) + np.round(np.eye(3) * 65536).astype(">i4").tobytes() + struct.pack(">HH", 2, 2)
+    table += channels * straight + np.round(lab * 65280).astype(">u2").tobytes() + 3 * straight
+    tags = [(b"desc", b"desc" + bytes(4) + struct.pack(">I", 5) + b"test\0" + bytes(78)), (b"cprt", b"text\0\0\0\0none\0"),
+            (b"wtpt", b"XYZ \0\0\0\0" + white), (b"A2B0", table)]
+    index, body = b"", b""
+    for name, data in tags:
+        index += name + struct.pack(">II", 132 + 12 * len(tags) + len(body), len(data))
+        body += data + bytes(-len(data) % 4)
+    head = struct.pack(">I4sI4s4s4s6H", 132 + len(index + body), b"", 0x02100000, b"scnr", space, b"Lab ", 2026, 1, 1, 0, 0, 0) + b"acsp" + bytes(28) + white
+    return head + bytes(128 - len(head)) + struct.pack(">I", len(tags)) + index + body
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
+def test_an_rgb_profile_with_a_table(tmp_path, dtype):
+    wide = np.linalg.inv(to_pcs("sRGB")) @ to_pcs("Display P3")  # has colours that sRGB doesn't
+    icc = _table_profile(b"RGB ", lambda v: v**2.2 @ wide.T, 33)
+    rgb = np.random.default_rng(1).random((40, 60, 3))
+    rgb[0], full = [0.0, 1.0, 0.0], 1 if dtype is np.float32 else np.iinfo(dtype).max
+    numbers = (rgb if full == 1 else np.round(rgb * full)).astype(dtype)
+    tifffile.imwrite(tmp_path / "a.tif", numbers, photometric="rgb", iccprofile=icc)
+    im = load_image(tmp_path / "a.tif")
+    off = np.abs(linear_to_srgb(im.data) - linear_to_srgb((numbers / full) ** 2.2 @ wide.T))
+    assert im.note == "" and off.max() < 0.02 and off.mean() < 0.001
+    steps = np.linspace(0.5, 0.505, 60)[None, :, None] * np.ones((40, 1, 3))  # between two steps of 8 bits
+    if dtype is not np.uint8:
+        tifffile.imwrite(tmp_path / "b.tif", (steps if full == 1 else np.round(steps * full)).astype(dtype), photometric="rgb", iccprofile=icc)
+        row = load_image(tmp_path / "b.tif").data[0, :, 1]
+        assert (np.diff(row) >= 0).all() and len(np.unique(row)) >= 20  # Qt has 12 bits on Intel and AMD processors, more on ARM
+    if dtype is np.float32:
+        tifffile.imwrite(tmp_path / "c.tif", np.full((40, 60, 3), 1.5, np.float32), photometric="rgb", iccprofile=icc)
+        im = load_image(tmp_path / "c.tif")
+        assert "cut off" in im.note and im.data.mean() == pytest.approx(1.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
+def test_a_cmyk_profile_with_a_table(tmp_path, dtype):
+    def inks(v):
+        return (1 - 0.9 * v[..., :3]) * (1 - 0.95 * v[..., 3:])
+
+    cmyk = np.random.default_rng(1).random((40, 60, 4)) * 0.8
+    tifffile.imwrite(tmp_path / "a.tif", np.round(cmyk * np.iinfo(dtype).max).astype(dtype), photometric="separated", iccprofile=_table_profile(b"CMYK", inks, 17))
+    im = load_image(tmp_path / "a.tif")
+    assert im.note == "" and np.abs(linear_to_srgb(im.data) - linear_to_srgb(inks(cmyk))).max() < 0.01
+
+
+@pytest.mark.parametrize("compression", ["lzw", "jpeg", "zstd", "packbits", "deflate"])
+def test_compressed_tiffs(tmp_path, compression):
+    deep = compression != "jpeg"
+    a = (np.linspace(0.2, 0.8, 60)[None, :, None] * np.ones((40, 1, 3)) * (65535 if deep else 255)).astype(np.uint16 if deep else np.uint8)
+    tifffile.imwrite(tmp_path / "a.tif", a, photometric="rgb", compression=compression, predictor=compression == "lzw")
+    got = linear_to_srgb(load_image(tmp_path / "a.tif").data)
+    assert got == pytest.approx(a / (65535 if deep else 255), abs=1e-4 if deep else 0.02)
+
+
+def test_lab_tiffs_of_fax_machines(tmp_path):
+    lab = np.array([54.29, 80.81, 69.89])  # sRGB's red, seen from D50
+    for name, low, high, tags in (("a", (0, -85, -75), (100, 85, 125), ()), ("b", (10, -100, -90), (90, 100, 110), [(433, 10, 6, (10, 1, 90, 1, -100, 1, 100, 1, -90, 1, 110, 1), True)])):
+        a = np.round((lab - low) / (np.subtract(high, low)) * 255).astype(np.uint8)
+        tifffile.imwrite(tmp_path / f"{name}.tif", np.broadcast_to(a, (40, 60, 3)), photometric="itulab", extratags=tags)
+        assert load_image(tmp_path / f"{name}.tif").data.mean(axis=(0, 1)) == pytest.approx([1, 0, 0], abs=0.02)
+
+
+@pytest.mark.parametrize("kind", ["32", "24", "grey", "tiles"])
+def test_logluv_tiffs(kind):
+    """Files that libtiff wrote: grey at 0.18, red at 4 (light of 1.1) and black side by side."""
+    im = load_image(Path(__file__).parent / "data" / f"logluv-{kind}.tif")
+    want = np.array([[0.18] * 3, [1.1] * 3 if kind == "grey" else [4.0, 0.1, 0.1], [0.0] * 3])
+    got = np.stack([im.data[:, a:b].mean(axis=(0, 1)) for a, b in ((0, 20), (20, 50), (50, 70))])
+    assert im.note == "" and not im.clipped.any()
+    assert np.abs(got - want).max() < 0.12 and got[0] == pytest.approx([0.18] * 3, rel=0.02)

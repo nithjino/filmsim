@@ -130,7 +130,7 @@ class Library:
         elif existing.builtin and not entry.builtin:
             entry.shadows = existing
             entry.load_issues.append(
-                Issue("warning", f"user preset shadows built-in {entry.id!r}", "$.id", ("id",), entry.id, scope="file")
+                Issue("warning", f"user preset replaces built-in {entry.id!r}", "$.id", ("id",), entry.id, scope="file")
             )
             self.entries[entry.id] = entry
         else:

@@ -4,7 +4,7 @@
   "id": "passthrough-development",
   "name": "Passthrough: no developer effects",
   "group": "No simulation",
-  "notes": "No development effects. For use with passthrough film stock",
+  "notes": "Leaves out exhaustion, solvent action and DIR couplers of a real film. The passthrough film isn't developed, so there it has no effect",
   "inherits": null,
   "process": "none",
   "push_pull_stops": 0,

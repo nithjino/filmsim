@@ -412,7 +412,7 @@ class PreviewPane(QWidget):
         self.full_btn.clicked.connect(lambda: self.canvas.set_zoom(1.0))
         self.double_btn = tb("200%", "One preview pixel on 2×2 screen pixels")
         self.double_btn.clicked.connect(lambda: self.canvas.set_zoom(2.0))
-        self.split_btn = tb("Before/after", "Drag the divider. Before: Image before film simulation with the exposure offset applied", True)
+        self.split_btn = tb("Before/after", "Drag the divider. Before: the photo with only Exposure applied, without white balance, tone, lens correction or film", True)
         self.split_btn.toggled.connect(self._split)
         self.clip_btn = tb("Clipping", "Red = full white in the film picture\nBlue = full black in the film picture\nMagenta = clipped in the RAW", True)
         self.clip_btn.toggled.connect(self._clip)
@@ -426,7 +426,7 @@ class PreviewPane(QWidget):
         lay.addWidget(self.canvas, 1)
         self.caption = Caption()
         lay.addWidget(self.caption)
-        self.canvas.zoom_changed.connect(lambda z: self.zoom_label.setText(f"{z * 100:.0f}%" if self.canvas.after is not None else ""))
+        self.canvas.zoom_changed.connect(lambda z: self.zoom_label.setText(f"Zoom {z * 100:.0f}%" if self.canvas.after is not None else ""))
 
     def _split(self, on: bool) -> None:
         self.canvas.split = on

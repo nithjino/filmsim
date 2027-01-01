@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]  # the oldest Ubuntu, as the package needs the build computer's glibc or newer
+        os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]  # the oldest Ubuntu, as the package needs the build computer's glibc or newer
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -65,7 +65,7 @@ jobs:
         if: runner.os == 'Linux'
       - uses: actions/upload-artifact@v6
         with:
-          name: filmsim-${{ runner.os }}
+          name: filmsim-${{ runner.os }}${{ matrix.os == 'macos-15-intel' && '-Intel' || '' }}
           path: |
             dist/*/filmsim-*.zip
             dist/*/filmsim-*.tar.gz

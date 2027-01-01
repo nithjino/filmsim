@@ -214,7 +214,7 @@
         },
         "exposure_offset_ev": {
           "default": 0.0,
-          "description": "Exposure offset applied to the current image",
+          "description": "Light before contrast and tone, +1 = one stop more, also applied to the before view",
           "maximum": 12,
           "minimum": -12,
           "soft_max": 10,
@@ -226,7 +226,7 @@
         },
         "white_balance": {
           "default": "none",
-          "description": "Filter in front of the film, none = no filter, as_shot = the camera's white balance, temperature = temperature and tint, custom = multipliers or the neutral picker",
+          "description": "Filter in front of the film, none = no filter, so daylight is neutral as on daylight film, as shot = the camera's white balance, temperature = temperature and tint, custom = multipliers or the neutral picker",
           "enum": [
             "none",
             "as_shot",
@@ -340,7 +340,7 @@
             }
           ],
           "default": null,
-          "description": "Measured camera SSF CSV for camera_ssf: wavelength in nm, red, green, blue",
+          "description": "Measured camera SSF CSV, used with Camera SSF: wavelength in nm, red, green, blue",
           "title": "Camera Spectral Sensitivity"
         },
         "camera_ssf_curves": {
@@ -357,7 +357,7 @@
         },
         "spectral_upsampling": {
           "default": "jakob_hanika",
-          "description": "How RGB becomes a spectrum, greys are the same with all, camera_ssf is RAW only",
+          "description": "How RGB becomes a spectrum, greys are the same with all, Camera SSF is RAW only",
           "enum": [
             "smooth",
             "placeholder",
@@ -420,7 +420,7 @@
         },
         "sensor_width_mm": {
           "default": 23.5,
-          "description": "Long edge of the sensor: 23.5 = APS-C, 36 = full frame, 43.8 = med format/GFX, 17.3 Micro Four Thirds",
+          "description": "Long edge of the sensor: 23.5 = APS-C, 36 = full frame, 43.8 = med format/GFX, 17.3 = Micro Four Thirds",
           "maximum": 300,
           "minimum": 1,
           "soft_max": 60,
@@ -703,7 +703,7 @@
       "properties": {
         "brightness": {
           "default": 1.0,
-          "description": "Light after contrast and gamma, before the film: 1 = unchanged, 2 = one stop more",
+          "description": "Light after contrast and gamma, before the film: 1 = unchanged, 2 = one stop more. Unlike Exposure, it doesn't show in the before view",
           "maximum": 8,
           "minimum": 0,
           "soft_max": 2,

@@ -168,6 +168,12 @@ class Document(QObject):
             sidecar.sync(new, edited)  # the edit may have chosen another paper
         return [(s, copy.deepcopy(s.data), new)] if new != s.data else []
 
+    def name_of(self, preset_id: str) -> str:
+        """A preset in a text: its name, or its id where neither the library nor the image has it."""
+        e = self.library.get(preset_id)
+        held = next((c for c in self.sres.copies.values() if c.get("id") == preset_id), {})
+        return e.name if e is not None else str(held.get("name") or preset_id)
+
     def renew_copy(self, kind: str, preset_id: str) -> None:
         """Choose the paper already in use again: take the library's version, without unsaved edits."""
         s = self.session_entry
@@ -175,12 +181,12 @@ class Document(QObject):
         if not stale:
             self.revert_preset(preset_id)
             return
-        text = f"Reset {preset_id}"
+        text = f"Reset {self.name_of(preset_id)}"
         self.undo_stack.beginMacro(text)
         self.edit(s, text, lambda d: d.get("presets", {}).pop(kind, None))
         self.revert_preset(preset_id)
         self.undo_stack.endMacro()
-        self.message.emit(f"Reset {preset_id}, can be undone")
+        self.message.emit(f"Reset {self.name_of(preset_id)}, can be undone")
 
     def set_session_value(self, path: IdPath, value: Any, text: str | None = None, merge: bool = True) -> None:
         entry = self.session_entry
@@ -210,11 +216,11 @@ class Document(QObject):
         if not same:
             dev = self._development_for(preset_id) if kind == "stock" else None
             lost = [k for k in (kind, *(["development"] if dev else [])) if (session.data.get("overrides") or {}).get(k)]
-            self.edit(session, text or f"Use {preset_id}", self._loader(path, preset_id))
+            self.edit(session, text or f"Use {self.name_of(preset_id)}", self._loader(path, preset_id))
             if dev or lost:
-                brought = f" with {dev}" if dev else ""
+                brought = f" with {self.name_of(dev)}" if dev else ""
                 gone = f", edits to the previous {' and '.join(lost)} were dropped" if lost else ""
-                self.message.emit(f"Loaded {preset_id}{brought}{gone}; can be undone")
+                self.message.emit(f"Loaded {self.name_of(preset_id)}{brought}{gone}; can be undone")
             return
         entry = self.library.get(preset_id)
         if not dropped and not stale and (entry is None or not entry.dirty):
@@ -226,11 +232,11 @@ class Document(QObject):
             if dropped:
                 d["overrides"][kind] = {}
 
-        self.undo_stack.beginMacro(f"Reset {preset_id}")  # one undo step for both
-        self.edit(session, f"Reset {preset_id}", fn)
+        self.undo_stack.beginMacro(f"Reset {self.name_of(preset_id)}")  # one undo step for both
+        self.edit(session, f"Reset {self.name_of(preset_id)}", fn)
         self.revert_preset(preset_id)
         self.undo_stack.endMacro()
-        self.message.emit(f"Reset {preset_id}, can be undone")
+        self.message.emit(f"Reset {self.name_of(preset_id)}, can be undone")
 
     def _loader(self, path: IdPath, preset_id: str) -> Callable[[dict], None]:
         """Changes a session's data to another preset for one part."""
@@ -312,13 +318,13 @@ class Document(QObject):
             d.clear()
             d.update(after)
 
-        text = f"{'Reset to' if same else 'Apply'} {preset_id}"
+        text = f"{'Reset to' if same else 'Apply'} {self.name_of(preset_id)}"
         self.undo_stack.beginMacro(text)
         if revert:
             self.revert_preset(preset_id)
         self.edit(entry, text, fn)
         self.undo_stack.endMacro()
-        self.message.emit(f"{'Reset' if same else 'Applied'} {preset_id}{' on' if same else ' to'} {entry.image.name}, can be undone")
+        self.message.emit(f"{'Reset' if same else 'Applied'} {self.name_of(preset_id)}{' on' if same else ' to'} {entry.image.name}, can be undone")
 
     def effective_overrides(self, kind: str) -> dict:
         """Overrides applied to ``kind``, including those inherited from a session preset."""
@@ -335,10 +341,16 @@ class Document(QObject):
             d.clear()
             d.update(saved)
 
-        if not self.edit(entry, f"Reset {preset_id}", fn):
+        if not self.edit(entry, f"Reset {self.name_of(preset_id)}", fn):
             return False
-        self.message.emit(f"Reset {preset_id} to its saved values, can be undone")
+        self.message.emit(f"Reset {self.name_of(preset_id)} to its saved values, can be undone")
         return True
+
+    @property
+    def develops(self) -> bool:
+        """False with passthrough, where the development has no effect."""
+        rs = self.sres.resolved
+        return rs is None or rs.stock.process_type != "passthrough"
 
     def target(self, kind: str) -> EditTarget | None:
         if kind == "session":
@@ -413,9 +425,10 @@ class EditTarget:
     def note(self) -> str:
         """Where edits go, for the panel."""
         pid = self.preset_id
+        name = self.doc.name_of(pid or "")
         if self.mode == "preset":
-            return f"Edits change preset '{pid}' itself" + (" (built-in: save it under a new id)" if self.builtin else "")
-        text = f"Edits stay with this image or session, on top of '{pid}'"
+            return f"Edits change the preset {name} itself" + (" (built-in: save it under a new id)" if self.builtin else "")
+        text = f"Edits stay with this image or session, on top of {name}"
         if self.kind in self.doc.sres.copies and self.mode == "override" and not self.doc.copy_is_current(self.kind):
             text += (". The preset has changed since this copy was made; apply it again to update to newer values"
                      if self.doc.library.get(pid) is not None else ". The preset no longer exists; current settings remain unchanged")
@@ -468,8 +481,10 @@ class EditTarget:
         return self.has_parent and not self.is_local(path)
 
     def provenance(self, path: IdPath) -> str:
+        """The name of the preset a value comes from."""
         r = self.resolution
-        return r.provenance(path) if r is not None else "?"
+        src = r.provenance(path) if r is not None else "?"
+        return "the edits to this image or session" if src.startswith("session:") else self.doc.name_of(src)
 
     @property
     def builtin(self) -> bool:
@@ -485,9 +500,9 @@ class EditTarget:
             merge_key=(self.kind, self.mode, path) if merge else None,
         )
 
-    def reset(self, path: IdPath) -> bool:
+    def reset(self, path: IdPath, text: str | None = None) -> bool:
         return self.doc.edit(
-            self.owner, f"Reset {_fmt_path(path)} to parent", lambda d: paths.delete(self.local_of(d), path)
+            self.owner, text or f"Reset {_fmt_path(path)} to parent", lambda d: paths.delete(self.local_of(d), path)
         )
 
     def apply(self, text: str, fn: Callable[[dict, dict | None, dict], None]) -> bool:

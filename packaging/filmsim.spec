@@ -51,4 +51,7 @@ if sys.platform == "darwin":
     oldest = max("14.0", str(sysconfig.get_config_var("MACOSX_DEPLOYMENT_TARGET")), key=lambda v: [int(n) for n in v.split(".")])  # Qt needs 14
     BUNDLE(folder, name="filmsim.app", icon=icon, bundle_identifier="io.github.filmsim", version=version("filmsim"),
            info_plist={"CFBundleExecutable": "filmsim-gui", "LSBackgroundOnly": False,  # else it is the command line program, the first by name
-                       "NSHighResolutionCapable": True, "LSMinimumSystemVersion": oldest, "LSApplicationCategoryType": "public.app-category.photography"})
+                       "NSHighResolutionCapable": True, "LSMinimumSystemVersion": oldest, "LSApplicationCategoryType": "public.app-category.photography",
+                       # photos and folders can be dropped on its icon, and it is listed under Open With, but doesn't become what opens them
+                       "CFBundleDocumentTypes": [{"CFBundleTypeName": "Photo", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+                                                  "LSItemContentTypes": ["public.camera-raw-image", "public.jpeg", "public.tiff", "public.png", "public.folder"]}]})

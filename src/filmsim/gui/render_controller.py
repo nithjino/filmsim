@@ -53,6 +53,7 @@ UNREADABLE = "This photo can't be read: "
 class _Signals(QObject):
     done = Signal(int, object, str)  # generation, DisplayImage | None, message
     progress = Signal(int, str, float)  # generation, step (one of STEPS), share done
+    reading = Signal(int, float)  # generation, seconds that reading the file takes, by how long the last ones took
     picked = Signal(object, str, object, str)  # image path, what was picked, result | None, message
     plain = Signal(object, object)  # image path, (picture, overlay, share clipped)
 
@@ -101,6 +102,12 @@ class ImageCache:
     def _place(self, path: str | None, half: bool) -> _Decoded:
         with self.lock:
             return self.sources.setdefault((_name(path), half), _Decoded())
+
+    def state(self, path: str | None, half: bool) -> str:
+        """"" if nobody has asked for the file yet, "begun" or "read"."""
+        with self.lock:
+            d = self.sources.get((_name(path), half))
+        return "" if d is None else "begun" if d.source is None else "read"
 
     def source(self, path: str | None, half: bool) -> tuple[Source, str]:
         d = self._place(path, half)
@@ -172,7 +179,7 @@ class RenderJob(QRunnable):
                 fit.clear_cache()
             if self.cache.key != self.image_key:
                 self.signals.progress.emit(self.gen, "open", 0.0)
-            img, msg = self.cache.get(self.image_key)
+            img, msg = self._read()
             self.token.check()
             self.signals.progress.emit(self.gen, "prepare", 0.0)
             self.token.plan(**render_costs(self.rs, self.rs.session.render.preview_scale))
@@ -188,6 +195,21 @@ class RenderJob(QRunnable):
         except Exception as e:  # noqa: BLE001 - report renderer bugs in the UI
             LOG.exception("background job failed")
             self.signals.done.emit(self.gen, None, f"render failed: {e}")
+
+
+    def _read(self) -> tuple[LinearImage, str]:
+        """The readers can't tell how far they are, so the progress bar goes by the time that files of this kind and size took."""
+        path, _, _, half = self.image_key
+        state = self.cache.state(path, half)
+        if path is None or state == "read" or not os.path.isfile(path):
+            return self.cache.get(self.image_key)
+        kind, mb, began = f"read {Path(path).suffix.lower()} {'half' if half else 'full'}", os.path.getsize(path) / 1e6, time.monotonic()
+        if usual := settings.pace().get(kind):
+            self.signals.reading.emit(self.gen, usual * mb)
+        found = self.cache.get(self.image_key)
+        if not state:  # else it was read ahead, in part
+            settings.learn_pace({kind: (time.monotonic() - began) / max(mb, 0.1)})
+        return found
 
 
 def image_key(path: str | None, session: Session) -> tuple:
@@ -347,6 +369,11 @@ class RenderController(QObject):
         self.signals = _Signals()
         self.signals.done.connect(self._done)
         self.signals.progress.connect(self._progress)
+        self.signals.reading.connect(self._reading)
+        self._clock = QTimer(self)  # runs while a file is read and it is known how long that takes
+        self._clock.setInterval(100)
+        self._clock.timeout.connect(self._tick)
+        self._read_began, self._read_s = 0.0, 1.0
         self.signals.picked.connect(self._picked)
         self.signals.plain.connect(self._plain)
         self.plain_pool = QThreadPool(self)  # separate, so it doesn't wait for a preview
@@ -395,6 +422,7 @@ class RenderController(QObject):
     def _drop_running(self) -> None:
         if self.token is not None:
             self.token.cancel()
+        self._clock.stop()
         self.gen += 1
 
     def _showing(self) -> str:
@@ -407,7 +435,16 @@ class RenderController(QObject):
 
     def _progress(self, gen: int, step: str, share: float) -> None:
         if gen == self.gen:
+            self._clock.stop()
             self.progress.emit(STEPS[step], share)
+
+    def _reading(self, gen: int, seconds: float) -> None:
+        if gen == self.gen:
+            self._read_began, self._read_s = time.monotonic(), max(seconds, 0.1)
+            self._clock.start()
+
+    def _tick(self) -> None:
+        self.progress.emit(STEPS["open"], min((time.monotonic() - self._read_began) / self._read_s, 0.95))
 
     def _stop_reading_ahead(self) -> None:
         """A decode that has begun is finished."""
@@ -483,7 +520,7 @@ class RenderController(QObject):
         self.token = CancelToken(lambda step, share, gen=self.gen: self.signals.progress.emit(gen, step, share))
         self.last_key = self._image_key(rs)
         self._film = rs.stock.name
-        self._recipe = " · ".join((Path(self.last_key[0]).name if self.last_key[0] else "Test chart", rs.stock.name, rs.development.name, rs.output.name))
+        self._recipe = " · ".join((Path(self.last_key[0]).name if self.last_key[0] else "Test chart", rs.stock.name, *([rs.development.name] if self.doc.develops else []), rs.output.name))
         self.cache.keep_only([self.last_key[0], *map(str, self.neighbours())])  # before the next one is read: they are large
         rs = copy.deepcopy(rs)
         rs.session.render.grain = "analytic_preview"  # Monte Carlo is for exports: a preview must not take minutes
@@ -526,6 +563,7 @@ class RenderController(QObject):
     def _done(self, gen: int, out, msg: str) -> None:
         if gen != self.gen:
             return  # stale
+        self._clock.stop()
         self.renders += 1
         self.shown = self.last_key[0] if self.last_key else None
         if out is not None:
@@ -548,6 +586,7 @@ class RenderController(QObject):
         """The window closes: end what runs, and start nothing more.  The program can't quit before its threads do."""
         self._stopped = True
         self.timer.stop()
+        self._clock.stop()
         self._stop_reading_ahead()  # not waited for here, or the window would hang: see ``finish``
         for t in (self.token, *(j.token for j in self.exports)):
             if t is not None:

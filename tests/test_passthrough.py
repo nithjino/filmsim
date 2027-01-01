@@ -11,7 +11,8 @@ from filmsim.presets.groups import MINE, OTHER, group_of, grouped, is_paper
 from filmsim.presets.library import Library, PresetEntry
 from filmsim.presets.session import resolve_session
 from filmsim.render.interface import CancelToken, LinearImage, Rect
-from filmsim.render.physical import select_renderer
+from filmsim.render.physical import _untouched, select_renderer
+from filmsim.schema.models import Input, Scan
 
 
 @pytest.fixture(scope="module")
@@ -43,6 +44,17 @@ def test_a_scan_is_the_picture_itself(lib):
     pushed = render(lib, "scan-neutral", img, dev="c41-push-1", ev=-1.0)  # no developer either
     assert np.array_equal(out.data, pushed.data)
     assert render(lib, "scan-neutral", img, blur_px=2.0).data.std() < out.data.std()  # the scan's own settings still work
+
+
+def test_the_label_says_whether_the_picture_was_adjusted(lib):
+    assert "as it came in" in render(lib, "scan-neutral", picture()).note
+    for out in (render(lib, "scan-neutral", picture(), ev=1.0), render(lib, "scan-neutral", picture(), blur_px=2.0)):
+        assert "your adjustments only" in out.note and "as it came in" not in out.note
+    same = {"wb_temperature_k": 5200.0, "custom_wb": (2.0, 1.0, 1.0), "lens": {"k1": 0.1}}  # not in use in these modes
+    for changes, untouched in ((same, True), ({"white_balance": "temperature", "wb_temperature_k": 5200.0}, False), ({"wb_red_ev": 0.5}, False),
+                               ({"tone": {"brightness": 2.0}}, False), ({"lens": {"correction": "manual", "k1": 0.1}}, False),
+                               ({"highlights": {"reconstruction": "inpaint"}}, False), ({"noise": {"denoise_strength": 0.5}}, False)):
+        assert _untouched(Input(**changes), Scan()) is untouched, changes
 
 
 @pytest.mark.parametrize("output", ["print-ra4-neutral", "print-bw-multigrade", "print-cyanotype", "print-salt"])

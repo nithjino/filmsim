@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import copy
 import json
+import time
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
@@ -21,6 +23,7 @@ from filmsim.gui.main_window import (
     TAB_STOCK,
     MainWindow,
 )
+from filmsim.gui.panels.common import RefCombo
 from filmsim.gui.panels.output import PAGE_PAPER
 from filmsim.gui.widgets import preset_browser as pb_mod
 from filmsim.gui.widgets.form import FieldEditor
@@ -140,11 +143,11 @@ def test_inherited_dim_local_reset_and_provenance(win):
     win.stock_panel.select_layer("green")
     path = ("layers", Ident("green"), "thickness_um")
     fe = field(win, "stock", path)
-    assert fe.reset_btn.isHidden() and "from generic-colour-neg-400" in fe.toolTip()
+    assert fe.reset_btn.isHidden() and "from Generic colour negative 400" in fe.toolTip()
     assert fe.name.font().italic()  # inherited → dimmed
     set_spin(fe, 7.0)
     fe = field(win, "stock", path)
-    assert not fe.reset_btn.isHidden() and f"from session:{win.doc.session_id}" in fe.toolTip()
+    assert not fe.reset_btn.isHidden() and "from the edits to this image or session" in fe.toolTip()
     assert not fe.name.font().italic()
     fe.reset_btn.click()
     assert overrides(win, "stock") == {}
@@ -800,7 +803,7 @@ def test_choosing_the_same_stock_resets_it(win, via, mode):
             before = copy.deepcopy(overrides(win, "stock"))
             lw.itemActivated.emit(lw.currentItem())  # an extra double click must not drop the edits
             assert overrides(win, "stock") == before
-            assert win.browser.use_btn.text() == "Reset"
+            assert win.browser.use_btn.text() == "Reset film"
             win.browser.use_btn.click()
         else:
             _pick(sp.film_ref.combo, sid)
@@ -1097,6 +1100,23 @@ def test_preview_status_and_forced_refresh(win, qtbot):
     assert "out of date" in label.text()
 
 
+def test_opening_an_image_tells_how_far_it_is(win, qtbot, tmp_path, monkeypatch):
+    from filmsim.gui import render_controller
+
+    read, steps = render_controller.open_source, []
+    monkeypatch.setattr(render_controller, "open_source", lambda *a: time.sleep(0.5) or read(*a))
+    win.renderer.progress.connect(lambda step, share: steps.append(share) if step == "Opening the image" else None)
+    for i in range(2):
+        (tmp_path / f"{i}").mkdir()
+        Image.fromarray(np.random.default_rng(i).integers(0, 255, (300, 400, 3), np.uint8)).save(tmp_path / f"{i}" / "a.png")
+    for i in range(2):
+        steps.clear()
+        win.open_image(str(tmp_path / f"{i}" / "a.png"))
+        qtbot.waitUntil(lambda: "up to date" in win.preview.caption.state.text(), timeout=20000)
+        assert (max(steps) > 0.3) == (i == 1) and max(steps) <= 0.95  # the first has nothing to go by
+    assert not win.renderer._clock.isActive()
+
+
 def test_caption_names_the_film_shown_and_the_one_coming(win, qtbot):
     c, r = win.preview.caption, win.renderer
     qtbot.waitUntil(lambda: "up to date" in c.state.text(), timeout=20000)
@@ -1254,6 +1274,16 @@ def test_passthrough_opens_in_every_panel(win):
     for i in range(win.inspector.count()):
         ev(win, i)
     assert "No film" in win.stock_panel.note.text()
+    dev = win.doc.sres.resolved.development.name  # has no effect, so it can't be chosen and isn't named below the picture
+    combos = [c for p in (win.input_panel, win.dev_panel) for c in p.findChildren(RefCombo) if c.path == ("film", "development")]
+    assert len(combos) == 2 and not any(c.isEnabled() for c in combos) and not win.dev_panel.form.isEnabled()
+    win.renderer._start()
+    assert dev not in win.renderer._recipe
+    win.use_preset("stock", "generic-colour-neg-400")
+    ev(win, TAB_DEV)
+    assert win.dev_panel.ref.isEnabled() and win.dev_panel.form.isEnabled()
+    win.renderer._start()
+    assert win.doc.sres.resolved.development.name in win.renderer._recipe
     win.renderer.timer.stop()
     win.renderer.wait()
 

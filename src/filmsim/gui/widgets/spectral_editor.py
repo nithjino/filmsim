@@ -30,7 +30,7 @@ from ...settings import spectral_grid
 from .. import theme
 from ..document import Document
 from .curve_editor import in_words, make_plot
-from .form import ModelForm, PreciseSpinBox, no_preview_label
+from .form import ModelForm, PreciseSpinBox, edit_name, no_preview_label
 
 MODELS = ("bands", "sampled", "edge", "neutral", "file")
 
@@ -79,6 +79,7 @@ class SpectralCurveEditor(QWidget):
         head.addWidget(self.prov)
         self.model_combo = QComboBox()
         self.model_combo.setAccessibleName("How the curve is described")
+        self.model_combo.setAccessibleDescription("How the curve is described")  # Qt gives the name on Windows only, and there is no label
         self.model_combo.addItems(MODELS)
         self.model_combo.currentTextChanged.connect(self._model_changed)
         head.addWidget(self.model_combo)
@@ -86,7 +87,7 @@ class SpectralCurveEditor(QWidget):
         self.reset_btn.setText("↺")
         self.reset_btn.setToolTip("Reset this curve to the parent's")
         self.reset_btn.setAutoRaise(True)
-        self.reset_btn.clicked.connect(lambda: self.target and self.target.reset(self.path))
+        self.reset_btn.clicked.connect(lambda: self.target and self.target.reset(self.path, f"Reset {edit_name(path, title)}"))
         head.addWidget(self.reset_btn)
         lay.addLayout(head)
 

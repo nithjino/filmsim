@@ -18,6 +18,7 @@ REFRESHABLE = ("FieldEditor", "PointsEditor", "SpectralCurveEditor", "Population
                "SpectralOverview", "RefCombo", "WhiteBalanceEditor", "LensEditor", "VariationRow", "Fold")
 
 
+NOT_DEVELOPED = "Passthrough has no film, so nothing is developed"
 ITEM_FLAGS = Qt.ItemDataRole.UserRole - 1  # where Qt's standard item model keeps an item's flags
 
 
@@ -77,6 +78,7 @@ class RefCombo(QWidget):
         lay.addWidget(lab)
         self.combo = narrow(QComboBox())
         self.combo.setAccessibleName(lab.text())
+        lab.setBuddy(self.combo)  # as in FieldEditor
         self.combo.currentIndexChanged.connect(self._changed)
         self.combo.activated.connect(self._activated)  # also sent when the same entry is picked again
         self._just_chosen: str | None = None
@@ -98,14 +100,16 @@ class RefCombo(QWidget):
             i = self.combo.count() - 1
         self.combo.setCurrentIndex(i)
         self.combo.blockSignals(False)
-        self.setEnabled(t is not None)
+        unused = self.path == ("film", "development") and not self.doc.develops
+        self.setEnabled(t is not None and not unused)
+        self.combo.setToolTip(NOT_DEVELOPED if unused else "")
 
     def _changed(self, i: int) -> None:
         t = self.doc.target(self.kind)
         v = self.combo.itemData(i)
         if t is not None and v is not None and v != t.get(self.path):
             self._just_chosen = v
-            text = f"Choose {self.ptype} {v}"
+            text = f"Choose {self.doc.name_of(v)}"
             if self.kind == "session":
                 self.doc.use_preset(self.path, v, text)
             else:

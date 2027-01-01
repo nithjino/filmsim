@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 from dataclasses import asdict, dataclass
 from functools import cache
 from pathlib import Path
@@ -160,6 +161,21 @@ def remember_folder(folder: str | Path) -> None:
             pass
 
 
+def pace() -> dict[str, float]:
+    """How long steps of the work take on this computer, by name, in the unit of whoever learned it.  For progress bars."""
+    d = _config().get("pace")
+    return {k: float(v) for k, v in d.items() if type(v) in (int, float) and 0 < v < 1e9} if isinstance(d, dict) else {}
+
+
+def learn_pace(took: dict[str, float]) -> None:
+    """As ``remember_folder``.  The latest counts as much as all before it."""
+    before = pace()
+    try:
+        _save({"pace": before | {k: (before.get(k, v) + v) / 2 for k, v in took.items()}})
+    except (OSError, ValueError):
+        pass
+
+
 def lensfun_folder() -> str:
     """Lens database chosen by the user, empty: look in the usual places."""
     d = _config().get("lensfun_folder")
@@ -174,17 +190,21 @@ def remember_lensfun_folder(folder: str) -> None:
         pass
 
 
+_saving = threading.Lock()  # renders in the background save how long they took
+
+
 def _save(parts: dict) -> None:
     """Keeps whatever else is in the file."""
     path = _config_path()
-    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    if not isinstance(data, dict):
-        raise ValueError(f"{path} doesn't hold settings")
-    data.update(parts)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    with _saving:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        if not isinstance(data, dict):
+            raise ValueError(f"{path} doesn't hold settings")
+        data.update(parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
 
 
 @cache

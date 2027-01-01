@@ -2240,7 +2240,7 @@
         }
       ],
       "default": null,
-      "description": "Tungsten film: red and blue of the orange filter that makes a grey in daylight neutral, used by Daylight on tungsten film under Input",
+      "description": "Tungsten film: red and blue of the orange filter that makes a grey in daylight neutral, used by Daylight on tungsten film under White balance",
       "title": "Daylight Filter Ev",
       "unit": "EV"
     },
@@ -2358,7 +2358,7 @@
         }
       ],
       "default": null,
-      "description": "Development curves from the datasheet, used when match_published is on",
+      "description": "Development curves from the datasheet, used when Match published curves is on",
       "title": "Published Development"
     }
   },

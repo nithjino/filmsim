@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import parallel
+from . import parallel, settings
 from .io.export import EXPORT_FORMATS, ExportError, save_image
 from .io.raw import RASTER_EXTS, RAW_EXTS, Source, chart_source, needs_full_size, open_source
 from .presets import sidecar
@@ -268,26 +268,23 @@ def render_costs(rs: ResolvedSession, scale: float) -> dict[str, float]:
     return {"light": area * (0.5 if card else 1.5), "grain": grain_s, **output}
 
 
-_pace: dict[tuple, float] = {}  # by step: how long it took in the last exports, compared with the costs below
-
-
-def _costs(rs: ResolvedSession, out: str | Path, scale: float) -> dict[tuple, float]:
+def _costs(rs: ResolvedSession, out: str | Path, scale: float) -> dict[str, float]:
+    """By step, with the kind of grain behind its name: ``settings.pace`` has how long it took in the last exports, compared with this."""
     costs = {"open": 2.5, **render_costs(rs, scale), "save": scale * scale * (2.5 if Path(out).suffix.lower() == ".png" else 0.4)}
-    return {(step, rs.session.render.grain if step == "grain" else ""): c for step, c in costs.items()}
+    return {f"grain {rs.session.render.grain}" if step == "grain" else step: c for step, c in costs.items()}
 
 
 def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
-    usual = float(np.median(list(_pace.values()))) if _pace else 1.0
-    cancel.plan(**{k[0]: c * _pace.get(k, usual) for k, c in _costs(rs, out, scale).items()})
+    costs, pace = _costs(rs, out, scale), settings.pace()
+    known = [pace[k] for k in costs if k in pace]
+    usual = float(np.median(known)) if known else 1.0
+    cancel.plan(**{k.split()[0]: c * pace.get(k, usual) for k, c in costs.items()})
 
 
 def _learn(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
     """After an export: the next one's progress bar goes by how long the steps took here."""
     cancel.begin("")
-    for k, c in _costs(rs, out, scale).items():
-        if k[0] in cancel.took:
-            now = max(cancel.took[k[0]], 1e-3) / c
-            _pace[k] = (_pace.get(k, now) + now) / 2
+    settings.learn_pace({k: max(cancel.took[k.split()[0]], 1e-3) / c for k, c in _costs(rs, out, scale).items() if k.split()[0] in cancel.took})
 
 
 def _open(rs: ResolvedSession, image: str | Path | None, scale: float, source: Source | None = None) -> LinearImage:

@@ -11,7 +11,7 @@ import pytest
 import tifffile
 from PIL import Image
 
-from filmsim import batch
+from filmsim import batch, settings
 from filmsim.cli import main
 from filmsim.gui.main_window import TAB_INPUT
 from filmsim.presets.library import Library
@@ -458,7 +458,6 @@ def test_the_progress_bar_learns_how_long_the_steps_take(photos, monkeypatch):
     lib = Library()
     batch.apply_preset(lib, names(photos)[:1], BW)
     rs = batch.image_session(names(photos)[0], lib)
-    monkeypatch.setattr(batch, "_pace", {})
     now = [0.0]
     monkeypatch.setattr("filmsim.render.interface.time.monotonic", lambda: now[0])
 
@@ -474,3 +473,6 @@ def test_the_progress_bar_learns_how_long_the_steps_take(photos, monkeypatch):
 
     assert export()["scan"] != pytest.approx(0.6, abs=0.05)
     assert export() == pytest.approx({"open": 0, "light": 0.1, "grain": 0.3, "scan": 0.6, "save": 1.0}, abs=0.001)
+    assert set(settings.pace()) == {"open", "light", "grain analytic_preview", "scan", "save"}  # still known after a restart
+    (settings.user_data_dir() / "config.json").write_text('{"pace": {"open": "?", "light": -1, "scan": 2}}', encoding="utf-8")
+    assert settings.pace() == {"scan": 2.0} and export()

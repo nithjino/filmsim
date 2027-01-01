@@ -5,38 +5,33 @@ A limit that is solved moves to the end. Limits of the simulation itself are in 
 
 Last updated: 2027-01-01.
 
-## Window and feedback
-
-- **The narrowest Photo window** is about 950 pixels wide with all its panels (2027-01-01, on a Mac), and wider with larger fonts. Closing a panel makes more room.
-  Near that width the size of the preview isn't shown above the picture, buttons above it may be behind an arrow, and the last tab of the preset list needs a click on the arrows.
-
 ## Not checked
 
-- **Working with the window on Windows or Linux.** It opens and looks right on a screen of both (2027-01-01, pictures from the workflow on GitHub), and the tests pass, but nobody has used it there by hand since the new layout.
+- **Working with the window on Windows.** It opens and looks right on a screen (2027-01-01, a picture from the workflow on GitHub), and the tests pass, but nobody has used it there by hand since the new layout.
+- **Linux with a graphics card or Wayland,** since the new layout. The window was used by mouse and keyboard on Linux (2027-01-01), on a virtual screen with X11 and the processor only.
   Some Linux desktops open and use things with a single click, the film list then follows that.
-- **The window with a real screen reader.** Every control has a name for one, and the picture, the histogram and the curves are described in words. A test checks both.
-
-- **The Linux package, and the Windows one from the new script** (`tools/package.py`, 2027-01-01). Only the Mac package was made and tried. The workflow on GitHub makes and tries all three, which has not run yet.
-- **A downloaded Mac package.** What macOS says about a program that isn't signed is described from what is known of it, not tried.
+- **VoiceOver on macOS and Narrator on Windows.** Orca on Linux reads the window (2027-01-01).
+- **What macOS says when a downloaded package is opened.** macOS's own check refuses it, as expected for a program that isn't signed. The steps in *If filmsim does not start.txt* are described from what is known of it.
+- **The Mac packages on older versions of macOS,** and the one for Intel on a real Intel Mac. Both were made and tried on macOS 27, the Intel one through Rosetta (2027-01-01).
+  PySide's own files say that they are made for macOS 26, but need nothing newer than macOS 14 as far as can be seen.
 
 ## Packages
 
-- **None is signed.** macOS stops the program the first time and has to be told to allow it, Windows warns.
-- **No package for Macs with an Intel processor:** numba has no version for them any more.
-- **A Mac package made with Homebrew's Python** only runs on the same version of macOS or newer. One made with Python from python.org, as on GitHub, should run from macOS 14.
-- **On Linux, filmsim isn't in the menu of programs,** and some desktops don't show its icon then. It is started from its folder.
-- **Photos can't be dropped on the Mac app's icon,** nor opened with *Open with*. Dropping them on the window works.
+- **None is signed.** macOS stops the program the first time and has to be told to allow it, Windows warns. Signing needs paid certificates from Apple and for Windows.
+- **Macs with an Intel processor** get the last versions of numba (0.62) and rawpy (0.25) that were made for them, with Python up to 3.13. Newer cameras that only later versions of rawpy read can't be opened there.
+- **The package for Intel doesn't open on a Mac with an Apple processor** from macOS 28 on, macOS 27 says so when it runs (2027-01-01). These Macs need the arm64 package, which has no parts for Intel.
 
-## Photos that are not RAWs
+## Window and feedback
 
-- **TIFFs in the Lab of fax machines or in LogLuv** can't be read, and the message says so. The usual kinds of Lab open.
-- **A TIFF with decimal numbers and a colour profile that is a table** is taken as linear sRGB. The line below the picture says so.
+- **The narrowest Photo window** is about 860 pixels wide with all its panels (2027-01-01, on a Mac), and wider with larger fonts. Closing a panel makes more room.
+  Near that width the size of the preview isn't shown above the picture, buttons above it may be behind an arrow, and the last tab of the preset list needs a click on the arrows. Each panel then has the least room its text needs.
+- **Screen readers read a slider as a percentage** of its length (2027-01-01). The number field before it has the same name and says the value.
 
 ## Accepted
 
 These stay as they are, for the reason given.
 
-- **Opening a file shows no percentage.** The file readers can't tell how far they are, so the bar only moves. Most of the waiting for a RAW is in this step: 1.8 of 2.3 s for a 26 MP RAF on an M5.
+- **The percentage while a file opens is an estimate.** The file readers can't tell how far they are, so it goes by how long files of that kind and size took before. The first file of a kind shows a moving bar only.
 - **Edits to the development are dropped** when a film brings another one. They belong to the old development. The status bar says so, and it can be undone.
 - **The small previews in the film list** show colour and tone, not grain, which can't be seen at that size. They are made for the films in view only, in about 0.1 to 0.3 s each, and up to 1.5 s for Autochrome. An edit to a photo makes them again.
 - **The output settings** have a tab of their own instead of a place below the other adjustments, as in `reports/Interface redesign.md`. They would make the *Basic* tab much longer.
@@ -44,7 +39,6 @@ These stay as they are, for the reason given.
 - **Our X-Trans decoder and LibRaw's don't give identical pictures.** On 2 files of 26 MP and 14 from an X100VI, 1.0 to 1.2% of the pixels differ, nearly all along the edges of LibRaw's tiles, where LibRaw is the less exact one.
   Up to 30 pixels in a million are off by more than 1% of white, up to 290 in pictures at high ISO. At the worst spots looked at, no difference can be seen.
 - **The last digit of a decoded RAW depends on the processor.** ARM processors round differently, so a RAW decoded on a Mac and on a Windows PC should differ in up to a few pixels per thousand. Worked out on a Mac, not compared with a PC.
-  LibRaw's own build for Linux differs too: 2 to 3 times as many pixels are not the same as ours than on macOS and Windows, at most 1.1% in the test pictures. Why isn't known.
 - **LibRaw's own decode** is not the same twice when it uses several threads.
 - **The `.json` or `.rdv` file of a *Target* curve made before 2027-01-01** has its exposures in daylight, so that the film stays the same. The editor shows them in the light the film is balanced for.
   That is exact as long as all grains of a layer see the same colours, otherwise it is their mean.
@@ -52,8 +46,9 @@ These stay as they are, for the reason given.
 - **A curve file outside the presets folder** that an older preset names still ties it to this computer. The list of problems says so, and *Embed* puts the values into the preset. Files chosen now are embedded at once.
 - **Unpacking RAWs uses one processor core** with the usual `rawpy` package on macOS, and Bayer RAWs, from most other cameras, are decoded on one core altogether. LibRaw does both.
   On an M5 a Bayer RAW of 10 to 36 MP takes 0.3 to 1.3 s, 0.1 s at half size, so a decoder of our own would save too little. Unpacking takes up to 0.8 s. [install.md](install.md) has a faster `rawpy`.
-- **The progress bar of the first export** goes by times measured on another computer, so it can move unevenly. After that it goes by the times of the last exports, until the program is closed.
-- **16-bit pictures with a colour profile that is a table** are converted with a precision of 8 bits, without steps between the values. Colours that sRGB doesn't have are cut off.
+- **The progress bar of the first export on a computer** goes by times measured on another one, so it can move unevenly. After that it goes by the times of the last exports.
+- **TIFFs with decimal numbers and a colour profile that is a table** are cut off at white, since such a profile has nothing above it. The line below the picture says so.
+  On Intel and AMD processors these profiles are converted with a precision of 12 bits (found 2027-01-01), which is Qt's.
 - **On a Mac with an Intel processor,** the last digits of a picture may depend on whether another render runs beside it. On Linux this was up to 0.00004 of the range before it was solved there. Not seen, as no such Mac was at hand.
 - **Images without settings that are added during an export** are marked "Not in this export". The others join it.
 
@@ -61,7 +56,22 @@ These stay as they are, for the reason given.
 
 On 2026-12-31, unless another date is given.
 
-- **Everything that could be solved of this list** (all 2027-01-01):
+- **The second round** (all 2027-01-01):
+  - TIFFs packed with LZW, JPEG or the methods of fax machines couldn't be opened at all. LZW is what many programs use. This wasn't known before. Now these, Zstandard, WebP and others open.
+  - TIFFs in LogLuv, in LogL and in the Lab of fax machines are read. 16-bit CMYK keeps its 16 bits.
+  - 16-bit pictures with a colour profile that is a table were converted with 8 bits and lost the colours that sRGB doesn't have, and those with decimal numbers were taken as linear sRGB. Now the profile is used for both.
+  - On Linux, our X-Trans decoder differed from LibRaw in 2 to 3 times as many pixels as elsewhere. It was our fault: NumPy's cube root there is less exact on processors with AVX-512.
+  - The messages in the problem list, the undo steps and the texts that say where a value comes from showed names from the files. Now they show those of the window. The names in the files are in the tooltips.
+  - Choice lists told screen readers only their value on macOS and Linux, not what they are for. Found by listening with Orca. The cells of the crystal table had no text.
+  - The narrowest Photo window was about 950 pixels wide.
+  - Opening a file showed no percentage, and how long exports take was forgotten when the program closed.
+  - There was no package for Macs with an Intel processor.
+  - A package made with Homebrew's Python only ran on the same version of macOS. Now `tools/package.py` gets another Python through uv, if that is installed.
+  - On Linux, *Help › Add to the menu of programs* does that, and desktops then show the icon.
+  - Photos and folders can be dropped on the Mac app's icon or opened with *Open with*, also while it runs.
+  - The Linux package and the Windows one from the new script had not been tried. The workflow on GitHub made and tried both. On Linux the package was also used by mouse.
+  - Spectra from a camera's own measurements (*Camera SSF*) were only tried with made-up ones. See "Settled or built since" in [decisions.md](decisions.md).
+- **Everything that could be solved of this list before** (all 2027-01-01):
   - Parallel work took turns on macOS without OpenMP, and previews waited for a whole film layer during a Monte Carlo export on the processor. Now nothing waits: the slowest preview during such an export took 0.15 s instead of 31 s (M5).
     A 40 MP TIFF opens in 0.64 s instead of 0.88 s, with OpenMP in 0.61 s. So OpenMP isn't needed any more, and all tests run without it.
   - DNGs from cameras that LibRaw doesn't know, such as phones and drones, got wrong colours from a custom white balance or *Reconstruct highlights*, or an error. Now the matrix in the DNG is used. Found while trying 28 Bayer RAWs of 12 makers, which all open now.

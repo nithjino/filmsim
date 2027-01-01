@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...presets.paths import IdPath
+from ...presets.paths import Ident, IdPath
 from ...schema.fields import FieldMeta, meta_from_fieldinfo
 from .. import theme
 from ..document import Document
@@ -51,7 +51,7 @@ FIELD_LABELS = {
     "r": "red", "g": "green", "b": "blue", "c": "cyan", "m": "magenta", "y": "yellow",
     "k1": "distortion k1", "k2": "distortion k2", "mtf": "MTF", "box_iso": "box ISO", "base_rgb": "base RGB",
     "contrast_scale": "contrast", "fog_scale": "fog", "time_scale": "time", "dir_scale": "DIR couplers",
-    "push_pull_stops": "push / pull", "filtration_cc": "filtration", "output_colourspace": "output colour space",
+    "custom_wb": "multipliers R G B", "hits_to_develop": "hits", "log_sigma": "log σ", "push_pull_stops": "push / pull", "filtration_cc": "filtration", "output_colourspace": "output colour space",
 }
 UNIT_SUFFIX = {"EV": "_ev", "µm": "_um", "mm": "_mm", "nm": "_nm", "K": "_k", "px": "_px", "stops": "_stops"}
 
@@ -69,6 +69,14 @@ def sentence(name: str) -> str:
 
 def choice_label(value: Any) -> str:
     return CHOICE_LABELS.get(value) or sentence(str(value))
+
+
+def edit_name(path: IdPath, label: str) -> str:
+    """A setting as the undo list names it: its label, then the layer, population or colour channel it belongs to."""
+    inside = [s.key if isinstance(s.key, str) else " > ".join(s.key) for s in path if isinstance(s, Ident)]
+    if path[0] == "layer_overrides":
+        inside.append(path[1])
+    return ", ".join([label, *inside, *(FIELD_LABELS[s] for s in path[:-1] if s in ("r", "g", "b"))])
 
 
 class SpaceThrough:
@@ -277,6 +285,7 @@ class FieldEditor(QWidget):
         self.meta = meta_from_fieldinfo(key, fi)
         self.annotation, self.optional = _strip_optional(fi.annotation)
         self.default = None if fi.is_required() else fi.get_default(call_default_factory=True)
+        self.only_with: tuple[IdPath, tuple[str, ...]] | None = None  # another setting, and its values with which this one has an effect
         self.suggested: float | None = None  # value to start from when an optional field is switched on
         self._updating = False
 
@@ -291,12 +300,13 @@ class FieldEditor(QWidget):
         self.enable: QCheckBox | None = None
         if self.optional and self.annotation is not str:
             self.enable = QCheckBox()
-            self.enable.setToolTip("Set a value (unchecked = null)")
+            self.enable.setToolTip("Unticked = automatic or not set")
             self.enable.setAccessibleName(f"Set {self.name.text()}")
             self.enable.toggled.connect(self._toggle_enabled)
             lay.addWidget(self.enable)
         self.editor = self._make_editor()
         lay.addWidget(self.editor, 1)
+        self.name.setBuddy(self.editor)  # on macOS and Linux, Qt tells a screen reader the name of a list only so
         said = f"{self.name.text()}, {self.meta.unit}" if self.meta.unit else self.name.text()  # by a screen reader
         for w in (self.editor, *self.editor.findChildren(QWidget)):
             if w is self.editor or isinstance(w, (QAbstractSpinBox, QSlider)):
@@ -424,9 +434,11 @@ class FieldEditor(QWidget):
         self.reset_btn.setVisible(local)
 
     def in_use(self) -> bool:
-        """Whether the value is another than a new session's."""
+        """Whether the value is another than a new session's, and has an effect."""
         t = self.target
-        return t is not None and t.get(self.path, self.default) != self.default
+        if t is None or (self.only_with is not None and t.get(self.only_with[0]) not in self.only_with[1]):
+            return False
+        return t.get(self.path, self.default) != self.default
 
     def _fallback_value(self) -> Any:
         if self.suggested is not None:
@@ -469,12 +481,12 @@ class FieldEditor(QWidget):
             return
         if t.get(self.path, object()) == value and t.is_local(self.path):
             return
-        t.set(self.path, value, merge=merge)
+        t.set(self.path, value, text=f"Set {edit_name(self.path, self.name.text())}", merge=merge)
 
     def _reset(self) -> None:
         t = self.target
         if t is not None:
-            t.reset(self.path)
+            t.reset(self.path, f"Reset {edit_name(self.path, self.name.text())}")
 
     def flash(self) -> None:
         self.setAutoFillBackground(True)
@@ -512,7 +524,7 @@ class ModelForm(QWidget):
                 self.editors[key] = ed
                 lay.addWidget(ed)
             elif recurse and isinstance(ann, type) and issubclass(ann, BaseModel):
-                box = QGroupBox(field_label(key))
+                box = QGroupBox((labels or {}).get(key) or field_label(key))
                 bl = QVBoxLayout(box)
                 bl.setContentsMargins(6, 4, 6, 4)
                 sub = ModelForm(doc, kind, ann, (*prefix, key), recurse=True)

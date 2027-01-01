@@ -37,8 +37,9 @@ class RenderPanel(QWidget):
         note.setStyleSheet(theme.QUIET)
         lay.addWidget(note)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Export size"))
+        row.addWidget(label := QLabel("Export size"))
         self.export_size = size_box()
+        label.setBuddy(self.export_size)
         row.addWidget(self.export_size, 1)
         lay.addLayout(row)
         self.export_btn = QToolButton()  # shows the File menu's action, which the main window gives it
@@ -59,5 +60,5 @@ class RenderPanel(QWidget):
     def refresh(self) -> None:
         refresh_tree(self)
         g = self.export_grain()
-        why = "" if settings.export().grain == "image" else " for every image, as set in Edit > Preferences"
+        why = "" if settings.export().grain == "image" else " for every image, as set in Preferences"
         self.export_note.setText(f"Exports with {CHOICE_LABELS[g]} grain{why}" if g else "")

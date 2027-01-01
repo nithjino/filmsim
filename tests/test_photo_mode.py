@@ -14,9 +14,14 @@ pytest.importorskip("pytestqt")
 from PySide6.QtCore import QEvent
 
 from filmsim.gui.main_window import TAB_DEV
+from filmsim.gui.panels.stock import ModeSwitch
 from filmsim.gui.render_controller import UNREADABLE
+from filmsim.gui.widgets.curve_editor import PointsEditor
+from filmsim.gui.widgets.form import edit_name
 from filmsim.gui.widgets.preset_browser import PID
+from filmsim.gui.widgets.spectral_editor import SpectralCurveEditor
 from filmsim.presets.issues import Issue
+from filmsim.presets.paths import Ident
 from test_gui import ev, field, no_dialogs, set_spin, win  # noqa: F401 - fixtures
 
 
@@ -98,7 +103,7 @@ def test_a_film_brings_its_own_development_unless_another_was_chosen(win):  # no
     doc.target("development").set(("time_scale",), 1.2)
     win.use_preset("stock", "velvia-100-style")
     assert dev() == "e6-standard" and not doc.effective_overrides("development")
-    assert told[-1] == "Loaded velvia-100-style with e6-standard, edits to the previous development were dropped; can be undone"
+    assert told[-1] == "Loaded Velvia 100 style with E-6 standard, edits to the previous development were dropped; can be undone"
     doc.undo_stack.undo()  # one step
     assert dev() == "c41-standard" and doc.effective_overrides("development") == {"time_scale": 1.2}
     doc.undo_stack.redo()
@@ -140,6 +145,39 @@ def test_an_unreadable_photo_is_tried_again_when_the_window_is_back(win, photo, 
     assert not win.preview.canvas.message
 
 
+def test_folds_leave_out_values_without_an_effect(win):  # noqa: F811
+    notes = {f.title: f.note for f in win.input_panel.folds}
+    t = win.doc.target("session")
+
+    def set_all(**values):
+        for path, v in values.items():
+            t.set(("input", *path.split("__")), v)
+        win.input_panel.refresh()
+
+    set_all(wb_temperature_k=5200.0, custom_wb=[0.6, 1.0, 1.5], lens__k1=0.1, lens__focal_length_mm=23.0)
+    assert notes["White balance"].text() == "" and notes["Lens"].text() == ""
+    set_all(white_balance="temperature", lens__correction="manual")
+    assert notes["White balance"].text() == notes["Lens"].text() == "In use"
+
+
+def test_undo_names_a_setting_as_the_window_does(win):  # noqa: F811
+    stack = win.doc.undo_stack
+    set_spin(field(win, "session", ("input", "tone", "brightness")), 1.5)
+    assert stack.undoText() == "Set Brightness"
+    layer = ("layers", Ident(next(x.id for x in win.doc.sres.resolved.stock.layers if x.role == "emulsion")))
+    win.stock_panel.select_layer(layer[1].key)
+    for w, name in ((next(w for w in win.stock_panel.findChildren(PointsEditor)), "Reset curve points"),
+                    (next(w for w in win.stock_panel.findChildren(SpectralCurveEditor)), "Reset "),
+                    (next(w for w in win.stock_panel.findChildren(ModeSwitch) if w.path[0] == "layers"), "Reset ")):
+        t = win.doc.target("stock")
+        t.set(w.path, copy.deepcopy(t.get(w.path)) or [[0, 1], [1, 2]], text="x", merge=False)
+        w._reset() if isinstance(w, PointsEditor) else w.reset_btn.click()
+        assert stack.undoText().startswith(name) and layer[1].key in stack.undoText()
+    assert edit_name(("layers", Ident("red"), "dye", "max_density"), "Max density") == "Max density, red"
+    assert edit_name(("layer_overrides", "red", "fog_scale"), "Fog") == "Fog, red"
+    assert edit_name(("scan", "channels", "r", "black"), "Black") == "Black, red"
+
+
 def test_folds_say_that_something_in_them_is_in_use_and_open_for_a_problem(win, qtbot):  # noqa: F811
     win.show()
     white = next(f for f in win.input_panel.folds if f.title == "White balance")
@@ -162,3 +200,17 @@ def test_enter_uses_the_selected_film(win, qtbot):  # noqa: F811
     lw = win.browser.lists["stock"]
     qtbot.keyClick(lw, Qt.Key.Key_Return)
     assert win.doc.sres.session.data["film"]["stock"] == "gold-200-style" == lw.currentItem().data(PID)
+
+
+def test_problems_and_undo_steps_use_the_names_in_the_window(win):  # noqa: F811
+    win.use_preset("stock", "portra-400-style")
+    name = win.library.get("portra-400-style").name
+    assert win.doc.undo_stack.undoText() == f"Use {name}"
+    win.doc.set_session_value(("film", "stock"), "e6-standard")
+    win.doc.set_session_value(("input", "white_balance"), "custom")
+    win.doc.set_session_value(("input", "custom_wb"), [0.0, 1.0, 1.0])
+    rows = [win.validation.tree.topLevelItem(i) for i in range(win.validation.tree.topLevelItemCount())]
+    texts = [(r.text(3), r.text(4)) for r in rows]
+    assert ("Film, Stock", '"E-6 standard" is a development, not a stock') in texts
+    assert ("Input, Multipliers R G B", '"Multipliers R G B" must be above 0') in texts
+    assert any(r.toolTip(3) == "$.input.custom_wb" for r in rows)
