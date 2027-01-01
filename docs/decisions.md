@@ -126,8 +126,9 @@ the file is the history, by phase. Where they disagree, this section wins.
   - The buttons above the picture have shorter names, *100%*, *200%* and *Clipping*. Their menu entries keep the long ones.
   - Return opens the selected thumbnail on macOS too.
 - **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
-- **Numba's loops take turns on macOS** (user, 2026-12-31; `parallel.one_at_a_time`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once,
-  for example a preview during an export. Each `njit(parallel=True)` now has this decorator, which does nothing where numba can run several at once. OpenMP from Homebrew is faster and optional (`docs/install.md`).
+- **Nothing waits for another loop on macOS** (user, 2027-01-01; `parallel.njit`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once, for example a preview during an export.
+  So each loop is compiled twice, for all threads and for one. The second is used when another loop is running, and inside the threads of `parallel.each`. Results are the same with both, a test compares them.
+  Monte Carlo grain is shared out tile by tile over threads of its own, which can take minutes, and the system divides the processor between them and a preview. Until then loops took turns, and OpenMP from Homebrew was faster.
 - **A film brings its own development** (user, 2026-12-31), the first of its `developers`, in the same undo step. The present one stays if the new film lists it too, or if it was chosen by hand, which is when the previous film doesn't list it:
   push processing and cross-processing stay. It was left alone before, so a slide film came out cross-processed after a negative film. The small previews show the same. Files and session presets are not changed.
 - **Film list, folds, start page and Shoot's thumbnails** (user, 2026-12-31), the rest of `reports/Interface redesign.md`.
@@ -870,14 +871,14 @@ Decided by the user: the graphics card is used through OpenCL only, so that NVID
     of the finest test picture differ instead of 0.01%. Neither is closer to the true picture. Two real RAFs (X-T3, X-T4) pass `test_real_raws`; away from LibRaw's tile edges 0.02 and 0.03% of their pixels differ.
   - *The camera's own crop* (2027-01-01): LibRaw 0.22 opens some RAFs of 40 MP cameras with the crop that the file names. It decodes them rightly, but the colour pattern it tells is nonsense, so our decoder left them to LibRaw.
     The pattern is now read from the RAF then (`raf.xtrans_pattern`). 14 files from an X100VI pass `test_real_raws`, which now also fails if LibRaw took over.
-  - It works with numba's simplest scheduler too, which Macs without `libomp` get. LibRaw takes over for patterns it doesn't know. Bayer RAWs always go to LibRaw.
+  - It works with numba's simplest scheduler too, which Macs get. LibRaw takes over for patterns it doesn't know. Bayer RAWs always go to LibRaw.
   - `SRGB_TO_XYZ` now has the digits of LibRaw 0.22, before those of an older version. White balance filters change by about 1 part in 1000 at most.
   - Building `rawpy` with Homebrew's LibRaw, the earlier decision, is still described in `docs/install.md`. Its macOS 27 build (0.22.3) was checked: demosaic and Fuji's decompression run in parallel. Not tried on a Mac yet.
 - **LibRaw's X-Trans decode isn't repeatable:** two decodes of one RAF differ in about 1 pixel in 3000, by up to 0.06 in a few. So two exports of a RAF are not the same file. The render itself repeats exactly.
 - **Windows package** (user, 2026-12-24; `tools/package_windows.py`, `packaging/`): PyInstaller, one folder with `filmsim-gui.exe` and `filmsim.exe`, 128 MB as a zip, not signed. The app's code is in it as `.py` files, since numba
   only keeps compiled loops for those; the first render on a computer compiles them (17 s here). Instructions: `docs/install.md`. The user tests Linux on a machine without a screen.
 - **Releases** (user, 2026-12-26): `do-windows-release.cmd` runs `tools/release_windows.py`: everything committed, ruff, all tests, then the package from a clean copy of the commit, with the commit in the zip's name.
-  `filmsim-gui.exe --check` opens the packaged window unseen and waits for its first render. It doesn't tag or upload; there is no remote.
+  `filmsim-gui.exe --check` opens the packaged window unseen and waits for its first render. It doesn't tag or upload.
 - The old CUDA code, `tools/opencl_prototype/`, is in the git history, last in commit 41ac73e.
 
 ### Faster Monte Carlo grain, and the developed film is kept (user, 2026-12-24)
@@ -947,9 +948,7 @@ sidecars store settings, not the engine.
 - Dye clouds were measured only in C-41 film. Those of slides are assumed.
 - No reciprocity data beyond 1 s for today's Portra, Ektar, Gold and Vision3.
 - `camera_ssf` has not been tried with a real camera's measurements.
-- Sidecars don't freeze a CSV curve chosen as an edit on the image itself, or the
-  simulation: fixing the engine can change how old settings render.
-- Paper edits made on an image can be kept only with "Save as session preset…".
+- Settings files hold the values of all curves, but not the simulation: fixing the engine can change how old settings render.
 
 ### Settled questions that older entries still mention
 

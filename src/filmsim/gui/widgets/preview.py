@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
     QSizePolicy,
+    QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -61,6 +62,15 @@ def clip_overlay(rgb: np.ndarray, sensor: np.ndarray | None, film: bool = True) 
     return QImage(np.ascontiguousarray(a).data, w, h, 4 * w, QImage.Format.Format_RGBA8888).copy(), shares
 
 
+def in_words(rgb: np.ndarray) -> str:
+    """For a screen reader: the size, and where it is bright and dark."""
+    h, w = rgb.shape[:2]
+    grey = np.asarray(rgb[:: max(h // 90, 1), :: max(w // 90, 1)], np.float32).mean(axis=-1)
+    parts = [(float(part.mean()), f"{row} {column}".replace("middle centre", "centre")) for row, strip in zip(("top", "middle", "bottom"), np.array_split(grey, 3), strict=True)
+             for column, part in zip(("left", "centre", "right"), np.array_split(strip, 3, axis=1), strict=True) if part.size]
+    return f"{w} by {h} pixels, brightest at the {max(parts)[1]}, darkest at the {min(parts)[1]}"
+
+
 class PreviewCanvas(QWidget):
     zoom_changed = Signal(float)
     picked = Signal(float, float)  # a click in pick mode, as fractions of the picture
@@ -84,7 +94,8 @@ class PreviewCanvas(QWidget):
         self.show_clipped = False
         self._drag: QPointF | None = None
         self._drag_split = False
-        self.setMinimumSize(320, 240)
+        self.setAccessibleName("Picture")
+        self.setMinimumSize(240, 180)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
@@ -94,6 +105,7 @@ class PreviewCanvas(QWidget):
         self._clip_from = after, clipped, before, before_clipped
         self.note = note
         self.message = ""
+        self.setAccessibleDescription(in_words(after))
         if self.fit:  # the size may be another one
             self.zoom_changed.emit(self.scale())
         self.update()
@@ -133,6 +145,7 @@ class PreviewCanvas(QWidget):
 
     def set_message(self, text: str) -> None:
         self.message = text
+        self.setAccessibleDescription(text or self.accessibleDescription())
         self.update()
 
     def scale(self) -> float:
@@ -313,7 +326,12 @@ class CutLabel(QLabel):
     def __init__(self) -> None:
         super().__init__()
         self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(0, super().sizeHint().height())
+
+    minimumSizeHint = sizeHint  # noqa: N815
 
     def paintEvent(self, ev) -> None:  # noqa: N802
         r = self.contentsRect()
@@ -375,7 +393,7 @@ class PreviewPane(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        bar = QHBoxLayout()
+        bar = QToolBar()  # has a menu for what doesn't fit in a narrow window
         bar.setContentsMargins(6, 4, 6, 0)
         self.canvas = PreviewCanvas()
 
@@ -403,8 +421,8 @@ class PreviewPane(QWidget):
         self.info = CutLabel()
         self.info.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.info.setStyleSheet(theme.QUIET)
-        bar.addWidget(self.info, 1)
-        lay.addLayout(bar)
+        bar.addWidget(self.info)
+        lay.addWidget(bar)
         lay.addWidget(self.canvas, 1)
         self.caption = Caption()
         lay.addWidget(self.caption)

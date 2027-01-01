@@ -24,7 +24,17 @@ from PySide6.QtCore import (
     QThreadPool,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QImage,
+    QImageReader,
+    QKeySequence,
+    QPainter,
+    QPen,
+    QPixmap,
+    QTransform,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QLabel,
@@ -166,7 +176,8 @@ class ImageStrip(QWidget):
         self.preset_look = preset_look
         self._looks: dict[str, str | None] = {}
         self.stack = QStackedLayout(self)
-        self.hint = QLabel("Open an image (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window")
+        image, folder = (QKeySequence(k).toString(QKeySequence.SequenceFormat.NativeText) for k in ("Ctrl+O", "Ctrl+Shift+O"))  # ⌘O on macOS
+        self.hint = QLabel(f"Open an image ({image}) or a folder ({folder}), or drop one on the window")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setStyleSheet(theme.QUIET)
         self.hint.setWordWrap(True)

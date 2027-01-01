@@ -102,6 +102,17 @@ def make_plot(height: int = 160, editing: bool = True) -> tuple[pg.PlotWidget, E
     return pw, vb
 
 
+def in_words(xs, ys, unit: str = "") -> str:
+    """A curve for a screen reader."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    xs, ys = xs[np.isfinite(ys)], ys[np.isfinite(ys)]
+    if not len(ys):
+        return "No curve"
+    top = ys.max()
+    upper = xs[ys >= top / 2] if top > 0 else xs
+    return f"Highest {top:.3g} at {xs[ys.argmax()]:.4g}{unit}, at least half of that from {upper[0]:.4g} to {upper[-1]:.4g}{unit}"
+
+
 class PointsEditor(QWidget):
     """Edits a list of [x, y] points at ``path`` (must increase in x)."""
 
@@ -133,6 +144,7 @@ class PointsEditor(QWidget):
         self.plot, self.vb = make_plot()
         self.plot.setLabel("bottom", x_label)
         self.plot.setLabel("left", y_label)
+        self.plot.setAccessibleName(f"Curve of {y_label} by {x_label}, its points are in the table below")
         self.plot.setXRange(*x_range, padding=0.02)
         self.plot.setYRange(*y_range, padding=0.05)
         self.overlay_items: list[pg.PlotDataItem] = []
@@ -201,6 +213,7 @@ class PointsEditor(QWidget):
         ys = [p[1] for p in self._pts]
         self.line.setData(xs, ys)
         self.scatter.setData(xs, ys)
+        self.plot.setAccessibleDescription(in_words(xs, ys))
         for it in self.overlay_items:
             self.plot.removeItem(it)
         self.overlay_items.clear()

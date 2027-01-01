@@ -319,6 +319,37 @@ def test_tuning_a_preset_on_a_photo(w, photos, ids):  # noqa: F811
     assert w.doc.sres.parts["paper_stock"].data["box_iso"] != 7
 
 
+def test_a_paper_edited_on_a_photo_can_become_a_preset(w, photos, ids):  # noqa: F811
+    w.open_image(str(photos / "a.tif"))
+    w.doc.set_edit_mode("override")
+    w.use_preset("output", "print-ra4-neutral")
+    w.doc.target("paper_stock").set(("box_iso",), 7)
+    w.doc.target("output").set(("print", "enlarger", "exposure_stops"), 0.5)
+    before = w.doc.sres.resolved
+    ids += ["my-paper", "my-print"]
+    w.save_overrides_as_preset()
+    new, now = Library(w.library.roots), w.doc.sres.resolved
+    assert new.resolve("my-paper").model.box_iso == 7 and new.get("my-paper").data["kind"] == "paper"
+    assert new.resolve("my-print").model.print.paper_stock == "my-paper" and not ids
+    assert (now.output.id, now.paper_stock.id) == ("my-print", "my-paper") and not w.doc.own_copies()
+    assert now.paper_stock.layers == before.paper_stock.layers and now.output.print.enlarger == before.output.print.enlarger
+
+
+def test_a_curve_file_chosen_for_a_photo_is_copied_into_its_settings(w, photos):
+    w.open_image(str(photos / "a.tif"))
+    w.doc.set_edit_mode("override")
+    f = w.library.user_root.path / "curves" / "x.csv"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("nm,value\n380,0\n550,1\n780,0\n", encoding="utf-8")
+    at = ("layers", Ident("red"), "sensitivity", "sensitised")
+    w.doc.target("stock").set(at, {"model": "file", "path": "curves/x.csv", "column": "value"})
+    w.save_sidecar()
+    f.unlink()
+    curve = next(x for x in json.loads((photos / "a.tif.rdv").read_text(encoding="utf-8"))["overrides"]["stock"]["layers"] if x["id"] == "red")["sensitivity"]["sensitised"]
+    assert curve["model"] == "sampled" and max(curve["values"]) == 1
+    assert not [i.format() for i in w.doc.sres.issues if i.is_error]
+
+
 def test_opening_an_image_never_asks(w, photos, monkeypatch):
     a, b = str(photos / "a.tif"), str(photos / "b.tif")
     w.open_image(a)

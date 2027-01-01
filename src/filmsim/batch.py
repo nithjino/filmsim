@@ -246,6 +246,7 @@ def render_file(rs: ResolvedSession, image: str | Path | None, out: str | Path, 
     del img
     cancel.begin("save")
     _save(rs, data, out)
+    _learn(rs, out, cancel, scale)
     return data.shape[:2]
 
 
@@ -267,8 +268,26 @@ def render_costs(rs: ResolvedSession, scale: float) -> dict[str, float]:
     return {"light": area * (0.5 if card else 1.5), "grain": grain_s, **output}
 
 
+_pace: dict[tuple, float] = {}  # by step: how long it took in the last exports, compared with the costs below
+
+
+def _costs(rs: ResolvedSession, out: str | Path, scale: float) -> dict[tuple, float]:
+    costs = {"open": 2.5, **render_costs(rs, scale), "save": scale * scale * (2.5 if Path(out).suffix.lower() == ".png" else 0.4)}
+    return {(step, rs.session.render.grain if step == "grain" else ""): c for step, c in costs.items()}
+
+
 def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
-    cancel.plan(open=2.5, **render_costs(rs, scale), save=scale * scale * (2.5 if Path(out).suffix.lower() == ".png" else 0.4))
+    usual = float(np.median(list(_pace.values()))) if _pace else 1.0
+    cancel.plan(**{k[0]: c * _pace.get(k, usual) for k, c in _costs(rs, out, scale).items()})
+
+
+def _learn(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
+    """After an export: the next one's progress bar goes by how long the steps took here."""
+    cancel.begin("")
+    for k, c in _costs(rs, out, scale).items():
+        if k[0] in cancel.took:
+            now = max(cancel.took[k[0]], 1e-3) / c
+            _pace[k] = (_pace.get(k, now) + now) / 2
 
 
 def _open(rs: ResolvedSession, image: str | Path | None, scale: float, source: Source | None = None) -> LinearImage:
@@ -426,6 +445,7 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                     continue
                 settle(behind - 1)
                 cancel.check()
+                _learn(rs, out, cancel, scale)  # not the saving, which goes on beside the next one
                 cancel.begin("save")
                 saving.append((Item(image, DONE, out.name), saver.submit(_save, rs, data, out)))
                 del data

@@ -14,7 +14,7 @@ from ... import spectral
 from ...settings import spectral_grid
 from .. import theme
 from ..document import Document
-from .curve_editor import Plot
+from .curve_editor import Plot, in_words
 from .layer_stack import DYE_COLOURS
 
 
@@ -29,6 +29,7 @@ class SpectralOverview(QWidget):
         self.plot.showGrid(x=True, y=True, alpha=0.2)
         self.plot.setLabel("bottom", "wavelength", units="nm")
         self.plot.setLabel("left", "sensitivity / transmittance")
+        self.plot.setAccessibleName("Spectral sensitivity of the layers")
         self.plot.addLegend(offset=(-5, 5), labelTextSize="8pt")
         g = spectral_grid()
         self.plot.setXRange(g.start_nm, g.end_nm, padding=0)
@@ -87,3 +88,4 @@ class SpectralOverview(QWidget):
                 self.data[f"{lid} T"] = tr
                 self.curves[f"{lid} T"] = self.plot.plot(
                     wl, self._y(tr), connect="finite", pen=pg.mkPen("#888", width=1.5, style=Qt.PenStyle.DotLine), name=f"{lid} (T)")
+        self.plot.setAccessibleDescription(". ".join(f"{name}: {in_words(wl, v, ' nm')}" for name, v in self.data.items()))

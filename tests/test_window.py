@@ -721,3 +721,24 @@ def test_exposure_slider_reaches_ten_stops(w):
     for pos, stops in ((ed.STEPS, 10), (ed.STEPS // 2, 0), (0, -10)):
         ed.slider.setValue(pos)
         assert ed.value() == stops and w.doc.target("session").get(("input", "exposure_offset_ev")) == stops
+
+
+def test_pictures_and_curves_are_described_for_a_screen_reader(w, qtbot):
+    from filmsim.gui.widgets import curve_editor, histogram, preview
+
+    rgb = np.full((90, 120, 3), 0.2, np.float32)
+    rgb[:30, 80:], rgb[30:60, 40:80] = 0.9, 0.0
+    assert preview.in_words(rgb) == "120 by 90 pixels, brightest at the top right, darkest at the centre"
+    levels = np.zeros((3, 256), np.int64)
+    levels[:, 0], levels[:, 255] = 30, 10
+    assert histogram.in_words(levels) == ("From dark to bright, the quarters hold 75, 0, 0 and 25% of the picture. "
+                                          "On average red is at 25, green at 25 and blue at 25%")
+    assert curve_editor.in_words([400, 500, 600, 700], [0, 1, 0.6, np.nan], " nm") == "Highest 1 at 500 nm, at least half of that from 500 to 600 nm"
+    w.show()
+    qtbot.waitUntil(lambda: w.renderer.idle and w.preview.canvas.after is not None, timeout=60000)
+    w.set_mode("stock")
+    for i in range(w.stock_panel.tabs.count()):
+        w.stock_panel.tabs.setCurrentIndex(i)
+    drawn = [x for x in w.findChildren(QWidget) if type(x).__name__ in ("PreviewCanvas", "Histogram", "Plot", "LayerStackWidget")]
+    assert len(drawn) > 4 and all(x.accessibleName() for x in drawn)
+    assert all(x.accessibleDescription() for x in drawn if x.isVisible())

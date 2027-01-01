@@ -1453,8 +1453,8 @@ def test_an_old_target_curve_is_shown_in_the_films_own_light(win):
 def test_a_curve_file_from_elsewhere_is_copied_into_the_preset(win, tmp_path, monkeypatch, no_dialogs):
     from filmsim.gui.widgets.spectral_editor import SpectralCurveEditor
 
-    path = ("layers", win.doc.sres.parts["stock"].model.layers[0].id, "sensitization")
-    e = SpectralCurveEditor(win.doc, "stock", path, "Sensitization")
+    path = ("layers", Ident("red"), "sensitivity", "sensitised")
+    e = SpectralCurveEditor(win.doc, "stock", path, "Sensitised response")
     chosen = [tmp_path / "mine.csv"]
     chosen[0].write_text("nm,mine\n380,0\n500,1\n780,0\n", encoding="utf-8")
     monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a: (str(chosen[0]), "")))
@@ -1469,3 +1469,5 @@ def test_a_curve_file_from_elsewhere_is_copied_into_the_preset(win, tmp_path, mo
     chosen[0].write_text("", encoding="utf-8")
     e._browse()
     assert "is empty" in no_dialogs[-1] and e.curve_data()["path"] == "curves/mine.csv"
+    win.doc.undo_stack.undo()
+    assert e.curve_data()["model"] == "sampled" and win.doc.sres.ok

@@ -5,64 +5,70 @@ A limit that is solved moves to the end. Limits of the simulation itself are in 
 
 Last updated: 2027-01-01.
 
-## Editing films
-
-- **A curve file outside the presets folder** ties the preset to this computer. The list of problems says so now. *Embed* puts the values into the preset.
-- **The `.json` or `.rdv` file of a *Target* curve made before 2027-01-01** has its exposures in daylight, so that the film stays the same. The editor shows them in the light the film is balanced for. That is exact as long as all grains of a layer see the same colours, otherwise it is their mean.
-- **The finished film still differs from the curve drawn for a layer in *Target*.** The curve is for standard development without couplers and without a developer that runs out. On purpose, see [decisions.md](decisions.md).
-
 ## Window and feedback
 
-- **The narrowest Photo window** is about 1040 pixels wide with all its panels, and 1240 with the larger font of a Windows test computer. Closing one makes more room. Near that width the size of the preview isn't shown above the picture, and the last tab of the preset list needs a click on the arrows.
-- **Groups in the film list** have no number of films beside them, and the filter by process has only the processes that come with a film: C-41, E-6, ECN-2, K-14 and Instant. Developers of B&W films are found with the search.
-- **A photo that had the wrong development from before** films chose their own (2026-12-31) still has it. *Basic* now offers the film's own with one click, for each photo. It can't be changed for all at once, as it may have been chosen on purpose.
-
-## macOS
-
-- **Without OpenMP, parallel work takes turns.** numba's scheduler can't run two such loops at once there. Previews still work, but a 40 MP TIFF opens in 1.8 s instead of 1.3 s (M5), and two of the tests are skipped.
-  During a Monte Carlo export without the graphics card, previews wait for a whole film layer, which can take many minutes. With the card, the slowest preview during such an export took 3.6 s.
-  OpenMP solves all of this, see [install.md](install.md). Homebrew's `libomp` is only found after `brew link --force libomp`.
-- **Unpacking RAWs uses one processor core** with the usual `rawpy` package. Bayer RAWs, from most other cameras, are decoded on one core altogether.
+- **The narrowest Photo window** is about 950 pixels wide with all its panels (2027-01-01, on a Mac), and wider with larger fonts. Closing a panel makes more room.
+  Near that width the size of the preview isn't shown above the picture, buttons above it may be behind an arrow, and the last tab of the preset list needs a click on the arrows.
 
 ## Not checked
 
-- X-Trans files from other cameras than an X-T3, an X-T4 and an X100VI (40 MP). To check some: set `FILMSIM_TEST_RAWS` to a folder of them and run `tests/test_xtrans.py`.
-- The app on Windows and Linux, other than with the tests. On 2027-01-01 nearly all passed there: 3 of 1,993 failed on Windows and 10 of 1,992 on Linux, because of what the tests took for granted. They are corrected, but have not run there again. Some Linux desktops open and use things with a single click, the film list then follows that.
-- The packaged program on Windows. A package built the same way on a Mac opens its window and renders.
-- The window with a real screen reader. Every control has a name for one, which a test checks. The picture, the histogram and the curves are not described.
+- **The window on a screen of Windows or Linux.** The tests pass on both (2027-01-01), but they draw the window unseen. The workflow on GitHub now opens it on a screen there and keeps a picture of it, which has not run yet.
+  Some Linux desktops open and use things with a single click, the film list then follows that.
+- **The packaged program on Windows.** The workflow now builds it and tries it out there, which has not run yet. A package built the same way on a Mac opens its window and renders.
+- **The window with a real screen reader.** Every control has a name for one, and the picture, the histogram and the curves are described in words. A test checks both.
 
 ## Photos that are not RAWs
 
-- **A TIFF's colour profile isn't used**, unless it is sRGB. Pictures in Display P3 or Adobe RGB look duller than they are. The line below the picture says so, in full with the mouse over it. JPEGs and PNGs are converted.
-- **16-bit colour PNGs are read with 8 bits**, and the line below the picture says so. TIFFs keep all 16.
-- **Scans saved as CMYK, with a palette or with white as zero** aren't told apart from RGB and grey TIFFs, so their colours are wrong. Seen in the code, not tried (2027-01-01).
-
-## Presets and settings files
-
-- **Giving thousands of photos a preset** blocks the window, for about 3 ms per photo.
-- **Settings files written before 2027-01-01** stay readable for your own user account only, on macOS and Linux. New ones have the usual rights, and replaced ones keep theirs.
+- **TIFFs in the Lab of fax machines or in LogLuv** can't be read, and the message says so. The usual kinds of Lab open.
+- **A TIFF with decimal numbers and a colour profile that is a table** is taken as linear sRGB. The line below the picture says so.
 
 ## Accepted
 
 These stay as they are, for the reason given.
 
 - **Opening a file shows no percentage.** The file readers can't tell how far they are, so the bar only moves. Most of the waiting for a RAW is in this step: 1.8 of 2.3 s for a 26 MP RAF on an M5.
-- **The progress bar can move unevenly.** The steps' costs were measured on one computer, another may be quicker at one step and slower at the next.
 - **Edits to the development are dropped** when a film brings another one. They belong to the old development. The status bar says so, and it can be undone.
 - **The small previews in the film list** show colour and tone, not grain, which can't be seen at that size. They are made for the films in view only, in about 0.1 to 0.3 s each, and up to 1.5 s for Autochrome. An edit to a photo makes them again.
 - **The output settings** have a tab of their own instead of a place below the other adjustments, as in `reports/Interface redesign.md`. They would make the *Basic* tab much longer.
 - **An arrangement of the panels saved before the modes** is not used, the panels start in their new places.
-- **Images added during an export** are marked "Not in this export" and wait for the next one.
 - **Our X-Trans decoder and LibRaw's don't give identical pictures.** On 2 files of 26 MP and 14 from an X100VI, 1.0 to 1.2% of the pixels differ, nearly all along the edges of LibRaw's tiles, where LibRaw is the less exact one.
   Up to 30 pixels in a million are off by more than 1% of white, up to 290 in pictures at high ISO. At the worst spots looked at, no difference can be seen.
 - **The last digit of a decoded RAW depends on the processor.** ARM processors round differently, so a RAW decoded on a Mac and on a Windows PC should differ in up to a few pixels per thousand. Worked out on a Mac, not compared with a PC.
   LibRaw's own build for Linux differs too: 2 to 3 times as many pixels are not the same as ours than on macOS and Windows, at most 1.1% in the test pictures. Why isn't known.
 - **LibRaw's own decode** is not the same twice when it uses several threads.
+- **The `.json` or `.rdv` file of a *Target* curve made before 2027-01-01** has its exposures in daylight, so that the film stays the same. The editor shows them in the light the film is balanced for.
+  That is exact as long as all grains of a layer see the same colours, otherwise it is their mean.
+- **The finished film differs from the curve drawn for a layer in *Target*.** The curve is for standard development without couplers and without a developer that runs out. On purpose, see [decisions.md](decisions.md).
+- **A curve file outside the presets folder** that an older preset names still ties it to this computer. The list of problems says so, and *Embed* puts the values into the preset. Files chosen now are embedded at once.
+- **Unpacking RAWs uses one processor core** with the usual `rawpy` package on macOS, and Bayer RAWs, from most other cameras, are decoded on one core altogether. LibRaw does both.
+  On an M5 a Bayer RAW of 10 to 36 MP takes 0.3 to 1.3 s, 0.1 s at half size, so a decoder of our own would save too little. Unpacking takes up to 0.8 s. [install.md](install.md) has a faster `rawpy`.
+- **The progress bar of the first export** goes by times measured on another computer, so it can move unevenly. After that it goes by the times of the last exports, until the program is closed.
+- **16-bit pictures with a colour profile that is a table** are converted with a precision of 8 bits, without steps between the values. Colours that sRGB doesn't have are cut off.
+- **Images without settings that are added during an export** are marked "Not in this export". The others join it.
 
 ## Solved
 
 On 2026-12-31, unless another date is given.
 
+- **Everything that could be solved of this list** (all 2027-01-01):
+  - Parallel work took turns on macOS without OpenMP, and previews waited for a whole film layer during a Monte Carlo export on the processor. Now nothing waits: the slowest preview during such an export took 0.15 s instead of 31 s (M5).
+    A 40 MP TIFF opens in 0.64 s instead of 0.88 s, with OpenMP in 0.61 s. So OpenMP isn't needed any more, and all tests run without it.
+  - DNGs from cameras that LibRaw doesn't know, such as phones and drones, got wrong colours from a custom white balance or *Reconstruct highlights*, or an error. Now the matrix in the DNG is used. Found while trying 28 Bayer RAWs of 12 makers, which all open now.
+  - X-Trans files of other cameras were not checked. Now an X-E1, an X-E2 and two newer 26 MP ones pass `tests/test_xtrans.py` too.
+  - TIFFs: a colour profile other than sRGB wasn't used, 16-bit ones with a profile that is a table neither. CMYK, a palette or white as zero gave wrong colours. Lab wasn't read.
+  - 16-bit colour PNGs were read with 8 bits.
+  - A curve file chosen from outside the presets folder tied the preset to this computer. Now its values go into the preset.
+  - The film list had no numbers of films beside its groups, and no filter by developer.
+  - Photos with the wrong development from before films chose their own had to be changed one by one. Now Shoot has a button for all selected.
+  - Giving thousands of photos a preset blocked the window. Now it shows its progress and can be cancelled.
+  - Settings files written before 2027-01-01 stayed readable for your own user account only. Now they get the usual rights with the next change, if the photo has them.
+  - Images added in Shoot during an export had to wait for the next one.
+  - A photo's settings named the file of a curve that was chosen for it, now they hold its values. Changes to the paper couldn't be saved as a preset.
+  - The progress bar didn't know how fast this computer is.
+  - The picture, the histogram and the curves had no description for screen readers.
+  - The narrowest Photo window was 1040 pixels wide.
+  - Texts named the Ctrl key on macOS, where it is ⌘.
+  - The corrected tests had not run again on Windows and Linux. They pass on both.
 - **Found in an audit of the code** (all 2027-01-01):
   - Importing a preset could overwrite another `.json` file, since the id inside the file became part of the path.
   - One damaged preset file stopped the program from starting. Now it is listed as a problem, and a new preset can't take its place by accident.
@@ -92,12 +98,12 @@ On 2026-12-31, unless another date is given.
 - **The film list had no filter by process, and its groups didn't close.**
 - **The Photo window couldn't be narrower than about 1150 pixels**, now about 1040.
 - **Numbers on the axes of the curves** had too little contrast, now it is that of the other quiet text, above 4.5:1.
-- **Three tests failed without OpenMP.** All three pass with it. Without it, two are skipped and one allows for rounding.
+- **Three tests failed without OpenMP.** Now all pass, one allows for rounding.
 - **The colours following the system** were not checked. A change of the system's look was imitated for the open program on macOS, and it followed.
 - **The packaged program might have lacked Qt's SVG library.** A package built on a Mac has it.
 - **A file that can't be read was replaced by the test chart**: now the place of the picture is empty and says why.
 - **The film list showed file names and coloured padlocks, and exposure was below white balance**.
 - **Return didn't open the selected thumbnail** on macOS.
-- **The program was killed** when a preview ran during a Monte Carlo export on macOS (`parallel.one_at_a_time`).
+- **The program was killed** when a preview ran during a Monte Carlo export on macOS.
 - **Six X-Trans tests failed on macOS**: LibRaw's ARM build rounds once where a product is added. Our decoder now does the same there.
 - **The new feedback was only tried with TIFFs**: now with RAFs too.

@@ -154,7 +154,7 @@ class MainWindow(QMainWindow):
         self._photo_tab = TAB_INPUT  # to come back to
         self._layouts: dict[str, QByteArray] = {}  # of the panels, for the modes seen so far
         self.browser = PresetBrowser(self.doc)
-        self.browser.setMinimumWidth(270)
+        self.browser.setMinimumWidth(250)
         self.browser.activated.connect(self.use_preset)
         self.browser.edit_requested.connect(self.edit_film)
         self.strip = ImageStrip(lambda pid: sidecar.preset_look(self.library, pid))
@@ -485,7 +485,7 @@ class MainWindow(QMainWindow):
             act.setIconVisibleInMenu(False)
         self.main_export, self.main_preset = button("Export"), button("Save as preset")
         self.main_export.clicked.connect(self.act_export.trigger)
-        self.main_export.setToolTip(f"{self.act_export.toolTip()}\nShortcut: Ctrl+E")
+        self.main_export.setToolTip(f"{self.act_export.toolTip()}\nShortcut: {self.act_export.shortcut().toString(QKeySequence.SequenceFormat.NativeText)}")
         self.main_preset.clicked.connect(self.save_overrides_as_preset)
         self.main_preset.setToolTip("Save what was changed in the film, development and output as new presets")
         for b in (self.main_export, self.main_preset):
@@ -1139,23 +1139,21 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Saved session preset {pid}. {e.image.name} keeps its own edits", 8000)
 
     def save_overrides_as_preset(self) -> None:
-        ov = {k: self.doc.effective_overrides(k) for k in ("stock", "development", "output")}
-        own = self.doc.own_copies()
-        kinds = [k for k in ov if ov[k] or k in own]
-        if not kinds:
-            QMessageBox.information(self, "Save overrides", "The stock, development and output are unchanged presets")
+        types = {"paper_stock": "stock", "paper_development": "development", "stock": "stock", "development": "development", "output": "output"}  # the output last, it names the paper
+        if not any(self.doc.effective_overrides(k) for k in types) and not self.doc.own_copies():
+            QMessageBox.information(self, "Save overrides", "The stock, development, output and paper are unchanged presets")
             return
-        for kind in kinds:
-            res = self.doc.sres.parts.get(kind)
-            if res is None:
+        for kind in types:
+            res, ov, own = self.doc.sres.parts.get(kind), self.doc.effective_overrides(kind), kind in self.doc.own_copies()
+            if res is None or not (ov or own):
                 continue
             parent = res.id
-            pid = ask_id(self, f"Save this {kind} (from {parent!r}) as a new preset", self.library.unique_id(f"{parent}-custom"), self.library)
+            pid = ask_id(self, f"Save this {kind.replace('_', ' ')} (from {parent!r}) as a new preset", self.library.unique_id(f"{parent}-custom"), self.library)
             if not pid:
                 continue
-            data = {"schema_version": 1, "type": kind, "id": pid, "name": pid, "notes": "",
-                    "inherits": parent, **copy.deepcopy(ov[kind])}
-            if kind in own:  # the session's copy differs from the parent: save it whole
+            data = {"schema_version": 1, "type": types[kind], "id": pid, "name": pid, "notes": "",
+                    "inherits": parent, **copy.deepcopy(ov)}
+            if own:  # the session's copy differs from the parent: save it whole
                 data = {**sidecar.snapshot(self.library.view([new_entry(copy.deepcopy(res.data))]), res.id),
                         "id": pid, "name": pid, "notes": ""}
             new = new_entry(data)
@@ -1168,13 +1166,16 @@ class MainWindow(QMainWindow):
             if not self._write_new(new):
                 self.library.remove(pid)
                 continue
-            path = {"stock": ("film", "stock"), "development": ("film", "development"), "output": ("output",)}[kind]
+            path = {"stock": ("film", "stock"), "development": ("film", "development"), "output": ("output",)}.get(kind, ("overrides", "output", "print", kind))
 
             def fn(d, path=path, pid=pid, kind=kind):
                 from ..presets import paths
 
                 paths.set_(d, path, pid)
-                d.setdefault("overrides", {})[kind] = {}
+                if path[0] == "overrides":
+                    (d.get("presets") or {}).pop(kind, None)
+                else:
+                    d.setdefault("overrides", {})[kind] = {}
 
             self.doc.edit(self.doc.session_entry, f"Overrides > preset {pid}", fn)
         self.doc.library_changed.emit()

@@ -115,8 +115,10 @@ def _resolve(lib: Library, data: dict) -> SessionResolution:
 
 
 def sync(data: dict, lib: Library) -> None:
-    """Copy in every preset the sidecar refers to and has no copy of yet, and the camera's curves."""
+    """Copy in every preset the sidecar refers to and has no copy of yet, and the curves from files."""
     _keep_camera(data.get("input"), lib)
+    if isinstance(data.get("overrides"), dict):
+        data["overrides"] = _inline_curves(data["overrides"], lib)
     presets = data.get("presets")
     if not isinstance(presets, dict):
         presets = data["presets"] = {}

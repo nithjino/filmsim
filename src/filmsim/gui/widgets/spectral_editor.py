@@ -29,7 +29,7 @@ from ...schema.models import Band, EdgeCurve, FileCurve, NeutralCurve
 from ...settings import spectral_grid
 from .. import theme
 from ..document import Document
-from .curve_editor import make_plot
+from .curve_editor import in_words, make_plot
 from .form import ModelForm, PreciseSpinBox, no_preview_label
 
 MODELS = ("bands", "sampled", "edge", "neutral", "file")
@@ -93,6 +93,7 @@ class SpectralCurveEditor(QWidget):
         self.plot, self.vb = make_plot(130)
         self.plot.setLabel("bottom", "nm")
         self.plot.setLabel("left", y_label)
+        self.plot.setAccessibleName(f"Curve: {title}")
         g = spectral_grid()
         self.plot.setXRange(g.start_nm, g.end_nm, padding=0)
         self.curve = self.plot.plot([], [], pen=pg.mkPen("#3a7bd5", width=2))
@@ -179,6 +180,7 @@ class SpectralCurveEditor(QWidget):
         g = spectral_grid()
         ys = spectral.evaluate(c, g, self.roots)
         self.curve.setData(g.wavelengths, ys)
+        self.plot.setAccessibleDescription(in_words(g.wavelengths, ys, " nm"))
         top = float(ys.max()) if ys.size else 1.0
         self.plot.setYRange(0, max(1.0, top) * 1.08, padding=0)
         self.vb.editing = model == "sampled"

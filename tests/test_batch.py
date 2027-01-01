@@ -452,3 +452,25 @@ def test_changing_many_images_can_be_stopped(b, photos, monkeypatch):
     b.add(names(photos))
     b.apply_btn.click()
     assert column(b, 1) == ["not adjusted", "none yet", "none yet"] and "(cancelled)" in b.status.text()
+
+
+def test_the_progress_bar_learns_how_long_the_steps_take(photos, monkeypatch):
+    lib = Library()
+    batch.apply_preset(lib, names(photos)[:1], BW)
+    rs = batch.image_session(names(photos)[0], lib)
+    monkeypatch.setattr(batch, "_pace", {})
+    now = [0.0]
+    monkeypatch.setattr("filmsim.render.interface.time.monotonic", lambda: now[0])
+
+    def export() -> dict[str, float]:
+        """The shares of the steps, which take 1, 2, 3, 4 and 0 s."""
+        begins, tok = {}, CancelToken(lambda step, share: begins.setdefault(step, share))
+        batch._plan(rs, "a.jpg", tok, 1.0)
+        for s, step in enumerate(("open", "light", "grain", "scan", "save"), 1):
+            tok.begin(step)
+            now[0] += s % 5
+        batch._learn(rs, "a.jpg", tok, 1.0)
+        return begins
+
+    assert export()["scan"] != pytest.approx(0.6, abs=0.05)
+    assert export() == pytest.approx({"open": 0, "light": 0.1, "grain": 0.3, "scan": 0.6, "save": 1.0}, abs=0.001)
