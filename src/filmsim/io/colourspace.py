@@ -2,12 +2,14 @@
 
 Renders are display-referred sRGB.  Export converts them to the chosen space
 and embeds a matching ICC v2 matrix profile, generated here from the published
-primaries and transfer curves, so no profile files are bundled.
+primaries and transfer curves, so no profile files are bundled.  Profiles of
+that kind in photos are read here too (``read_profile``).
 """
 
 from __future__ import annotations
 
 import struct
+from collections.abc import Callable
 from functools import cache
 
 import numpy as np
@@ -108,3 +110,45 @@ def icc_profile(name: str) -> bytes:
     head += struct.pack(">6H", 2026, 1, 1, 0, 0, 0) + b"acsp" + bytes(4 + 4 + 4 + 4 + 8 + 4) + s15(PCS_D50)
     head += bytes(128 - len(head))
     return head + struct.pack(">I", len(tags)) + table + body
+
+
+def _tone_curve(tag: bytes) -> Callable[[np.ndarray], np.ndarray]:
+    """An ICC ``curv`` or ``para`` tag: encoded value → light, both 0 to 1."""
+    if tag[:4] == b"curv":
+        n = struct.unpack(">I", tag[8:12])[0]
+        if n > 1:
+            table = np.frombuffer(tag, ">u2", n, 12) / 65535.0
+            return lambda v: np.interp(v, np.linspace(0.0, 1.0, n), table)
+        g = struct.unpack(">H", tag[12:14])[0] / 256 if n else 1.0
+        return lambda v: np.maximum(v, 0.0) ** g
+    if tag[:4] != b"para":
+        raise ValueError("unknown tone curve")
+    kind = struct.unpack(">H", tag[8:10])[0]
+    p = np.frombuffer(tag, ">i4", (1, 3, 4, 5, 7)[kind], 12) / 65536.0
+    g, a, b, c, d, e, f = [*p, *[0.0] * (7 - len(p))]
+    if kind == 0:
+        a = 1.0
+    elif kind in (1, 2):  # below where a·v + b reaches 0: the offset alone
+        c, d, e, f = 0.0, -b / a, c, c
+    return lambda v: np.where(v >= d, np.maximum(a * v + b, 0.0) ** g + e, c * v + f)
+
+
+def read_profile(icc: bytes) -> tuple[list[Callable[[np.ndarray], np.ndarray]], np.ndarray] | None:
+    """(tone curve of each channel, matrix from their light to linear sRGB) of an ICC profile for RGB or grey.
+
+    None for a profile of another kind, which describes its colours with a table.
+    """
+    try:
+        tags = {}
+        for i in range(struct.unpack(">I", icc[128:132])[0]):
+            sig, start, size = struct.unpack(">4sII", icc[132 + 12 * i : 144 + 12 * i])
+            tags[sig] = icc[start : start + size]
+        if icc[20:24] != b"XYZ ":
+            return None
+        if icc[16:20] == b"GRAY":
+            return [_tone_curve(tags[b"kTRC"])], np.eye(3)
+        curves = [_tone_curve(tags[k]) for k in (b"rTRC", b"gTRC", b"bTRC")]
+        m = np.stack([np.frombuffer(tags[k], ">i4", 3, 8) / 65536.0 for k in (b"rXYZ", b"gXYZ", b"bXYZ")], axis=1)
+    except (KeyError, ValueError, IndexError, struct.error, ZeroDivisionError):
+        return None
+    return curves, np.linalg.inv(to_pcs("sRGB")) @ m

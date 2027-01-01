@@ -23,6 +23,7 @@ from .. import fast, parallel, settings
 from ..render.interface import LinearImage
 from ..sim.white_balance import NEUTRAL_K, WhiteBalance, light_gains, neutral_gains
 from . import xtrans
+from .colourspace import read_profile
 from .raf import lens_distortion, sensor_width
 
 RAW_EXTS = {".arw", ".cr2", ".cr3", ".nef", ".nrw", ".raf", ".orf", ".rw2", ".pef", ".dng", ".srw", ".3fr", ".iiq", ".x3f", ".erf", ".kdc", ".mrw", ".raw", ".rwl"}
@@ -439,66 +440,123 @@ def _clip_mask(photosites: np.ndarray, flip: int, h: int, w: int) -> np.ndarray:
     return np.ascontiguousarray(m) if m.shape == (h, w) else np.zeros((h, w), bool)
 
 
-def _read_tiff(p: Path) -> tuple[np.ndarray, str]:
-    """The first page, and a note."""
+def _upright(arr: np.ndarray, orientation: int | None) -> np.ndarray:
+    """Turned, and mirrored first, as the orientation tag says."""
+    if orientation in (2, 4, 5, 7):
+        arr = arr[:, ::-1]
+    return np.rot90(arr, {3: 2, 4: 2, 6: 3, 7: 3, 8: 1, 5: 1}.get(orientation, 0))
+
+
+def _read_tiff(p: Path) -> tuple[np.ndarray, bytes | None, bool]:
+    """(the first page, colour profile, is it CMYK)."""
     import tifffile
-    from PIL import ImageCms
 
     with tifffile.TiffFile(p) as tif:
         page = tif.pages[0]
-        arr, icc = page.asarray(), page.tags.valueof("InterColorProfile")
+        arr, icc, kind = page.asarray(), page.tags.valueof("InterColorProfile"), page.photometric
         if page.axes.startswith("S"):  # one plane per colour
             arr = np.moveaxis(arr, 0, -1)
-        arr = np.rot90(arr, {3: 2, 6: 3, 8: 1}.get(page.tags.valueof("Orientation"), 0))
-    if not icc:
-        return arr, ""
-    try:
-        name = ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(io.BytesIO(icc))).strip()
-    except (ImageCms.PyCMSError, OSError):
-        name = "an unknown one"
-    # shortcut: Pillow converts 8 bits per colour only, so these stay as they are until something here can convert 16
-    return arr, "" if "srgb" in name.lower() else f"colour profile {name} not used, save it as sRGB"
+        if arr.dtype == bool:
+            arr = arr.astype(np.uint8) * 255
+        if kind == tifffile.PHOTOMETRIC.PALETTE:
+            arr = np.moveaxis(page.colormap[:, arr], 0, -1)
+        elif kind == tifffile.PHOTOMETRIC.MINISWHITE:
+            arr = (np.iinfo(arr.dtype).max if arr.dtype.kind in "iu" else 1) - arr
+        elif kind in (tifffile.PHOTOMETRIC.CIELAB, tifffile.PHOTOMETRIC.ICCLAB, tifffile.PHOTOMETRIC.ITULAB, tifffile.PHOTOMETRIC.LOGLUV):
+            raise ImageLoadError("TIFFs in Lab can't be read, save it as RGB")
+        arr = _upright(arr, page.tags.valueof("Orientation"))
+    return arr, icc, kind == tifffile.PHOTOMETRIC.SEPARATED
 
 
-def _read_picture(p: Path) -> tuple[np.ndarray, str]:
-    """A PNG or JPEG upright and in sRGB, and a note."""
-    from PIL import Image, ImageCms, ImageOps
+def _png16(p: Path) -> np.ndarray:
+    """All 16 bits of a colour PNG, which Pillow can't read."""
+    from PySide6.QtGui import QImage, QImageReader
+
+    QImageReader.setAllocationLimit(0)  # the default stops at 32 megapixels
+    im = QImage(str(p)).convertToFormat(QImage.Format.Format_RGBX64)
+    if im.isNull():
+        raise ImageLoadError("damaged PNG")
+    return np.frombuffer(im.constBits(), np.uint16).reshape(im.height(), im.bytesPerLine() // 8, 4)[:, : im.width(), :3].copy()
+
+
+def _read_picture(p: Path) -> tuple[np.ndarray, bytes | None, bool]:
+    """(a PNG or JPEG, colour profile, is it CMYK)."""
+    from PIL import Image
 
     with Image.open(p) as im:
-        grey16 = im.mode.startswith("I")
-        deep = not grey16 and any("16B" in str(t) for t in im.tile)  # Pillow reads 8 bits of each colour
-        note = "read with 8 of its 16 bits, save it as TIFF" if deep else ""
-        icc = im.info.get("icc_profile")
-        im = ImageOps.exif_transpose(im)
-        if grey16:  # convert("RGB") would cut it off at 255
-            return np.asarray(im).astype(np.uint16), note
-        if icc:
-            try:
-                im = ImageCms.profileToProfile(im if im.mode in ("RGB", "L", "CMYK") else im.convert("RGB"),
-                                               ImageCms.ImageCmsProfile(io.BytesIO(icc)), ImageCms.createProfile("sRGB"), outputMode="RGB")
-            except (ImageCms.PyCMSError, OSError):
-                note = "; ".join(filter(None, (note, "colour profile not readable, taken as sRGB")))
-        return np.asarray(im.convert("RGB")), note
+        deep = any("16B" in str(t) for t in im.tile)  # before the picture is loaded, which getexif may do
+        icc, orientation = im.info.get("icc_profile"), im.getexif().get(274)
+        if im.mode.startswith("I"):  # 16-bit grey, which convert("RGB") would cut off at 255
+            arr = np.asarray(im).astype(np.uint16)
+        elif deep:
+            arr = _png16(p)
+        else:
+            arr = np.asarray(im if im.mode in ("RGB", "L", "CMYK") else im.convert("RGB"))
+        return _upright(arr, orientation), icc, im.mode == "CMYK"
+
+
+def _with_profile(arr: np.ndarray, icc: bytes) -> tuple[np.ndarray | None, str]:
+    """(linear sRGB, note) of a picture in the colours of this profile; None to take it as sRGB."""
+    from PIL import Image, ImageCms
+
+    try:
+        profile = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+        name = ImageCms.getProfileDescription(profile).strip()
+    except (ImageCms.PyCMSError, OSError):
+        return None, "colour profile not readable, taken as sRGB"
+    whole = arr.dtype.kind == "u"
+    if whole and "srgb" in name.lower():
+        return None, ""
+    own = read_profile(icc)
+    if own is not None and arr.shape[-1] == (3 if len(own[0]) == 3 else 1):
+        curves, m = own
+        out = np.empty((*arr.shape[:2], 3), np.float32)
+        tables = [c(np.linspace(0.0, 1.0, np.iinfo(arr.dtype).max + 1)).astype(np.float32) for c in curves] if whole else []
+
+        def part(s):
+            light = np.stack([t[arr[s][..., i]] for i, t in enumerate(tables)] if whole else [c(arr[s][..., i]) for i, c in enumerate(curves)], axis=-1)
+            out[s] = np.maximum(light @ m.T.astype(np.float32), 0.0) if len(curves) == 3 else light
+
+        parallel.strips(part, len(arr), out.size)
+        return out, ""
+    if arr.dtype != np.uint8:
+        return None, f"colour profile {name} not used, save it as sRGB"  # Pillow converts 8 bits per colour only
+    try:
+        im = Image.fromarray(np.ascontiguousarray(arr[..., 0] if arr.shape[-1] == 1 else arr), {1: "L", 3: "RGB", 4: "CMYK"}[arr.shape[-1]])
+        im = ImageCms.profileToProfile(im, profile, ImageCms.createProfile("sRGB"), outputMode="RGB")
+    except (ImageCms.PyCMSError, OSError):
+        return None, "colour profile not readable, taken as sRGB"
+    return srgb_to_linear(np.asarray(im).astype(np.float32) / 255.0), ""
 
 
 def _open_raster(p: Path) -> Source:
     try:
-        arr, note = (_read_tiff if p.suffix.lower() in (".tif", ".tiff") else _read_picture)(p)
+        arr, icc, cmyk = (_read_tiff if p.suffix.lower() in (".tif", ".tiff") else _read_picture)(p)
+    except ImageLoadError:
+        raise
     except Exception as e:  # noqa: BLE001 - a damaged file can go wrong in many ways
         raise ImageLoadError(str(e) or type(e).__name__) from e
     if arr.ndim == 2:
         arr = arr[..., None]
-    arr = arr[..., :3] if arr.shape[-1] >= 3 else np.repeat(arr[..., :1], 3, axis=-1)  # grey, maybe with transparency
-    if arr.dtype == np.uint8:
-        data, maxv, linear = arr.astype(np.float32) / 255.0, 1.0, False
-    elif arr.dtype == np.uint16:
-        data, maxv, linear = arr.astype(np.float32) / 65535.0, 1.0, False
+    if arr.dtype.kind in "iu" and arr.dtype not in (np.uint8, np.uint16):
+        arr = (np.maximum(arr, 0) / np.iinfo(arr.dtype).max * 65535).astype(np.uint16)
+    if cmyk and arr.dtype == np.uint16:
+        arr = (arr >> 8).astype(np.uint8)
+    arr = arr[..., : 4 if cmyk else 3 if arr.shape[-1] >= 3 else 1]  # without transparency
+    data, note = _with_profile(arr, icc) if icc else (None, "")
+    whole = arr.dtype.kind == "u"  # float: scene-linear
+    if data is None:
+        data = arr.astype(np.float32) / np.float32(np.iinfo(arr.dtype).max) if whole else arr.astype(np.float32)
+        if cmyk:
+            data = (1.0 - data[..., :3]) * (1.0 - data[..., 3:])
+        if whole:
+            data = srgb_to_linear(data)
+        data = np.repeat(data, 3, axis=-1) if data.shape[-1] == 1 else data
+    if whole:
+        clipped = (arr == 0).all(axis=-1) if cmyk else (arr >= 0.999 * np.iinfo(arr.dtype).max).any(axis=-1)
     else:
-        data, maxv, linear = arr.astype(np.float32), None, True  # float TIFF: scene-linear
-    clipped = (data >= 0.999).any(axis=-1) if maxv is not None else np.zeros(data.shape[:2], bool)
-    if not linear:
-        data = srgb_to_linear(np.clip(data, 0, 1))
-    src = Source(str(p), np.ascontiguousarray(data, dtype=np.float32), clipped, clips=maxv is not None)
+        clipped = np.zeros(data.shape[:2], bool)
+    src = Source(str(p), np.ascontiguousarray(data, dtype=np.float32), clipped, clips=whole)
     src.note = note
     return src
 

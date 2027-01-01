@@ -6,8 +6,9 @@ import zlib
 import numpy as np
 import pytest
 import tifffile
-from PIL import Image
+from PIL import Image, ImageCms, ImageOps
 
+from filmsim.io.colourspace import read_profile
 from filmsim.io.export import save_image
 from filmsim.io.raw import ImageLoadError, linear_to_srgb, load_image, srgb_to_linear
 
@@ -94,6 +95,17 @@ def test_a_turned_jpeg_opens_upright(tmp_path):
         assert d.shape == (60, 40, 3) and d[:25].min() > 0.9 and d[35:].max() < 0.1
 
 
+@pytest.mark.parametrize("orientation", range(1, 9))
+def test_every_orientation(tmp_path, orientation):
+    exif = Image.Exif()
+    exif[274] = orientation
+    a = np.zeros((40, 60, 3), np.uint8)
+    a[:20, :20], a[20:, :20] = 255, 100
+    Image.fromarray(a).save(tmp_path / "a.png", exif=exif)
+    want = np.asarray(ImageOps.exif_transpose(Image.open(tmp_path / "a.png")))
+    assert np.array_equal(np.round(linear_to_srgb(load_image(tmp_path / "a.png").data) * 255), want)
+
+
 def test_16_bit_pngs(tmp_path):
     Image.fromarray(np.full((40, 60), 20000, np.uint16)).save(tmp_path / "grey.png")
     assert load_image(tmp_path / "grey.png").note == "" and _mean(tmp_path / "grey.png") == pytest.approx([20000 / 65535] * 3, abs=1e-3)
@@ -104,7 +116,8 @@ def test_16_bit_pngs(tmp_path):
     rows = b"".join(b"\0" + r.tobytes() for r in np.full((4, 8, 3), 20000, ">u2"))
     (tmp_path / "colour.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 4, 16, 2, 0, 0, 0))
                                           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-    assert "8 of its 16 bits" in load_image(tmp_path / "colour.png").note
+    assert load_image(tmp_path / "colour.png").note == ""
+    assert _mean(tmp_path / "colour.png") == pytest.approx([20000 / 65535] * 3, abs=2e-5)
 
 
 @pytest.mark.parametrize("how", ["planes", "pages", "transparent grey"])
@@ -121,12 +134,36 @@ def test_tiff_layouts(tmp_path, how):
     assert load_image(p).data.shape == (40, 60, 3) and _mean(p) == pytest.approx(want, abs=1e-3)
 
 
+@pytest.mark.parametrize("space", ["sRGB", "Display P3", "Adobe RGB", "Rec.2020", "ProPhoto RGB"])
 @pytest.mark.parametrize("ext", ["png", "jpg", "tif"])
-def test_an_embedded_colour_profile(tmp_path, ext):
-    rgb = np.broadcast_to(np.float32([0.8, 0.3, 0.2]), (40, 60, 3))
-    p = save_image(tmp_path / f"a.{ext}", rgb, colourspace="Display P3")
-    if ext == "tif":  # not converted, but said
-        assert "Display P3" in load_image(p).note
+def test_an_embedded_colour_profile(tmp_path, ext, space):
+    want = [0.8, 0.3, 0.2]
+    p = save_image(tmp_path / f"a.{ext}", np.broadcast_to(np.float32(want), (40, 60, 3)), colourspace=space)
+    assert load_image(p).note == "" and _mean(p) == pytest.approx(want, abs=2e-4 if ext == "tif" else 0.01)
+
+
+def test_profiles_as_other_programs_write_them():
+    """Pillow's own sRGB has a tone curve given by a formula."""
+    curves, m = read_profile(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
+    v = np.linspace(0, 1, 50)
+    assert np.abs(m - np.eye(3)).max() < 2e-3
+    assert all(np.abs(c(v) - srgb_to_linear(v)).max() < 1e-4 for c in curves)
+    assert read_profile(b"no profile") is None
+
+
+@pytest.mark.parametrize("how", ["cmyk", "palette", "white is zero", "two colours", "32 bits"])
+def test_unusual_tiffs(tmp_path, how):
+    p, want = tmp_path / "a.tif", [0.2, 0.4, 0.6]
+    if how == "cmyk":
+        tifffile.imwrite(p, np.broadcast_to(np.uint8([204, 153, 102, 0]), (40, 60, 4)), photometric="separated")
+    elif how == "palette":
+        colours = np.zeros((3, 256), np.uint16)
+        colours[:, 7] = np.multiply(want, 65535)
+        tifffile.imwrite(p, np.full((40, 60), 7, np.uint8), photometric="palette", colormap=colours)
+    elif how == "32 bits":
+        tifffile.imwrite(p, np.broadcast_to(np.uint32(np.multiply(want, 2**32 - 1)), (40, 60, 3)), photometric="rgb")
     else:
-        assert _mean(p) == pytest.approx([0.8, 0.3, 0.2], abs=0.01) and load_image(p).note == ""
-    assert load_image(save_image(tmp_path / f"b.{ext}", rgb)).note == ""
+        want = [0.2] * 3 if how == "white is zero" else [1.0] * 3
+        a = np.full((40, 60), 204, np.uint8) if how == "white is zero" else np.zeros((40, 64), bool)
+        tifffile.imwrite(p, a, photometric="miniswhite")
+    assert _mean(p) == pytest.approx(want, abs=3e-3)
