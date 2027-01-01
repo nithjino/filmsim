@@ -12,9 +12,8 @@ Last updated: 2027-01-01.
 
 ## Not checked
 
-- **The window on a screen of Windows or Linux.** The tests pass on both (2027-01-01), but they draw the window unseen. The workflow on GitHub now opens it on a screen there and keeps a picture of it, which has not run yet.
+- **Working with the window on Windows or Linux.** It opens and looks right on a screen of both (2027-01-01, pictures from the workflow on GitHub), and the tests pass, but nobody has used it there by hand since the new layout.
   Some Linux desktops open and use things with a single click, the film list then follows that.
-- **The packaged program on Windows.** The workflow now builds it and tries it out there, which has not run yet. A package built the same way on a Mac opens its window and renders.
 - **The window with a real screen reader.** Every control has a name for one, and the picture, the histogram and the curves are described in words. A test checks both.
 
 ## Photos that are not RAWs
@@ -44,6 +43,7 @@ These stay as they are, for the reason given.
   On an M5 a Bayer RAW of 10 to 36 MP takes 0.3 to 1.3 s, 0.1 s at half size, so a decoder of our own would save too little. Unpacking takes up to 0.8 s. [install.md](install.md) has a faster `rawpy`.
 - **The progress bar of the first export** goes by times measured on another computer, so it can move unevenly. After that it goes by the times of the last exports, until the program is closed.
 - **16-bit pictures with a colour profile that is a table** are converted with a precision of 8 bits, without steps between the values. Colours that sRGB doesn't have are cut off.
+- **On a Mac with an Intel processor,** the last digits of a picture may depend on whether another render runs beside it. On Linux this was up to 0.00004 of the range before it was solved there. Not seen, as no such Mac was at hand.
 - **Images without settings that are added during an export** are marked "Not in this export". The others join it.
 
 ## Solved
@@ -69,6 +69,7 @@ On 2026-12-31, unless another date is given.
   - The narrowest Photo window was 1040 pixels wide.
   - Texts named the Ctrl key on macOS, where it is ⌘.
   - The corrected tests had not run again on Windows and Linux. They pass on both.
+  - The packaged program on Windows was not checked. The workflow on GitHub now builds it with every push, makes a picture with it and opens its window.
 - **Found in an audit of the code** (all 2027-01-01):
   - Importing a preset could overwrite another `.json` file, since the id inside the file became part of the path.
   - One damaged preset file stopped the program from starting. Now it is listed as a problem, and a new preset can't take its place by accident.

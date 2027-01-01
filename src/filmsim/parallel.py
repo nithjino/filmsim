@@ -43,8 +43,8 @@ def _numba_allows_threads() -> bool:
 def njit(**options) -> Callable[[Callable], Callable]:
     """``numba.njit`` for functions with a ``prange``, which is shared out over the threads.
 
-    Compiled twice.  The second, on one thread, is for calls from ``each``'s threads, and for when another loop is running
-    and numba's scheduler can't run two at once.
+    Compiled twice.  The second, on one thread, is for where numba's scheduler can't run two at once: for calls from
+    ``each``'s threads, and for when another loop is running.  Elsewhere it isn't used, as its last digit can differ.
     """
     def wrap(fn: Callable) -> Callable:
         shared = numba.njit(cache=True, parallel=True, **options)(fn)
@@ -54,10 +54,10 @@ def njit(**options) -> Callable[[Callable], Callable]:
 
         @wraps(fn)
         def call(*args):
-            if getattr(_here, "worker", False):
-                return alone(*args)
             if _numba_allows_threads():
                 return shared(*args)
+            if getattr(_here, "worker", False):
+                return alone(*args)
             if not _turn.acquire(blocking=False):
                 return alone(*args)
             try:
@@ -83,6 +83,8 @@ def limit_here() -> None:
 
 def _start() -> None:
     _here.worker = True
+    if _numba_allows_threads():
+        numba.set_num_threads(1)
 
 
 @cache

@@ -20,8 +20,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -35,7 +35,7 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1920x1080x24"' || '' }} python packaging/gui.py --check window-${{ runner.os }}.png
         env:
           QT_QPA_PLATFORM: ${{ runner.os == 'Linux' && 'xcb' || runner.os == 'Windows' && 'windows' || 'cocoa' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: window-${{ runner.os }}
@@ -46,12 +46,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: python tools/package_windows.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: filmsim-windows
           path: dist/*/*.zip

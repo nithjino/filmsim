@@ -127,7 +127,8 @@ the file is the history, by phase. Where they disagree, this section wins.
   - Return opens the selected thumbnail on macOS too.
 - **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
 - **Nothing waits for another loop on macOS** (user, 2027-01-01; `parallel.njit`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once, for example a preview during an export.
-  So each loop is compiled twice, for all threads and for one. The second is used when another loop is running, and inside the threads of `parallel.each`. Results are the same with both, a test compares them.
+  So each loop is compiled twice, for all threads and for one. The second is used there when another loop is running, and inside the threads of `parallel.each`. On Macs with Apple's processors both give the same picture, tests compare them.
+  On Linux with an x86 processor they differed by up to 0.00004, so where two loops can run at once only the first is used.
   Monte Carlo grain is shared out tile by tile over threads of its own, which can take minutes, and the system divides the processor between them and a preview. Until then loops took turns, and OpenMP from Homebrew was faster.
 - **A film brings its own development** (user, 2026-12-31), the first of its `developers`, in the same undo step. The present one stays if the new film lists it too, or if it was chosen by hand, which is when the previous film doesn't list it:
   push processing and cross-processing stay. It was left alone before, so a slide film came out cross-processed after a negative film. The small previews show the same. Files and session presets are not changed.
