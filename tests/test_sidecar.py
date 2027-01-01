@@ -186,7 +186,7 @@ def test_failed_save_is_reported_and_can_keep_the_image_open(w, photos, monkeypa
     w.doc.set_session_value(EXPOSURE, 1.0)
     monkeypatch.setattr(w.library, "save", lambda *a: (_ for _ in ()).throw(PermissionError("read-only")))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
-    assert not w.save_sidecar() and "a.tif.rdv" in w.status_label.text()
+    assert not w.save_sidecar() and "a.tif.rdv" in w.status_label.toolTip()  # the text is cut to its width
     assert not w.open_image(str(photos / "b.tif"))
     assert w.doc.session_entry.image.name == "a.tif" and value(w, EXPOSURE) == 1
 

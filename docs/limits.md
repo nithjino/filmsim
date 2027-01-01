@@ -50,6 +50,7 @@ These stay as they are, for the reason given.
 - **TIFFs with decimal numbers and a colour profile that is a table** are cut off at white, since such a profile has nothing above it. The line below the picture says so.
   On Intel and AMD processors these profiles are converted with a precision of 12 bits (found 2027-01-01), which is Qt's.
 - **On a Mac with an Intel processor,** the last digits of a picture may depend on whether another render runs beside it. On Linux this was up to 0.00004 of the range before it was solved there. Not seen, as no such Mac was at hand.
+- **All tests in one go need about 6 GB of memory** on Linux (2027-01-01), since each test of the window opens a new one. With less, run `tests/test_gui.py` and the others in parts.
 - **Images without settings that are added during an export** are marked "Not in this export". The others join it.
 
 ## Solved
@@ -60,7 +61,7 @@ On 2026-12-31, unless another date is given.
   - The file dialogs hid photos whose ending is in capitals, as cameras write them, and on all systems eight kinds of RAW that can be opened.
   - With a dark system the window started light, and then didn't notice a change to light. Qt's GTK theme tells it so. Now Qt's portal theme is used on GNOME, which also brings its current file dialogs.
   - Choice lists had a black edge beside the arrow, on all systems.
-  - A closed window kept its photo in memory. Only the tests close more than one: all of them together took 8 GB.
+  - A closed window kept its photo in memory. Only the tests close more than one: all of them together took 8 GB, now 6.
 - **The second round** (all 2027-01-01):
   - TIFFs packed with LZW, JPEG or the methods of fax machines couldn't be opened at all. LZW is what many programs use. This wasn't known before. Now these, Zstandard, WebP and others open.
   - TIFFs in LogLuv, in LogL and in the Lab of fax machines are read. 16-bit CMYK keeps its 16 bits.
