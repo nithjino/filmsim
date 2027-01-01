@@ -10,6 +10,8 @@ its decodes differ a little, from this one and from each other.
 
 from __future__ import annotations
 
+import platform
+
 import numpy as np
 from numba import njit
 
@@ -31,6 +33,10 @@ F = np.float32
 # In single precision, as LibRaw's: the last digit decides now and then which direction a pixel is taken from
 _t = np.arange(0x10000, dtype=F) / F(65535)
 CUBE_ROOT = np.where(_t > F(0.008856), np.power(_t, F(1) / F(3)), F(7.787) * _t + F(16) / F(116))
+
+
+# LibRaw's builds for ARM processors, so for every new Mac, round once where a product is added, those for others round twice
+MATH = {"contract"} if platform.machine().lower() in ("arm64", "aarch64") else set()
 
 
 def _hexagons(cfa: np.ndarray) -> tuple[np.ndarray, int, int]:
@@ -83,7 +89,7 @@ def _div(a, b):
     return q if a >= 0 else -q
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, fastmath=MATH)
 def _tile(m, cfa, hexes, sgrow, sgcol, xyz_cam, cube_root, top, left, T, margin, out):
     h, w = m.shape
     bottom, right = min(top + T, h - EDGE), min(left + T, w - EDGE)
@@ -313,7 +319,7 @@ def _border(m, cfa, out):
             x += 1
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, fastmath=MATH)
 def _to_srgb(rgb, m):
     """Camera RGB → linear sRGB in place, cut to whole numbers as LibRaw does."""
     for y in range(rgb.shape[0]):

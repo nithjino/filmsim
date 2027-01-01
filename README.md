@@ -60,6 +60,7 @@ There is also a command line program, see `filmsim --help`.
 - [Where each preset's data comes from](docs/preset-sources.md)
 - [Working on the code](docs/development.md)
 - [Design decisions](docs/decisions.md)
+- [Known limits](docs/limits.md)
 
 ## Licence
 

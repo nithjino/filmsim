@@ -103,6 +103,7 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **All known limits are written down in `docs/limits.md`** (user, 2026-12-31), also those only mentioned in a conversation.
 - **Numba's loops take turns on macOS** (user, 2026-12-31; `parallel.one_at_a_time`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once,
   for example a preview during an export. Each `njit(parallel=True)` now has this decorator, which does nothing where numba can run several at once. OpenMP from Homebrew is faster and optional (`docs/install.md`).
 - **Feedback below the picture** (user, 2026-12-31), the first part of `reports/Interface redesign.md`, in the old layout. This replaces the preview state in the status bar.
@@ -827,7 +828,10 @@ Decided by the user: the graphics card is used through OpenCL only, so that NVID
   - *Quality:* on made-up RAWs that fit into one of LibRaw's tiles, 99.98% of the pixels are identical (99.8% on a smooth clipped gradient); the rest is rounding. The distance to the true picture is the same as LibRaw's.
   - *LibRaw's tiles* overwrite margins that their neighbours still read, and 16 shared pixels are too few. So along their edges its picture differs a little, about 1% of all pixels, and with several threads on every decode.
     Here nothing is overwritten and tiles share 32 pixels: the result is always the same, whatever the tile size or number of threads.
-  - *Speed,* 40 MP on Windows with 16 threads: 0.9 to 1.2 s, LibRaw 2.0 s. Unpacking a compressed RAF stays with LibRaw: 0.2 s, with one thread 1.3 s. Not measured on a Mac yet.
+  - *Speed,* 40 MP on Windows with 16 threads: 0.9 to 1.2 s, LibRaw 2.0 s. Unpacking a compressed RAF stays with LibRaw: 0.2 s, with one thread 1.3 s.
+    26 MP on a Mac with an M5: 1.3 s with unpacking, LibRaw on its one thread 7 to 8 s.
+  - *ARM processors* (2026-12-31): LibRaw's builds for them round once where a product is added (`fastmath` "contract"), others round twice. `_tile` and `_to_srgb` follow the processor, else 0.35% of the pixels
+    of the finest test picture differ instead of 0.01%. Neither is closer to the true picture. Two real RAFs (X-T3, X-T4) pass `test_real_raws`; away from LibRaw's tile edges 0.02 and 0.03% of their pixels differ.
   - It works with numba's simplest scheduler too, which Macs without `libomp` get. LibRaw takes over for patterns it doesn't know. Bayer RAWs always go to LibRaw.
   - `SRGB_TO_XYZ` now has the digits of LibRaw 0.22, before those of an older version. White balance filters change by about 1 part in 1000 at most.
   - Building `rawpy` with Homebrew's LibRaw, the earlier decision, is still described in `docs/install.md`. Its macOS 27 build (0.22.3) was checked: demosaic and Fuji's decompression run in parallel. Not tried on a Mac yet.
