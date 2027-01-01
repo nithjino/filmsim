@@ -5,6 +5,18 @@ A limit that is solved moves to the end. Limits of the simulation itself are in 
 
 Last updated: 2027-01-01.
 
+## Editing films
+
+Found in an audit of the code on 2027-01-01, and not corrected yet.
+
+- **Changing a layer's response from *Emergent* to *Target* changes the film**, for layers that lie under a filter layer or others that take light away. The dashed curve and the first points don't count what lies above, the film's white balance or its lens filter.
+  With all layers of a film changed this way, 17 of 146 films were off by more than 0.1 in density. The worst are Aerochrome, Autochrome and redscale films, by 2 to 4 stops. No preset that comes with the program uses *Target*.
+- **Layers and couplers need a mouse.** The stack of layers can't be reached with the keyboard, and the window of a coupler opens only with a click.
+- **"nan" typed as a density in a curve's table** is accepted. The photo's edits are not saved from then on. The status bar says "Unsaved", but not why. Undo helps.
+- **A point of a curve can be dragged below a density of 0**, which no layer can reach.
+- **An export of a print can fail** when a preview finds the filters for its paper at the same moment. This was only made to happen in an exaggerated test. Exporting again helps.
+- **`tools/make_debias_stocks.py` gives other presets every time**, with other grain. The other tools give the same ones again.
+
 ## Window and feedback
 
 - **The narrowest Photo window** is about 1040 pixels wide with all its panels, and 1240 with the larger font of a Windows test computer. Closing one makes more room. Near that width the size of the preview isn't shown above the picture, and the last tab of the preset list needs a click on the arrows.
