@@ -47,6 +47,7 @@ LOG = logging.getLogger(__name__)
 
 EMPTY = "Add images or a folder, or drop them here"
 FORMATS = (("JPEG", ".jpg"), ("PNG", ".png"), ("TIFF 16-bit", ".tif"))
+LEFT_OUT = "Not in this export"
 HINT = "Double-click a photo to open it in Photo"
 PATH, STATE, RESULT = (Qt.ItemDataRole.UserRole + i for i in range(3))  # of the first column
 THUMB = QSize(72, 48)
@@ -267,6 +268,7 @@ class BatchPage(QWidget):
         self.signals.step.connect(self._step)
         self.signals.started.connect(self._started)
         self._current = 1
+        self._exporting: list[Path] = []  # the export's own list, which grows with images that are added meanwhile
         self._time = BatchTime(0, 0.0)
         self.signals.done.connect(self._done)
         self.refresh()
@@ -298,13 +300,24 @@ class BatchPage(QWidget):
                 it.setToolTip(0, str(p))
                 it.setIcon(0, QIcon(self._blank))
                 if self.token is not None:
-                    it.setText(2, "Not in this export")  # it has its list already
+                    self._join(p, it)
                 self.list.addTopLevelItem(it)
                 self._rows[p] = it
                 self._unread += 1
                 self.thumb_pool.start(ThumbJob(p, self.thumb_token, self.thumb_signals))
         self.status.setText(HINT if found else "No RAW files in that folder, add other images with “Add images…”")
         self.refresh()
+
+    def _join(self, image: Path, it: QTreeWidgetItem) -> None:
+        """Add an image to the export that is running, if it has settings already."""
+        if not sidecar.sidecar_path(image).exists():
+            it.setText(2, LEFT_OUT)
+            return
+        if image == self.main.doc.session_entry.image:
+            self.main.save_sidecar()  # its latest edits
+        self._exporting.append(image)
+        self._time.total = len(self._exporting)
+        self.bar.setMaximum(1000 * len(self._exporting))
 
     def _thumb(self, _token: CancelToken, path: Path, img: QImage | None) -> None:
         it = self._rows.get(path)
@@ -468,7 +481,7 @@ class BatchPage(QWidget):
                 return
         self.main.save_sidecar()  # the open image's latest edits
         self._clear_results()
-        images = self.images()
+        images = self._exporting = self.images()
         self.token = CancelToken(self.signals.step.emit)
         self._current = 1
         self._time = BatchTime(len(images), time.monotonic())
@@ -515,6 +528,9 @@ class BatchPage(QWidget):
         self.token = None
         for w in (self.bar, self.cancel_btn):
             w.setVisible(False)
+        for it in (self._rows[p] for p in self._exporting if p in self._rows):
+            if not it.text(2):
+                it.setText(2, LEFT_OUT)  # cancelled, or added in the last moment
         self.status.setText(f"Export: {rep.summary()}." if rep is not None else error)
         self._summarise()
         self._set_enabled()

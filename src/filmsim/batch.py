@@ -322,6 +322,7 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
 
     While one image renders, the next one is opened and the one before it is saved.  A graphics card renders faster
     than a RAW opens or a PNG is packed, so then two of those go side by side.  More would only take memory.
+    Images added to the list ``images`` meanwhile are exported too.
     ``progress`` still comes image by image, in order.  ``started`` is told which image, counted from 1, the steps of ``cancel`` are about.
     """
     from .sim import gpu
@@ -382,8 +383,12 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
 
     coming: deque[tuple[Item | tuple[ResolvedSession, Path], Future | None]] = deque()
     with ThreadPoolExecutor(ahead, "open", parallel.limit_here) as opener, ThreadPoolExecutor(behind, "save", parallel.limit_here) as saver:
-        def look_ahead(first: int, last: int) -> None:
-            for image in images[first:last]:
+        looked_at = 0
+
+        def look_ahead(last: int) -> None:
+            nonlocal looked_at
+            for image in images[looked_at:last]:
+                looked_at += 1
                 try:
                     todo = job(image)
                 except Exception as e:  # noqa: BLE001 - one bad image must not stop the rest
@@ -391,14 +396,14 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                 coming.append((todo, None if isinstance(todo, Item) else opener.submit(open_it, todo[0], image)))
 
         try:
-            look_ahead(0, ahead)
             for i, image in enumerate(images):
                 cancel.check()
+                look_ahead(i + ahead)
                 if started is not None:
                     started(i + 1)
                 todo, opened = coming.popleft()
                 if opened is None:
-                    look_ahead(i + ahead, i + ahead + 1)
+                    look_ahead(i + 1 + ahead)
                     settle()
                     tell(todo)
                     continue
@@ -410,7 +415,7 @@ def export(lib: Library, images: list[Path], folder: str | Path, ext: str = ".jp
                         img = opened.result()
                     finally:
                         del opened
-                        look_ahead(i + ahead, i + ahead + 1)  # only now: this one's place is free
+                        look_ahead(i + 1 + ahead)  # only now: this one's place is free
                     data = _render(rs, img, lib.curve_roots, scale, cancel)
                     del img
                 except Cancelled:

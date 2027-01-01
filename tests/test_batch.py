@@ -224,6 +224,18 @@ def test_exports_overlap_but_are_told_in_order(photos, tmp_path, monkeypatch, ah
     assert log.index("open", 2) < log.index("/save")  # overlapped
 
 
+def test_an_export_takes_images_that_are_added_meanwhile(photos, tmp_path):
+    lib, (a, b_, c) = Library(), names(photos)
+    batch.apply_preset(lib, [a, b_, c], BW)
+    images, more, told = [a], [b_, c], []
+
+    def progress(n, total, item):
+        told.append((n, total, item.image.name))
+
+    rep = batch.export(lib, images, tmp_path / "out", progress=progress, started=lambda n: images.append(more.pop(0)) if more else None)
+    assert rep.summary() == "3 done" and told == [(1, 3, "a.tif"), (2, 3, "b.tif"), (3, 3, "c.tif")]
+
+
 def test_a_picture_that_cannot_be_saved_does_not_stop_the_rest(photos, tmp_path, monkeypatch):
     lib, real = Library(), batch.save_image
     batch.apply_preset(lib, names(photos), BW)
@@ -337,14 +349,18 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     (photos / "late").mkdir()
     shutil.copy(photos / "a.tif", photos / "late" / "d.tif")
     b.add([photos / "late" / "d.tif"])
-    assert column(b, 2)[3] == "Not in this export"
+    assert column(b, 2)[3] == "Not in this export"  # it has no settings
+    for end in ("", ".rdv"):
+        shutil.copy(photos / f"a.tif{end}", photos / "late" / f"e.tif{end}")
+    b.add([photos / "late" / "e.tif"])
+    assert column(b, 2)[4] == "" and b.bar.maximum() == 4000
     b.list.topLevelItem(3).setSelected(True)
     qtbot.waitUntil(lambda: b.token is None, timeout=60000)
     assert any(t.startswith("Exporting image ") and t.endswith(" left") for t in texts)
     b._remove()
-    assert "3 done" in b.status.text() and b.export_box.isEnabled() and b.counts.text() == "3 photos, 1 adjusted, 3 done"
+    assert "4 done" in b.status.text() and b.export_box.isEnabled() and b.counts.text() == "4 photos, 1 adjusted, 4 done"
     means = [np.asarray(Image.open(p)).mean() for p in sorted((tmp_path / "out").iterdir())]
-    assert means[1] > means[0] + 40 and abs(means[2] - means[0]) < 5
+    assert means[1] > means[0] + 40 and abs(means[2] - means[0]) < 5 and means[3] == means[0]
 
 
 def test_replacing_settings_of_the_open_image_can_be_undone(b, photos):
