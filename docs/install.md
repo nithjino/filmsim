@@ -41,6 +41,17 @@ python3 -m venv .venv
 - To see whether everything works: `.venv/bin/python -m pytest tests/test_gpu.py tests/test_gpu_film.py`. These compare the card with the CPU, and are
   skipped if no card is found.
 
+### macOS: faster previews with OpenMP
+
+numba's package for macOS comes without OpenMP. filmsim works without it, but then some of its work can't be shared out over the cores. With [Homebrew](https://brew.sh):
+
+```
+brew install libomp
+brew link --force libomp
+```
+
+Measured on an M5: a 40 MP TIFF opens in 1.3 s, 1.8 s without OpenMP.
+
 ### macOS: opening RAWs faster
 
 The `rawpy` package for macOS works on one processor core only. For Fujifilm X-Trans RAWs filmsim does the slowest part itself, on all cores.

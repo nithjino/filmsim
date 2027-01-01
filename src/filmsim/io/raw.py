@@ -339,6 +339,7 @@ class RawSource(Source):
         return _apply_filter(cam, np.ones(3), np.inf, to_srgb)
 
 
+@parallel.one_at_a_time
 @njit(parallel=True, cache=True)
 def _apply_filter(cam, gain, ceiling, m):
     h, w, _ = cam.shape

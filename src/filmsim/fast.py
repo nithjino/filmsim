@@ -15,6 +15,8 @@ from numba import njit, prange
 from numpy.polynomial import Polynomial
 from numpy.polynomial.chebyshev import Chebyshev
 
+from . import parallel
+
 # Not "reassoc": the compiler could then add up in another order for the last pixels of a strip,
 # and the picture would depend, in its last digits, on how the work is shared out.
 MATH = {"nnan", "ninf", "nsz", "contract"}
@@ -192,6 +194,7 @@ def search(xp, v, at):
         step //= 2
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
 def _interp(x, xp, fp, slope, out):
     """``xp``, ``fp``, ``slope``: from ``table``."""

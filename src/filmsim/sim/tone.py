@@ -22,6 +22,7 @@ import math
 import numba
 import numpy as np
 
+from .. import parallel
 from ..schema.models import Tone
 
 MID_GREY = 0.18
@@ -109,6 +110,7 @@ def _colour(lin: np.ndarray, saturation: float, hue_deg: float) -> np.ndarray:
     return _colour_kernel(src.reshape(-1, 3), m1, cones, light, np.linalg.inv(m1), LUMA.astype(np.float64)).reshape(lin.shape)
 
 
+@parallel.one_at_a_time
 @numba.njit(parallel=True, cache=True)
 def _colour_kernel(rgb, m1, cones, light, back, luma):
     out = np.empty_like(rgb)

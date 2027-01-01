@@ -11,7 +11,7 @@ import os
 import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from functools import cache
+from functools import cache, wraps
 
 import numba
 import numpy as np
@@ -22,6 +22,7 @@ MAX_WORKERS = min(os.cpu_count() or 1, numba.config.NUMBA_NUM_THREADS)
 SMALL = 1 << 18  # elements: less than this isn't worth sharing out
 
 _here = threading.local()
+_turn = threading.Lock()
 
 
 @numba.njit(parallel=True, cache=True)
@@ -33,8 +34,24 @@ def _touch(a):
 @cache
 def _numba_allows_threads() -> bool:
     """numba's simplest scheduler, used where neither TBB nor OpenMP is found, stops the program when two threads use it."""
-    _touch(np.empty(64))
+    with _turn:
+        _touch(np.empty(64))
     return numba.threading_layer() != "workqueue"
+
+
+def one_at_a_time(fn: Callable) -> Callable:
+    """Goes above every ``njit(parallel=True)``: calls take turns where numba's scheduler can't run two at once.
+
+    shortcut: a preview waits for a whole layer of Monte Carlo grain on the CPU then, cut ``mc._render_tiles``'s work up if someone needs that.
+    """
+    @wraps(fn)
+    def call(*args, **kwargs):
+        if _numba_allows_threads():
+            return fn(*args, **kwargs)
+        with _turn:
+            return fn(*args, **kwargs)
+
+    return call
 
 
 def workers() -> int:

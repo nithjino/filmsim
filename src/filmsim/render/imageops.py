@@ -51,6 +51,7 @@ def _wide_blur(src: np.ndarray, sigma: float) -> np.ndarray:
     return out
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True, fastmath=True)
 def _blur_columns(src, k, out):
     h, w = src.shape
@@ -65,6 +66,7 @@ def _blur_columns(src, k, out):
         out[y] = acc
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True, fastmath=True)
 def _blur_rows(src, k, out):
     h, w = src.shape
@@ -82,6 +84,7 @@ def _blur_rows(src, k, out):
         out[y] = acc
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True)
 def _block_mean(src, s, pad):
     h, w = src.shape
@@ -97,6 +100,7 @@ def _block_mean(src, s, pad):
     return out
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True)
 def _enlarge(small, s, pad, out):
     h, w = out.shape
@@ -127,6 +131,7 @@ def _cubic(n, size, scale):
     return first, weights
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True)
 def _enlarge_smooth(src, nh, nw):
     h, w, n = src.shape

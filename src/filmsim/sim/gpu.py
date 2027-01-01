@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 from numba import njit, prange
 
+from .. import parallel
 from ..settings import performance
 from .grain import develop_probability_v
 from .rng import key, poisson
@@ -174,6 +175,7 @@ def _poisson_steps(mean: float) -> np.ndarray:
     return np.floor(np.clip(np.array(out) * 2.0**53 - 0.5, 0.0, 2.0**53)).astype(np.uint64)
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True)
 def _count(lam_cell, cx_lo, cy_lo, ncx, seed, stream, out):
     """Grains (or clumps) in each cell."""

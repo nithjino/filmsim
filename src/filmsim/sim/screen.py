@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 from numba import njit, prange
 
-from .. import spectral
+from .. import parallel, spectral
 from ..fast import MATH
 from ..schema.models import ColourScreen, Stock
 from ..settings import SpectralGrid, spectral_grid
@@ -93,6 +93,7 @@ def _grain(kx, ky, seed, dx, dy, jitter, radius, sigma, largest, upto):
     return x, y, r * r, c
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
 def _add_up(h, w, px, x0, y0, seed, pitch, radius, sigma, upto, n, light, seen, out):
     """out[y, x] = Σ over the colours: share of the pixel × its light × how it is seen."""

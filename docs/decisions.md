@@ -103,6 +103,8 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Numba's loops take turns on macOS** (user, 2026-12-31; `parallel.one_at_a_time`). Without OpenMP or TBB, numba uses a scheduler that ends the program when two threads run parallel loops at once,
+  for example a preview during an export. Each `njit(parallel=True)` now has this decorator, which does nothing where numba can run several at once. OpenMP from Homebrew is faster and optional (`docs/install.md`).
 - **Feedback below the picture** (user, 2026-12-31), the first part of `reports/Interface redesign.md`, in the old layout. This replaces the preview state in the status bar.
   - A caption says what the picture is: "Up to date" with image, film, development and output, or during a render the film still on screen and the one that is coming. *Refresh preview* is there too.
   - Previews report their steps like exports (`CancelToken`), with a progress bar after a quarter of a second. Opening a file can't tell how far it is, so the bar only moves there.

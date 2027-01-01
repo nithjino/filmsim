@@ -13,6 +13,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
+from .. import parallel
 from ..fast import LN2, MATH, log2
 
 _GOLDEN = np.uint64(0x9E3779B97F4A7C15)
@@ -72,6 +73,7 @@ def poisson(lam, k, i):
     return n
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True, fastmath=MATH, error_model="numpy")
 def _normal_field(h, w, x0, y0, seed, stream, out):
     """``normal(key(seed, stream, x, y), 0)`` per pixel: the same random numbers, turned into normals in single precision."""

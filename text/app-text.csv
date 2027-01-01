@@ -951,27 +951,27 @@ message,sim/calibrate.py line 222,positive (reversal) curve: speed from 0.1 belo
 message,sim/emulsion.py line 398,layer has no grains,,t1b7bb2e2
 message,sim/emulsion.py line 405,"max density {max_density:g} is out of reach with every grain clumped: at most D {reach:.2f} (clumps leave gaps). Lower the clumped fraction or use more, smaller clumps",,t617bacdb
 message,sim/emulsion.py line 661,"the dye has no spectral density, so it is invisible",,tceba09db
-message,sim/gpu.py line 53,GPU not used: %s,,t76c01cdc
-message,sim/gpu.py line 54,The package pyopencl isn't installed: pip install pyopencl,,td81e4fdd
-message,sim/gpu.py line 60,No usable graphics card or driver found.,,te41a2e10
-message,sim/gpu.py line 67,"{name} can't be used, its driver draws other grains than the CPU.",,t93090f21
-message,sim/gpu.py line 69,{name}: {type(e).__name__}: {e},,t37ab27c3
-message,sim/gpu.py line 138,Only Monte Carlo grain uses %s: %s,,tdf136916
+message,sim/gpu.py line 54,GPU not used: %s,,t76c01cdc
+message,sim/gpu.py line 55,The package pyopencl isn't installed: pip install pyopencl,,td81e4fdd
+message,sim/gpu.py line 61,No usable graphics card or driver found.,,te41a2e10
+message,sim/gpu.py line 68,"{name} can't be used, its driver draws other grains than the CPU.",,t93090f21
+message,sim/gpu.py line 70,{name}: {type(e).__name__}: {e},,t37ab27c3
+message,sim/gpu.py line 139,Only Monte Carlo grain uses %s: %s,,tdf136916
 message,sim/gpu_film.py line 527,more layers than the card's kernels are made for,,tad8213bf
 message,sim/gpu_film.py line 569,no kernel for {type(view).__name__},,t0c1df0fb
-message,sim/lens.py line 94,"manual lens correction is {edge:+.0%} at the corner: check k1, k2, focal length and sensor width",,teb58a507
-message,sim/lens.py line 98,no lens chosen: distortion not corrected,,t8f17e2a9
-message,sim/lens.py line 102,no embedded lens profile in this file (Fujifilm RAF only): distortion not corrected,,tde918c60
-message,sim/lens.py line 104,the file's lens profile is empty (manual or already corrected lens): nothing to correct,,t3300fca3
-message,sim/mc.py line 362,"GPU failed, using the CPU: %s",,tf8ad52b7
+message,sim/lens.py line 95,"manual lens correction is {edge:+.0%} at the corner: check k1, k2, focal length and sensor width",,teb58a507
+message,sim/lens.py line 99,no lens chosen: distortion not corrected,,t8f17e2a9
+message,sim/lens.py line 103,no embedded lens profile in this file (Fujifilm RAF only): distortion not corrected,,tde918c60
+message,sim/lens.py line 105,the file's lens profile is empty (manual or already corrected lens): nothing to correct,,t3300fca3
+message,sim/mc.py line 364,"GPU failed, using the CPU: %s",,tf8ad52b7
 message,sim/pipeline.py line 114,{lay.id}: populations fitted to target (RMS ΔD {rms:.3f}),,t35b1a2fb
 message,sim/pipeline.py line 120,development general model: {why},,t04a9b2ee
 message,sim/pipeline.py line 517,a plate can't be seen by reflected light when its image is made of dyes,,ta8d6e3ae
 message,sim/pipeline.py line 520,no scan profile: it needs three dyes,,t061850d7
 message,sim/pipeline.py line 530,no scan profile: a channel doesn't respond,,t37237a3e
 message,sim/pipeline.py line 535,no scan profile: the dyes can't be told apart,,td84aac06
-message,sim/positive.py line 212,no scan profile: it needs three layers with three dyes,,tc093d3e3
-message,sim/positive.py line 221,no scan profile: the dyes can't be told apart,,t0bab8205
+message,sim/positive.py line 214,no scan profile: it needs three layers with three dyes,,tc093d3e3
+message,sim/positive.py line 223,no scan profile: the dyes can't be told apart,,t0bab8205
 message,sim/printing.py line 275,no filters give a neutral grey with this film and paper,,ta2628441
 message,sim/printing.py line 280,contrast filters are for B&W paper,,tb0189801
 message,sim/published.py line 58,{film} has no published development curves,,ta92d4669

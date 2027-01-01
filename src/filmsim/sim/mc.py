@@ -43,6 +43,7 @@ from numba import njit, prange, types
 from numba.core.typing.templates import signature
 from numba.extending import intrinsic
 
+from .. import parallel
 from . import gpu
 from .grain import LN10, SIZE_TAIL_SIGMAS, coupler_supply, develop_probability, lognormal_mu
 from .rng import key, normal, poisson, uniform
@@ -145,6 +146,7 @@ def _flag(typingctx, address):
     return signature(types.int64, types.intp), codegen
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True)
 def _render_tiles(
     phi, cover, act, n, mu, sg, dcap, qe, kdev, fog, thick, rate,
@@ -420,6 +422,7 @@ def _watching(check: Callable[[], None] | None, grown: Callable[[float], None] |
 # ------------------------------------------------------- explicit clumps (analytic)
 
 
+@parallel.one_at_a_time
 @njit(cache=True, parallel=True)
 def _clump_tiles(lam, f, m, lp, crad, ccell, seed, layer, px_um, ox_um, oy_um, ss, tile_px,
                  gx_step, gtab, opac, tile_lo, tile_hi, out_t, out_g):

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -157,3 +161,23 @@ def test_developed_film_is_kept_while_only_the_output_changes(lib, monkeypatch, 
         change()
         new = render(lib, rs, img)
         assert len(calls) == 1 and np.array_equal(new, render(lib, rs))
+
+
+def test_numba_loops_in_two_threads_do_not_stop_the_program():
+    code = """
+import threading
+import numpy as np
+from filmsim import fast
+x, xp = np.random.default_rng(0).random((256, 256), np.float32), np.linspace(0, 1, 9)
+ts = [threading.Thread(target=lambda: [fast.interp(x, xp, xp) for _ in range(1500)]) for _ in range(3)]
+[t.start() for t in ts]
+[t.join() for t in ts]
+"""
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)  # a crash would end the tests
+    assert r.returncode == 0, r.stderr[-500:]
+
+
+def test_every_numba_loop_takes_turns():
+    for p in Path(parallel.__file__).parent.rglob("*.py"):
+        for m in re.finditer(r"^(.*)\n@.*njit\(.*parallel=True.*\n(.*)", p.read_text(encoding="utf-8"), re.M):
+            assert m[1] == "@parallel.one_at_a_time" or "_touch" in m[2], f"{p.name}: {m[2]}"
