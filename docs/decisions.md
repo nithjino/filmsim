@@ -103,6 +103,11 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Feedback below the picture** (user, 2026-12-31), the first part of `reports/Interface redesign.md`, in the old layout. This replaces the preview state in the status bar.
+  - A caption says what the picture is: "Up to date" with image, film, development and output, or during a render the film still on screen and the one that is coming. *Refresh preview* is there too.
+  - Previews report their steps like exports (`CancelToken`), with a progress bar after a quarter of a second. Opening a file can't tell how far it is, so the bar only moves there.
+  - Opening another image takes the last picture and its histogram away at once and stops its render. Changing settings of the same image keeps the picture until the next one is ready.
+  - The red placeholder badge needs a picture: it used to show in the empty window at launch.
 - **Edit as temperature is always visible** (user, 2026-12-30), and greyed out while there is no filter to convert, so that the panel doesn't move.
 - **Low rows in the preset list** (user, 2026-12-30): Qt 6.12 makes them 30 pixels high, a delegate keeps the 18 they had.
 - **Python 3.15 and PySide6 6.12** (user, 2026-12-30). Python 3.11 to 3.15 are allowed, 3.15 from python.org is the one used and tested. PySide6 is `>=6.12,<6.13`.
@@ -775,7 +780,7 @@ Pictures stay within 0.00004 of the range, and tiles still give exactly the whol
 ### Progress of exports (user, 2026-12-24)
 
 - The export and batch windows show how far an export is, and what it is doing, and about how long is left. `CancelToken` carries it, since it goes along with a render anyway: `plan` (steps and
-  their rough cost, in `batch.render_file`), `begin` and `advance`. Previews have no plan, so they report nothing.
+  their rough cost, in `batch.render_file`), `begin` and `advance`. Since 2026-12-31 previews have a plan too, without opening and saving.
 - Development counts finished tiles. Monte Carlo grain counts finished blocks within each layer, on the card and on the CPU, where a tile alone can take many minutes.
 - Opening a RAW and saving can't tell how far they are, so the bar stands still for up to 3.5 s there. The costs were measured on one computer: elsewhere the bar may move unevenly.
 - **Exporting doesn't block the main window** (user, 2026-12-30; `gui/export_window.py`): export an image, then open another folder and go on editing there. An export started meanwhile waits for those before it.

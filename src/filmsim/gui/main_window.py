@@ -135,13 +135,12 @@ class MainWindow(QMainWindow):
         self.export_btn.setToolTip("Show the export window")
         self.export_btn.hide()
         self.statusBar().addPermanentWidget(self.export_btn)
-        self.preview_label = QLabel()
+        self.preview_label = self.preview.caption.state
         self.preview_label.setToolTip(PREVIEW_TIP)
-        self.statusBar().addPermanentWidget(self.preview_label)
         btn = QToolButton()
         btn.setDefaultAction(self.act_refresh)
         btn.setAutoRaise(True)
-        self.statusBar().addPermanentWidget(btn)
+        self.preview.caption.layout().addWidget(btn)
         self.status_label = QLabel()
         self.statusBar().addPermanentWidget(self.status_label)
 
@@ -150,7 +149,9 @@ class MainWindow(QMainWindow):
         self.strip.moved.connect(self.renderer.read_ahead)
         self.doc.session_switched.connect(self.input_panel.forget_image)
         self.renderer.blocked.connect(self._blocked)
-        self.renderer.state.connect(self._preview_state)
+        self.renderer.opening.connect(self._opening)
+        self.renderer.state.connect(self.preview.caption.set_state)
+        self.renderer.progress.connect(self.preview.caption.set_progress)
         self.act_refresh.triggered.connect(self.renderer.refresh)
         self.renderer.exported.connect(self._exported)
         self.export_window = ExportWindow(self, self.preview)
@@ -681,9 +682,11 @@ class MainWindow(QMainWindow):
         if msg:
             self.statusBar().showMessage(msg, 10000)
 
-    def _preview_state(self, state: str, text: str) -> None:
-        self.preview_label.setText(text)
-        self.preview_label.setStyleSheet({"busy": f"color: {theme.WARNING};", "done": ""}.get(state, f"color: {theme.ERROR};"))
+    def _opening(self, name: str) -> None:
+        """Nothing of the last image stays on screen under the new one's name."""
+        self.preview.clear(f"Opening {name}" if name else "Preparing the test chart")
+        self.histogram.set_levels(None)
+        self.preview_label.setToolTip(PREVIEW_TIP)
 
     def _blocked(self, msg: str) -> None:
         self.preview.canvas.set_message(msg)

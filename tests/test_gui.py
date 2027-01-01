@@ -1080,19 +1080,37 @@ def test_preview_status_and_forced_refresh(win, qtbot):
     ev(win, TAB_DEV)
     n = win.renderer.renders
     set_spin(field(win, "development", ("contrast_scale",)), 1.2)
-    assert "updating" in label.text()
+    assert "last preview" in label.text()
     qtbot.waitUntil(lambda: "up to date" in label.text(), timeout=20000)
     assert win.renderer.renders > n
     # nothing changed: F5 still renders, from a fresh decode
     n, src = win.renderer.renders, list(win.renderer.cache.sources.values())[0].source
     win.act_refresh.trigger()
-    assert "updating" in label.text()
+    assert "last preview" in label.text()
     qtbot.waitUntil(lambda: "up to date" in label.text(), timeout=20000)
     assert win.renderer.renders == n + 1 and list(win.renderer.cache.sources.values())[0].source is not src
     # settings with errors: the old picture must not pass for the new settings
     win.doc.set_session_value(("film", "stock"), "no-such-stock")
     win.renderer._start()
     assert "out of date" in label.text()
+
+
+def test_caption_names_the_film_shown_and_the_one_coming(win, qtbot):
+    c, r = win.preview.caption, win.renderer
+    qtbot.waitUntil(lambda: "up to date" in c.state.text(), timeout=20000)
+    old, steps = win.doc.sres.resolved.stock.name, []
+    r.progress.connect(lambda step, share: steps.append((step, share)))
+    win.use_preset("stock", "generic-bw-pan-400")
+    new = win.doc.sres.resolved.stock.name
+    assert c.state.text() == f"Showing {old}" and c.detail.text() == f"Rendering {new}"
+    qtbot.waitUntil(lambda: "up to date" in c.state.text(), timeout=20000)
+    assert new in c.detail.text() and c.work.isHidden()
+    names, shares = [s for s, _ in steps], [x for _, x in steps]
+    assert "Exposing the film" in names and "Opening the image" not in names  # the same image: not opened again
+    assert shares == sorted(shares) and 0 < shares[-1] <= 1
+    n = len(steps)
+    r._progress(r.gen - 1, "scan", 0.5)  # of a render that was replaced
+    assert len(steps) == n
 
 
 def test_a_fault_in_a_panel_does_not_stop_the_preview(win, monkeypatch):

@@ -68,3 +68,13 @@ def test_a_click_on_the_last_picture_picks_nothing(two, qtbot):
     qtbot.waitUntil(lambda: not w.renderer._busy, timeout=20000)
     with qtbot.waitSignal(w.renderer.picked, timeout=20000):
         w.renderer.pick("neutral", 0.5, 0.5)
+
+
+def test_the_last_image_leaves_the_screen_at_once(two):
+    w, _ = two  # noqa: F811
+    c, r = w.preview.canvas, w.renderer
+    late = r.gen - 1  # a.raf's render
+    assert c.after is None and c.message == "Opening b.raf" and w.histogram.levels is None
+    n = r.renders
+    r._done(late, object(), "a.raf")
+    assert r.renders == n and c.after is None

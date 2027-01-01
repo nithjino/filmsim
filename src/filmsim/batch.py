@@ -224,8 +224,8 @@ def _with_grain(rs: ResolvedSession, grain: str) -> ResolvedSession:
     return replace(rs, session=rs.session.model_copy(update={"render": rs.session.render.model_copy(update={"grain": grain})}))
 
 
-def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
-    """Seconds for a 40 MP image, for the progress bar: only their proportions matter."""
+def render_costs(rs: ResolvedSession, scale: float) -> dict[str, float]:
+    """Seconds per step for a 40 MP image, for the progress bar: only their proportions matter."""
     from .sim import gpu
 
     card = gpu.available()
@@ -233,7 +233,11 @@ def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: floa
     film_s = area * (0.4 if card else 2.0 * min(len(rs.stock.layers), 3))
     grain_s = film_s if rs.session.render.grain != "monte_carlo" else 50.0 if card else 5000.0
     output = {"print": area * (0.6 if card else 5.0)} if rs.output.mode == "print" else {"scan": area * 0.3}
-    cancel.plan(open=2.5, light=area * (0.5 if card else 1.5), grain=grain_s, **output, save=area * (2.5 if Path(out).suffix.lower() == ".png" else 0.4))
+    return {"light": area * (0.5 if card else 1.5), "grain": grain_s, **output}
+
+
+def _plan(rs: ResolvedSession, out: str | Path, cancel: CancelToken, scale: float) -> None:
+    cancel.plan(open=2.5, **render_costs(rs, scale), save=scale * scale * (2.5 if Path(out).suffix.lower() == ".png" else 0.4))
 
 
 def _open(rs: ResolvedSession, image: str | Path | None, scale: float, source: Source | None = None) -> LinearImage:

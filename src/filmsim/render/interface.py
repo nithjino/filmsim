@@ -23,7 +23,7 @@ class CancelToken:
     """Goes along with a render: stops it, and tells how far it is.
 
     ``report`` gets the current step and the share of the whole job that is done, from any thread.
-    Nothing is reported before ``plan``, so previews needn't care.
+    Nothing is reported before ``plan``.
     """
 
     def __init__(self, report: Callable[[str, float], None] | None = None) -> None:

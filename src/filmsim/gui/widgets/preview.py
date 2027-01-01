@@ -1,18 +1,28 @@
-"""Preview: image, before/after split, zoom (incl. 100%), clipped overlay, renderer badge."""
+"""Preview: image, before/after split, zoom (incl. 100%), clipped overlay, renderer badge, and the caption below."""
 
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ... import fast, parallel
 from ...render.clipping import too_bright, too_dark
+from .. import theme
 
 BADGE = "PLACEHOLDER RENDER"
 PLAIN_NOTE = "Image without exposure, tone and film"
 WHEEL_ZOOM = 2 ** (1 / 8)  # per wheel notch: eight notches double the size
+PROGRESS_AFTER_MS = 250  # shorter work shows no progress bar, it would only flicker
 
 
 def to_qimage(rgb: np.ndarray) -> QImage:
@@ -90,6 +100,12 @@ class PreviewCanvas(QWidget):
         if self.fit:  # the size may be another one
             self.zoom_changed.emit(self.scale())
         self.update()
+
+    def clear(self, message: str) -> None:
+        """Take the picture away: another image is coming."""
+        self.after = self.before = self.plain = self._clip_from = None
+        self._clip_made = (None, None, (0.0, 0.0, 0.0))
+        self.set_message(message)
 
     def set_plain(self, view: tuple | None) -> None:
         """The image without the film, shown while a picker waits for a click."""
@@ -185,7 +201,7 @@ class PreviewCanvas(QWidget):
             p.setPen(QColor(220, 220, 220))
             p.drawText(self.rect().adjusted(20, 20, -20, -20), flags, self.message)
         # badge: red and always shown over placeholder output; neutral over simulation output
-        if self.after is not None or self.placeholder:
+        if self.after is not None:
             placeholder = self.placeholder and self.plain is None
             f = QFont(self.font())
             f.setBold(placeholder)
@@ -300,6 +316,59 @@ class PreviewCanvas(QWidget):
         self.update()
 
 
+class Caption(QWidget):
+    """Below the picture: what it shows, and what is being done for the next one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 4, 6, 4)
+        self.state, self.detail = QLabel(), QLabel()
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        for lab in (self.state, self.detail):
+            lab.setTextFormat(Qt.TextFormat.PlainText)
+            lab.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # a long name must not widen the window
+            texts.addWidget(lab)
+        lay.addLayout(texts, 1)
+        self.work = QWidget()
+        self.work.setFixedWidth(200)
+        keep = self.work.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)
+        self.work.setSizePolicy(keep)
+        self.step, self.bar = QLabel(), QProgressBar()
+        self.bar.setTextVisible(False)
+        self.bar.setAccessibleName("Preview progress")
+        work = QVBoxLayout(self.work)
+        work.setContentsMargins(0, 0, 0, 0)
+        work.setSpacing(2)
+        work.addWidget(self.step)
+        work.addWidget(self.bar)
+        self.work.hide()
+        lay.addWidget(self.work)
+        self._delay = QTimer(self)
+        self._delay.setSingleShot(True)
+        self._delay.setInterval(PROGRESS_AFTER_MS)
+        self._delay.timeout.connect(self.work.show)
+
+    def set_state(self, state: str, text: str, detail: str) -> None:
+        self.state.setText(text)
+        self.state.setStyleSheet(f"color: {theme.ERROR};" if state in ("blocked", "failed") else "")
+        self.detail.setText(detail)
+        self.detail.setToolTip(detail)
+        if state != "busy":
+            self._delay.stop()
+            self.work.hide()
+        elif self.work.isHidden() and not self._delay.isActive():
+            self._delay.start()
+
+    def set_progress(self, step: str, share: float) -> None:
+        done = min(99, int(share * 100))
+        self.step.setText(f"{step}, {done}%" if done else step)
+        self.bar.setRange(0, 100 if done else 0)  # 0 to 0 is a moving bar
+        self.bar.setValue(done)
+
+
 class PreviewPane(QWidget):
     def __init__(self) -> None:
         super().__init__()
@@ -335,11 +404,18 @@ class PreviewPane(QWidget):
         bar.addWidget(self.info)
         lay.addLayout(bar)
         lay.addWidget(self.canvas, 1)
-        self.canvas.zoom_changed.connect(lambda z: self.zoom_label.setText(f"{z * 100:.0f}%"))
+        self.caption = Caption()
+        lay.addWidget(self.caption)
+        self.canvas.zoom_changed.connect(lambda z: self.zoom_label.setText(f"{z * 100:.0f}%" if self.canvas.after is not None else ""))
 
     def _split(self, on: bool) -> None:
         self.canvas.split = on
         self.canvas.update()
+
+    def clear(self, message: str) -> None:
+        self.canvas.clear(message)
+        self.info.clear()
+        self.zoom_label.clear()
 
     def set_result(self, out) -> None:
         """Show a render (``DisplayImage``)."""

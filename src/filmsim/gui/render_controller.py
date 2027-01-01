@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
 from .. import parallel, settings
-from ..batch import render_file, same_file
+from ..batch import render_costs, render_file, same_file
 from ..io.raw import (
     ImageLoadError,
     PickError,
@@ -31,7 +31,7 @@ from ..io.raw import (
     needs_full_size,
     open_source,
 )
-from ..presets import sidecar
+from ..presets import paths, sidecar
 from ..presets.library import load_file
 from ..render.input_stage import plain_view
 from ..render.interface import Cancelled, CancelToken, LinearImage
@@ -52,6 +52,7 @@ CHART_INSTEAD = ", showing the test chart"
 
 class _Signals(QObject):
     done = Signal(int, object, str)  # generation, DisplayImage | None, message
+    progress = Signal(int, str, float)  # generation, step (one of STEPS), share done
     picked = Signal(object, str, object, str)  # image path, what was picked, result | None, message
     plain = Signal(object, object)  # image path, (picture, overlay, share clipped)
 
@@ -178,8 +179,12 @@ class RenderJob(QRunnable):
                 self.cache.clear()
                 pipeline.clear_cache()
                 fit.clear_cache()
+            if self.cache.key != self.image_key:
+                self.signals.progress.emit(self.gen, "open", 0.0)
             img, msg = self.cache.get(self.image_key)
             self.token.check()
+            self.signals.progress.emit(self.gen, "prepare", 0.0)
+            self.token.plan(**render_costs(self.rs, self.rs.session.render.preview_scale))
             renderer, why = select_renderer(self.rs, self.roots)
             out = renderer.render(self.rs, img, None, self.rs.session.render.preview_scale, self.token)
             if why:
@@ -270,7 +275,7 @@ class PlainJob(QRunnable):
             LOG.exception("background job failed")
 
 
-STEPS = {"open": "Opening the image", "light": "Exposing the film", "grain": "Developing the grain", "scan": "Scanning", "print": "Printing", "save": "Saving"}
+STEPS = {"open": "Opening the image", "prepare": "Preparing the film", "light": "Exposing the film", "grain": "Developing the grain", "scan": "Scanning", "print": "Printing", "save": "Saving"}
 
 
 def time_left(elapsed_s: float, share: float) -> str:
@@ -331,7 +336,9 @@ class RenderController(QObject):
     export_progress = Signal(float, str)  # share done, what it is doing
     picked = Signal(str, object, str)  # what was picked, gains or brightness | None, message
     plain = Signal(object)  # the open image without exposure, tone and film: (picture, overlay, share clipped)
-    state = Signal(str, str)  # "busy", "done", "blocked" or "failed"; text for the status bar
+    opening = Signal(str)  # another image, by its file name, "" for the test chart: what is on screen belongs to the last one
+    state = Signal(str, str, str)  # "busy", "done", "blocked" or "failed"; two lines for below the picture
+    progress = Signal(str, float)  # what the preview is doing, share done, 0 while that can't be told
 
     def __init__(self, doc: Document, neighbours: Callable[[], list[Path]] = list, start_preset: Callable[[], str] | None = None):
         """``neighbours``: the images that may be opened next, likeliest first.
@@ -349,6 +356,7 @@ class RenderController(QObject):
         self.cache = ImageCache()
         self.signals = _Signals()
         self.signals.done.connect(self._done)
+        self.signals.progress.connect(self._progress)
         self.signals.picked.connect(self._picked)
         self.signals.plain.connect(self._plain)
         self.plain_pool = QThreadPool(self)  # separate, so it doesn't wait for a preview
@@ -359,6 +367,9 @@ class RenderController(QObject):
         self._began = 0.0
         self.last_key: tuple | None = None
         self.shown: str | None = None  # path of the image in the preview
+        self._wanted: str | None = ""  # path of the image last asked for; "" before the first
+        self._film = self._recipe = ""  # names of the film and of everything that is being rendered
+        self._shown_film = ""  # of the one in the preview, "" while that is empty
         self.ahead_pool = QThreadPool(self)  # separate, so an edit doesn't wait for a neighbour's decode
         self.ahead_pool.setMaxThreadCount(1)
         self.ahead_token = CancelToken()
@@ -374,10 +385,35 @@ class RenderController(QObject):
     def schedule(self) -> None:
         if self._stopped:
             return
+        path = self._path()
+        if path != self._wanted:
+            self._wanted, self._shown_film = path, ""
+            self._drop_running()  # its picture must not appear under the new image's name
+            self.opening.emit(Path(path).name if path else "")
+            self.progress.emit(STEPS["open"], 0.0)
+        elif not self._busy:
+            self.progress.emit(STEPS["prepare"], 0.0)
         self._busy = True
         self._stop_reading_ahead()
-        self.state.emit("busy", "Preview: updating…")
+        self._say_busy()
         self.timer.start()
+
+    def _drop_running(self) -> None:
+        if self.token is not None:
+            self.token.cancel()
+        self.gen += 1
+
+    def _showing(self) -> str:
+        return f"Showing {self._shown_film}" if self._shown_film else "No preview yet"
+
+    def _say_busy(self) -> None:
+        rs = self.doc.sres.resolved
+        film = rs.stock.name if rs is not None else ""
+        self.state.emit("busy", "Showing the last preview" if film and film == self._shown_film else self._showing(), f"Rendering {film}".strip())
+
+    def _progress(self, gen: int, step: str, share: float) -> None:
+        if gen == self.gen:
+            self.progress.emit(STEPS[step], share)
 
     def _stop_reading_ahead(self) -> None:
         """A decode that has begun is finished."""
@@ -403,15 +439,16 @@ class RenderController(QObject):
         self._fresh = True
         self.schedule()
 
+    def _path(self) -> str | None:
+        """The open image, also while the settings have errors."""
+        path = paths.get(self.doc.sres.session.data, ("input", "path"))
+        if not path or not isinstance(path, str):
+            return None
+        p, sp = Path(path), self.doc.session_entry.path
+        return str(p if p.is_absolute() or sp is None else sp.parent / p)
+
     def _image_key(self, rs) -> tuple:
-        path = rs.session.input.path
-        if path:
-            p = Path(path)
-            if not p.is_absolute():
-                sp = self.doc.session_entry.path
-                p = (sp.parent / p) if sp is not None else p
-            path = str(p)
-        return image_key(path, rs.session)
+        return image_key(self._path(), rs.session)
 
     def pick(self, what: str, x: float, y: float) -> None:
         """``what``: neutral, darkest, middle or brightest.  Measure the spot at (x, y), fractions of the picture shown; ``picked`` has the result."""
@@ -439,20 +476,20 @@ class RenderController(QObject):
             self.plain.emit(view)
 
     def _start(self) -> None:
-        if self.token is not None:
-            self.token.cancel()
-        self.gen += 1  # nothing that is still running may be shown as the current settings
+        self._drop_running()  # nothing that is still running may be shown as the current settings
         sres = self.doc.sres
         errs = [i for i in sres.issues if i.is_error]
         rs = sres.resolved
         if errs or rs is None:
             self.blocked.emit(f"Rendering blocked: {len(errs)} error(s), click the notice in the status bar")
-            self.state.emit("blocked", "Preview: out of date, the settings have errors")
+            self.state.emit("blocked", "Preview out of date, the settings have errors", self._showing())
             self._busy = False
             self.read_ahead()
             return
-        self.token = CancelToken()
+        self.token = CancelToken(lambda step, share, gen=self.gen: self.signals.progress.emit(gen, step, share))
         self.last_key = self._image_key(rs)
+        self._film = rs.stock.name
+        self._recipe = " · ".join((Path(self.last_key[0]).name if self.last_key[0] else "Test chart", rs.stock.name, rs.development.name, rs.output.name))
         self.cache.keep_only([self.last_key[0], *map(str, self.neighbours())])  # before the next one is read: they are large
         rs = copy.deepcopy(rs)
         rs.session.render.grain = "analytic_preview"  # Monte Carlo is for exports: a preview must not take minutes
@@ -497,12 +534,16 @@ class RenderController(QObject):
             return  # stale
         self.renders += 1
         self.shown = self.last_key[0] if self.last_key else None
+        if out is not None:
+            self._shown_film = self._film
         if self.timer.isActive():
-            pass  # changed again meanwhile: still updating
+            self._say_busy()  # changed again meanwhile: still updating
         elif out is None:
-            self.state.emit("failed", "Preview: failed")
+            self.state.emit("failed", "Preview failed, refresh to try again", self._showing())
+        elif msg.endswith(CHART_INSTEAD):
+            self.state.emit("failed", "The image can't be read, this is the test chart", self._recipe)
         else:
-            self.state.emit("done", f"Preview: up to date ({time.monotonic() - self._began:.1f} s)")
+            self.state.emit("done", f"Preview up to date ({time.monotonic() - self._began:.1f} s)", self._recipe)
         self.rendered.emit(out, msg)
         if not self.timer.isActive():
             self._busy = False
