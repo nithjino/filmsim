@@ -316,6 +316,20 @@ class PreviewCanvas(QWidget):
         self.update()
 
 
+class CutLabel(QLabel):
+    """One line that ends in an ellipsis where the place is too small.  It never widens the window."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def paintEvent(self, ev) -> None:  # noqa: N802
+        r = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, r.width())
+        QPainter(self).drawText(r, self.alignment() | Qt.AlignmentFlag.AlignVCenter, text)
+
+
 class Caption(QWidget):
     """Below the picture: what it shows, and what is being done for the next one."""
 
@@ -323,12 +337,10 @@ class Caption(QWidget):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(8, 4, 6, 4)
-        self.state, self.detail = QLabel(), QLabel()
+        self.state, self.detail = CutLabel(), CutLabel()
         texts = QVBoxLayout()
         texts.setSpacing(0)
         for lab in (self.state, self.detail):
-            lab.setTextFormat(Qt.TextFormat.PlainText)
-            lab.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # a long name must not widen the window
             texts.addWidget(lab)
         lay.addLayout(texts, 1)
         self.work = QWidget()
@@ -397,10 +409,10 @@ class PreviewPane(QWidget):
         self.clip_btn.toggled.connect(self._clip)
         self.zoom_label = QLabel("fit")
         bar.addWidget(self.zoom_label)
-        bar.addStretch(1)
-        self.info = QLabel()
+        self.info = CutLabel()
+        self.info.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.info.setStyleSheet(theme.QUIET)
-        bar.addWidget(self.info)
+        bar.addWidget(self.info, 1)
         lay.addLayout(bar)
         lay.addWidget(self.canvas, 1)
         self.caption = Caption()

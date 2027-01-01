@@ -79,6 +79,7 @@ class ModeSwitch(QWidget):
         lab.setFixedWidth(150)
         lay.addWidget(lab)
         self.combo = QComboBox()
+        self.combo.setAccessibleName(label)
         self.combo.addItems(list(options))
         self.combo.currentTextChanged.connect(self._changed)
         lay.addWidget(self.combo, 1)

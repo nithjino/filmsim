@@ -139,6 +139,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(self.target_row)
         row.addWidget(QLabel("Edits go to"))
         self.mode_combo = QComboBox()
+        self.mode_combo.setAccessibleName("Edits go to")
         self.mode_combo.addItems(["This image / session", "The preset file"])
         self.mode_combo.setToolTip("Save the changes as a new preset with 'Save overrides as new preset'")
         self.mode_combo.currentIndexChanged.connect(lambda i: self.doc.set_edit_mode("override" if i == 0 else "preset"))
@@ -337,6 +338,9 @@ class MainWindow(QMainWindow):
 
         saved = settings.window()
         self.browser.pictures_btn.setChecked(saved.get("previews") is not False)
+        if isinstance(saved.get("closed_groups"), list):
+            self.browser.closed = {g for g in saved["closed_groups"] if isinstance(g, str)}
+            self.browser.refresh()
         for f in self.input_panel.folds:
             f.set_open(f.title in str(saved.get("folds")))  # a list, unless someone changed the file
         if saved.get("geometry"):
@@ -353,6 +357,7 @@ class MainWindow(QMainWindow):
             settings.save_window({"geometry": self.saveGeometry().toBase64().toStdString(),
                                   "state": {m: s.toBase64().toStdString() for m, s in self._layouts.items()},
                                   "previews": self.browser.pictures_btn.isChecked(),
+                                  "closed_groups": sorted(self.browser.closed),
                                   "folds": [f.title for f in self.input_panel.folds if f.head.isChecked()]})
         except (OSError, ValueError):
             pass  # not worth a message while closing
@@ -515,6 +520,8 @@ class MainWindow(QMainWindow):
         super().changeEvent(ev)
         if ev.type() == QEvent.Type.PaletteChange and hasattr(self, "renderer"):  # not while the window is being made
             QTimer.singleShot(0, self, self._new_colours)
+        elif ev.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and self.preview.canvas.message.startswith(UNREADABLE):
+            self.renderer.schedule()  # the file may be back
 
     def _new_colours(self) -> None:
         for w, name in self._icons.items():

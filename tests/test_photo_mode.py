@@ -11,7 +11,10 @@ import tifffile
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
+from PySide6.QtCore import QEvent
+
 from filmsim.gui.main_window import TAB_DEV
+from filmsim.gui.render_controller import UNREADABLE
 from filmsim.gui.widgets.preset_browser import PID
 from filmsim.presets.issues import Issue
 from test_gui import ev, field, no_dialogs, set_spin, win  # noqa: F401 - fixtures
@@ -111,6 +114,30 @@ def test_a_film_brings_its_own_development_unless_another_was_chosen(win):  # no
     assert dev() == "c41-push-1"  # has none
     win.use_preset("stock", "velvia-100-style")
     assert dev() == "e6-standard"
+
+
+def test_a_film_with_anothers_development_is_offered_its_own(win):  # noqa: F811
+    win.show()
+    btn, dev = win.input_panel.own_btn, lambda: win.doc.sres.session.data["film"]["development"]
+    win.use_preset("stock", "velvia-100-style")
+    assert btn.isHidden()
+    win.use_preset("development", "c41-standard")
+    assert not btn.isHidden() and btn.text() == f"Use {win.library.get('e6-standard').name} instead"
+    btn.click()
+    assert dev() == "e6-standard" and btn.isHidden()
+
+
+def test_an_unreadable_photo_is_tried_again_when_the_window_is_back(win, photo, qtbot):  # noqa: F811
+    win.show()
+    good = photo.read_bytes()
+    photo.write_bytes(b"nothing")
+    win.open_image(str(photo))
+    qtbot.waitUntil(lambda: win.preview.canvas.message.startswith(UNREADABLE), timeout=30000)
+    photo.write_bytes(good)
+    win.isActiveWindow = lambda: True
+    win.changeEvent(QEvent(QEvent.Type.ActivationChange))
+    qtbot.waitUntil(lambda: win.preview.canvas.after is not None and win.renderer.idle, timeout=30000)
+    assert not win.preview.canvas.message
 
 
 def test_folds_say_that_something_in_them_is_in_use_and_open_for_a_problem(win, qtbot):  # noqa: F811

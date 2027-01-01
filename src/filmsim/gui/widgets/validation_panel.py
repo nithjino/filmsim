@@ -32,6 +32,7 @@ class ValidationPanel(QWidget):
         self.summary = QLabel()
         lay.addWidget(self.summary)
         self.tree = QTreeWidget()
+        self.tree.setAccessibleName("Problems")
         self.tree.setColumnCount(5)
         self.tree.setHeaderLabels(["", "part", "preset", "field", "message"])
         self.tree.setRootIsDecorated(False)

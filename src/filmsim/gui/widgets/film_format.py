@@ -51,6 +51,7 @@ class FilmFormatEditor(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         top = QFormLayout()
         self.preset = QComboBox()
+        self.preset.setAccessibleName("Film format")
         self.preset.addItems([*(f"{k}  ({w:g} × {h:g} mm)" for k, (w, h) in FILM_FORMATS.items()), CUSTOM])
         self.preset.setToolTip("Common camera formats (image area), pick one to set the label and frame size")
         self.preset.activated.connect(self._picked)

@@ -74,6 +74,7 @@ class SpectralCurveEditor(QWidget):
         self.prov.setStyleSheet(theme.QUIET)
         head.addWidget(self.prov)
         self.model_combo = QComboBox()
+        self.model_combo.setAccessibleName("How the curve is described")
         self.model_combo.addItems(MODELS)
         self.model_combo.currentTextChanged.connect(self._model_changed)
         head.addWidget(self.model_combo)
@@ -100,6 +101,7 @@ class SpectralCurveEditor(QWidget):
         bl = QVBoxLayout(bands)
         bl.setContentsMargins(0, 0, 0, 0)
         self.band_table = QTableWidget(0, 3)
+        self.band_table.setAccessibleName("Bands")
         self.band_table.setHorizontalHeaderLabels(["peak nm", "FWHM nm", "gain"])
         self.band_table.verticalHeader().setVisible(False)
         self.band_table.setMaximumHeight(120)
@@ -201,6 +203,7 @@ class SpectralCurveEditor(QWidget):
                     w = PreciseSpinBox()
                     w.setRange(m.hard_min if m.hard_min is not None else 0.0, m.hard_max if m.hard_max is not None else 1e6)
                     w.setSingleStep(m.step or 0.01)
+                    w.setAccessibleName(tbl.horizontalHeaderItem(j).text())
                     w.setToolTip(f"{m.description} Range {m.hard_min:g}–{m.hard_max:g}"
                                  + (f" {m.unit}" if m.unit else "") + ".")
                     w.setKeyboardTracking(False)

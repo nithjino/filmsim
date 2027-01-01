@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -312,9 +313,10 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     assert not b.apply_box.isEnabled()
     b.add(names(photos)[:2])
     b.add(names(photos)[1:])  # no duplicates
-    assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3 and b.counts.text() == "3 photos"
+    assert column(b, 0) == ["a.tif", "b.tif", "c.tif"] and column(b, 1) == ["none yet"] * 3 and b.counts.text() == "3 photos, reading 3 thumbnails"
     picture = lambda i: b.list.topLevelItem(i).icon(0).pixmap(72, 48).toImage().pixelColor(36, 24).alpha()  # noqa: E731
     qtbot.waitUntil(lambda: all(picture(i) for i in range(3)), timeout=10000)
+    assert b.counts.text() == "3 photos"
     b.preset.setCurrentIndex(b.preset.findData(BW))
     b.apply_btn.click()
     assert column(b, 1) == ["not adjusted"] * 3 and column(b, 2) == ["done"] * 3
@@ -331,8 +333,14 @@ def test_window_applies_and_exports(b, photos, tmp_path, qtbot):
     texts = []
     b.signals.step.connect(lambda *_: texts.append(b.status.text()))
     assert not b.apply_box.isEnabled() and b.cancel_btn.isVisibleTo(b)
+    (photos / "late").mkdir()
+    shutil.copy(photos / "a.tif", photos / "late" / "d.tif")
+    b.add([photos / "late" / "d.tif"])
+    assert column(b, 2)[3] == "Not in this export"
+    b.list.topLevelItem(3).setSelected(True)
     qtbot.waitUntil(lambda: b.token is None, timeout=60000)
     assert any(t.startswith("Exporting image ") and t.endswith(" left") for t in texts)
+    b._remove()
     assert "3 done" in b.status.text() and b.export_box.isEnabled() and b.counts.text() == "3 photos, 1 adjusted, 3 done"
     means = [np.asarray(Image.open(p)).mean() for p in sorted((tmp_path / "out").iterdir())]
     assert means[1] > means[0] + 40 and abs(means[2] - means[0]) < 5

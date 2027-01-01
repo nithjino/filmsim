@@ -38,6 +38,10 @@ class InputPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(section_label("Film process"))
         lay.addWidget(RefCombo(doc, "session", ("film", "development"), "development", "Development"))
+        self.own_btn = QPushButton()
+        self.own_btn.setToolTip("The development in use is not one of this film's own")
+        self.own_btn.clicked.connect(lambda: doc.use_preset(("film", "development"), self._own_development()))
+        lay.addWidget(self.own_btn)
         lay.addWidget(RefCombo(doc, "session", ("output",), "output", "Output"))
         lay.addSpacing(8)
         lay.addWidget(section_label("Exposure and tone"))
@@ -86,8 +90,18 @@ class InputPanel(QWidget):
         self.wb.gains, self.wb.light = (1.0, 1.0, 1.0), None
         self.lens.focal = self.lens.sensor = self.lens.form.editors["focal_length_mm"].suggested = None
 
+    def _own_development(self) -> str | None:
+        """The one the film is usually given, None if the present one is among its own.  Crossing them stays possible."""
+        film = self.doc.sres.session.data.get("film") or {}
+        own = self.doc.developments_of(film.get("stock"))
+        return own[0] if own and film.get("development") not in own else None
+
     def refresh(self) -> None:
         refresh_tree(self)
+        own = self._own_development()
+        self.own_btn.setVisible(own is not None)
+        if own is not None:
+            self.own_btn.setText(f"Use {self.doc.library.get(own).name} instead")
 
 
 class ExposurePickers:
@@ -310,6 +324,7 @@ class WhiteBalanceEditor(QWidget):
         self.pick_btn.setToolTip("Click something in the picture that should be grey, pressing Escape or right clicking to cancel")
         row.addWidget(self.pick_btn)
         self.sources = QComboBox()
+        self.sources.setAccessibleName("Light source")
         self.sources.setToolTip("Set the temperature and tint of a light source")
         self.sources.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.sources.setMinimumContentsLength(12)

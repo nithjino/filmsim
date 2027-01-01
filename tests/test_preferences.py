@@ -70,6 +70,7 @@ def test_threads_are_limited(config, monkeypatch):
     assert parallel.workers() == 8
 
 
+@pytest.mark.skipif(not parallel._numba_allows_threads(), reason="without OpenMP work isn't shared out, see docs/install.md")
 def test_a_render_keeps_to_the_limit(config, monkeypatch):
     monkeypatch.setattr(parallel, "SMALL", 1)
     monkeypatch.setattr(parallel, "MAX_WORKERS", 4)

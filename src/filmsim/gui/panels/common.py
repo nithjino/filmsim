@@ -76,6 +76,7 @@ class RefCombo(QWidget):
         lab.setWordWrap(True)
         lay.addWidget(lab)
         self.combo = narrow(QComboBox())
+        self.combo.setAccessibleName(lab.text())
         self.combo.currentIndexChanged.connect(self._changed)
         self.combo.activated.connect(self._activated)  # also sent when the same entry is picked again
         self._just_chosen: str | None = None

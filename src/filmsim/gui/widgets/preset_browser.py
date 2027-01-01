@@ -1,6 +1,6 @@
 """Preset browser: a search over all presets, tabs per type, what is known of the chosen one, and file actions in a right-click menu.
 
-Films can carry a small picture each: the open photo on that film, see ``film_pictures.py``.
+A click on a heading closes its group.  Films can carry a small picture each: the open photo on that film, see ``film_pictures.py``.
 
 Built-ins are read-only; a user preset that shadows a
 built-in id carries a warning.  New / Duplicate / Derive / Import write a
@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 from ...presets import jsonio, paths, sidecar
 from ...presets.groups import group_of, grouped, inherited, is_paper
 from ...presets.library import PresetEntry, entry_from_data, load_file, new_entry, write_atomic
-from ...presets.tags import SECTIONS, clean, tags_of
+from ...presets.tags import SECTIONS, clean, processes_of, tags_of
 from ...presets.templates import derived_preset, new_preset
 from ...schema.models import PRESET_ID_PATTERN, TYPE_DIRS
 from .. import theme
@@ -52,7 +52,7 @@ from .tag_filter import TagFilter, TagMenu
 
 PAPER = "paper"  # a tab of its own: stocks that are printed on, not exposed in a camera
 TABS = (("stock", "Film"), ("development", "Development"), ("output", "Output"), (PAPER, "Paper"), ("session", "Sessions"))
-PID, SPEED, PROCESS, USED = (Qt.ItemDataRole.UserRole + i for i in range(4))  # what a row holds besides its text
+PID, SPEED, PROCESS, USED, CLOSED = (Qt.ItemDataRole.UserRole + i for i in range(5))  # what a row holds besides its text; CLOSED is for headings
 PICTURE = QSize(72, 48)
 
 
@@ -98,12 +98,22 @@ def speed(lib, e: PresetEntry) -> str:
     return f"ISO {iso:g}" if isinstance(iso, (int, float)) else ""
 
 
+class PresetList(EnterList):
+    fold = Signal(object, bool)  # a row, close its group or open it: the arrow keys, as in a tree
+
+    def keyPressEvent(self, ev) -> None:  # noqa: N802
+        if ev.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right) and self.currentItem() is not None:
+            self.fold.emit(self.currentItem(), ev.key() == Qt.Key.Key_Left)
+        else:
+            super().keyPressEvent(ev)
+
+
 class Rows(QStyledItemDelegate):
-    """A check mark for what is in use, the film's picture, the name, and the speed at the right."""
+    """An arrow for a heading.  A check mark for what is in use, the film's picture, the name, and the speed at the right."""
 
     def __init__(self, view: QListWidget, pictures: dict[str, QImage] | None = None):
         super().__init__(view)
-        self.pictures = pictures  # by preset id, None while the rows have none
+        self.pictures = pictures  # by preset id, None while the rows have none.  The picture is None where the film can't be rendered
 
     def sizeHint(self, option, index):  # noqa: N802
         """Given here, because Qt's own rows are almost twice as high on Windows 11."""
@@ -126,7 +136,15 @@ class Rows(QStyledItemDelegate):
         if speed := index.data(SPEED):
             p.drawText(r, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, speed)
             r.setRight(r.right() - p.fontMetrics().horizontalAdvance(speed) - 8)
-        if pid is not None:
+        if pid is None:
+            if (closed := index.data(CLOSED)) is not None:
+                x, y = r.left() + 7.0, r.center().y() + 1.0
+                p.setPen(QPen(quiet, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                p.drawPolyline([QPointF(x - 2, y - 4), QPointF(x + 2, y), QPointF(x - 2, y + 4)] if closed
+                               else [QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)])
+                p.setPen(quiet)
+            r.setLeft(r.left() + 18)  # in line with the names
+        else:
             if index.data(USED):
                 x, y = r.left() + 2.0, r.center().y() + 1.0
                 p.setPen(QPen(pal.accent().color(), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
@@ -137,6 +155,11 @@ class Rows(QStyledItemDelegate):
                 pic = self.pictures.get(pid)
                 if pic is None:
                     p.fillRect(place, pal.alternateBase())
+                    if pid in self.pictures:
+                        p.setFont(opt.font)
+                        p.setPen(quiet)
+                        p.drawText(place, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, "No preview")
+                        p.setFont(font)
                 else:
                     size = pic.size().scaled(PICTURE, Qt.AspectRatioMode.KeepAspectRatio)
                     p.drawImage(QRectF(place.x() + (place.width() - size.width()) / 2, place.y() + (place.height() - size.height()) / 2,
@@ -168,23 +191,30 @@ class PresetBrowser(QWidget):
         lay.setContentsMargins(6, 2, 2, 2)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search presets")
+        self.search.setAccessibleName("Search presets")
         self.search.setClearButtonEnabled(True)
         self.search.setToolTip("Searches all tabs by name, id, group and developer")
         self.search.textChanged.connect(self._searched)
         lay.addWidget(self.search)
         self.tabs = QTabWidget()
         self.lists: dict[str, QListWidget] = {}
-        self.pictures: dict[str, QImage] = {}  # of the films, for the open photo
+        self.pictures: dict[str, QImage | None] = {}  # of the films, for the open photo
+        self.closed: set[str] = set()  # groups, as "tab/heading"
+        self._used: dict[str, str | None] = {}  # by tab, what is in use there
         self._has_photo = False
         self._look = QTimer(self)
         self._look.setSingleShot(True)
         self._look.setInterval(150)  # not for every film that is scrolled past
         self._look.timeout.connect(self.looked)
         for t, title in TABS:
-            lw = EnterList()
+            lw = PresetList()
+            lw.setAccessibleName(title)
             lw.setItemDelegate(Rows(lw))
             lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # long names are cut off, and whole in the tooltip
             lw.itemActivated.connect(lambda item, tt=t: self._use(item, tt))  # a double click or Enter
+            # later: the list is filled again, and Qt is still busy with the click
+            lw.itemClicked.connect(lambda it, tt=t: it.data(PID) is None and QTimer.singleShot(0, self, lambda name=it.text(): self._fold(tt, name)))
+            lw.fold.connect(lambda it, close, tt=t: self._fold(tt, self._heading_of(it), close))
             lw.currentItemChanged.connect(lambda *_: self._show_details())
             lw.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             lw.customContextMenuRequested.connect(lambda pos, w=lw: self._show_menu(w, pos))
@@ -256,11 +286,7 @@ class PresetBrowser(QWidget):
 
     def _chosen(self) -> PresetEntry | None:
         """The selected preset of this tab, or else the one in use."""
-        e = self.current_entry()
-        if e is None:
-            lw = self.lists[self.current_tab()]
-            e = next((self.lib.get(it.data(PID)) for it in map(lw.item, range(lw.count())) if it.data(USED)), None)
-        return e
+        return self.current_entry() or self.lib.get(self._used.get(self.current_tab()))
 
     def _show_details(self) -> None:
         e, tab = self._chosen(), self.current_tab()
@@ -291,7 +317,7 @@ class PresetBrowser(QWidget):
         self._has_photo = there
         self._show_pictures()
 
-    def set_picture(self, preset_id: str, pic: QImage) -> None:
+    def set_picture(self, preset_id: str, pic: QImage | None) -> None:
         self.pictures[preset_id] = pic
         self.lists["stock"].viewport().update()
 
@@ -370,6 +396,30 @@ class PresetBrowser(QWidget):
         text = " ".join([e.id, e.name, heading, *devs]).lower()
         return all(w in text for w in self.search.text().lower().split())
 
+    def _filtered(self, tab: str) -> bool:
+        """Then only matches are listed, all of them: groups can't be closed."""
+        return bool(self.search.text().strip() or (tab == "stock" and self.tags.chosen))
+
+    def _heading_of(self, item: QListWidgetItem) -> str:
+        lw = item.listWidget()
+        return next(it.text() for it in map(lw.item, range(lw.row(item), -1, -1)) if it.data(PID) is None)
+
+    def _fold(self, tab: str, heading: str, close: bool | None = None) -> None:
+        """Close or open a group, without ``close`` the other way round."""
+        key = f"{tab}/{heading}"
+        if self._filtered(tab) or close == (key in self.closed):
+            return
+        self.closed ^= {key}
+        self.refresh()
+        lw = self.lists[tab]
+        lw.setCurrentItem(next(it for it in map(lw.item, range(lw.count())) if it.data(PID) is None and it.text() == heading))
+
+    def _fold_all(self, tab: str, close: bool) -> None:
+        lw = self.lists[tab]
+        keys = {f"{tab}/{it.text()}" for it in map(lw.item, range(lw.count())) if it.data(PID) is None}
+        self.closed = self.closed | keys if close else self.closed - keys
+        self.refresh()
+
     def refresh(self) -> None:
         used = self.in_use()
         for t, lw in self.lists.items():
@@ -388,18 +438,28 @@ class PresetBrowser(QWidget):
             entries = [e for e in self.lib.by_type("stock" if t == PAPER else t) if self.tab_of(e) == t]
             tags = {e.id: tags_of(self.lib, e.id) for e in entries} if t == "stock" else {}
             if t == "stock":
-                self.tags.set_films(tags.values())
-                entries = [e for e in entries if self.tags.matches(tags[e.id])]
+                offered = {e.id: [*tags[e.id], *processes_of(self.lib, e.id)] for e in entries}
+                self.tags.set_films(offered.values())
+                entries = [e for e in entries if self.tags.matches(offered[e.id])]
+            filtered, here = self._filtered(t), []
             for heading, members in grouped(self.lib, entries):
                 if members := [e for e in members if self._matches(e, heading, devs_of(e))]:
-                    rows += [heading, *members]
-            if not rows and (self.search.text().strip() or (t == "stock" and self.tags.chosen)):
+                    here += [e.id for e in members if e.id in used]
+                    rows += [heading, *([] if f"{t}/{heading}" in self.closed and not filtered else members)]
+            self._used[t] = here[0] if here else None
+            if not rows and filtered:
                 rows = ["No matches"]
             for e in rows:
                 if isinstance(e, str):
                     it = QListWidgetItem(e)
                     it.setFlags(Qt.ItemFlag.ItemIsEnabled)  # can't be selected
-                    if t == "stock" and len(rows) > 1:
+                    closed = f"{t}/{e}" in self.closed
+                    if not filtered:
+                        it.setData(CLOSED, closed)
+                        it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{e}, {'closed' if closed else 'open'}")
+                    if closed and not filtered:
+                        it.setData(SPEED, "In use" if any(group_of(self.lib, self.lib.get(i)) == e for i in here) else "")
+                    elif t == "stock" and len(rows) > 1:
                         it.setData(SPEED, "ISO")
                     lw.addItem(it)
                     continue
@@ -441,6 +501,8 @@ class PresetBrowser(QWidget):
             self.search.clear()  # it may be hiding the preset
             if tab == "stock":
                 self.tags.clear()
+            if e is not None:
+                self._fold(tab, group_of(self.lib, e), close=False)
         for i in range(lw.count()):
             if lw.item(i).data(PID) == preset_id:
                 lw.setCurrentRow(i)
@@ -467,6 +529,9 @@ class PresetBrowser(QWidget):
             m.addAction("Export…", self.export)
             m.addAction("Reveal in file manager", self.reveal)
             m.addSeparator()
+        for text, close in (("Close all groups", True), ("Open all groups", False)):
+            m.addAction(text, lambda close=close: self._fold_all(tab, close)).setEnabled(not self._filtered(tab))
+        m.addSeparator()
         m.addAction("New", self.new)
         m.addAction("Import…", self.import_)
         m.setToolTipsVisible(True)

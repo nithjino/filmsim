@@ -102,6 +102,7 @@ class PerformancePage(QWidget):
 def size_box() -> QComboBox:
     """For the size of exported pictures, set to the preferences' choice."""
     box = QComboBox()
+    box.setAccessibleName("Size")
     for n in settings.SIZE_CHOICES:
         box.addItem("1x" if n == 1 else f"{n}x", n)
     box.setToolTip("2x, preferred with Monte Carlo for best grain rendering, will take longer")
@@ -112,6 +113,7 @@ def size_box() -> QComboBox:
 def grain_box() -> QComboBox:
     """For the grain of exported pictures, set to the preferences' choice."""
     box = QComboBox()
+    box.setAccessibleName("Grain")
     for g in settings.GRAIN_CHOICES:
         box.addItem("As set for each image" if g == "image" else f"Always {CHOICE_LABELS[g]}", g)
     box.setCurrentIndex(box.findData(settings.export().grain))
@@ -123,6 +125,7 @@ class ExportPage(QWidget):
         super().__init__()
         form = QFormLayout(self)
         self.format = QComboBox()
+        self.format.setAccessibleName("Format")
         for ext, name in (("jpg", "JPEG"), ("png", "PNG"), ("tif", "TIFF 16-bit")):
             self.format.addItem(name, ext)
         form.addRow("Format", self.format)
@@ -130,6 +133,7 @@ class ExportPage(QWidget):
         form.addRow("Size", self.size)
         self.folder = QLineEdit()
         self.folder.setPlaceholderText("Beside the image")
+        self.folder.setAccessibleName("Folder")
         self.folder.setClearButtonEnabled(True)
         browse = QPushButton("Browse…")
         browse.setAutoDefault(False)

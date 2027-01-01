@@ -10,13 +10,27 @@ import numpy as np
 import pytest
 import tifffile
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
-from PySide6.QtGui import QAction, QDropEvent, QImage
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtGui import QAccessible, QAction, QDropEvent, QImage
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractItemView,
+    QAbstractSpinBox,
+    QComboBox,
+    QFileDialog,
+    QHeaderView,
+    QLineEdit,
+    QMessageBox,
+    QProgressBar,
+    QSlider,
+    QTabBar,
+    QWidget,
+)
 
 from filmsim import batch, settings
 from filmsim.gui.main_window import TAB_DEV, TAB_INPUT, TAB_STOCK, MainWindow
 from filmsim.gui.widgets import image_strip
 from filmsim.gui.widgets.form import FieldEditor, field_label
+from filmsim.gui.widgets.preset_browser import PID, SPEED
 from filmsim.presets import sidecar
 from filmsim.presets.library import Library, load_file, new_entry
 from filmsim.presets.paths import Ident
@@ -293,11 +307,71 @@ def test_search_filters_every_tab(w):
     assert not b.search.text() and b.current_entry().id == "gold-200-style" and rows(b.lists["stock"]) == everything
 
 
+def test_groups_close_and_open(w, qtbot):
+    b, lw = w.browser, w.browser.lists["stock"]
+    w.show()
+    w.use_preset("stock", "gold-200-style")
+    head = lambda name: next(it for it in map(lw.item, range(lw.count())) if it.text() == name and it.data(PID) is None)  # noqa: E731
+    everything = rows(lw)
+    lw.scrollToItem(head("Kodak"))
+    spot = lw.visualItemRect(head("Kodak")).center()
+    qtbot.mouseClick(lw.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+    qtbot.waitUntil(lambda: "gold-200-style" not in rows(lw), timeout=2000)
+    assert "Kodak" in rows(lw) and len(rows(lw)) > 20 and head("Kodak").data(SPEED) == "In use"
+    assert b.name_label.text() == w.library.get("gold-200-style").name  # still the one in use
+    b.search.setText("gold")
+    assert "gold-200-style" in rows(lw)  # a search looks everywhere
+    b.search.clear()
+    w._save_layout()
+    b.closed = set()
+    w._restore_layout()
+    assert "gold-200-style" not in rows(lw)
+    lw.setCurrentItem(head("Kodak"))
+    qtbot.keyClick(lw, Qt.Key.Key_Right)
+    assert rows(lw) == everything
+    b._fold_all("stock", True)
+    assert all(lw.item(i).data(PID) is None for i in range(lw.count()))
+    b.select("stock", "gold-200-style")
+    assert b.current_entry().id == "gold-200-style" and "portra-400-style" in rows(lw) and "velvia-100-style" not in rows(lw)
+
+
+def test_films_can_be_chosen_by_process(w):
+    b, lw = w.browser, w.browser.lists["stock"]
+    b.tags._fill()
+    found = [a.data() or a.text() for a in b.tags.menu.actions()]
+    assert found[1:7] == ["Process", "C-41", "E-6", "ECN-2", "K-14", "Instant"]
+    b.tags.set_tag("E-6", True)
+    assert "velvia-100-style" in rows(lw) and "portra-400-style" not in rows(lw)
+    b.tags.clear()
+    b.select("stock", "gold-200-style")
+    marks = next(a.menu() for a in b.menu(lw.currentItem()).actions() if a.menu())
+    assert "E-6" not in [a.data() for a in marks.actions()]  # no tag to give a film
+
+
+def test_a_photo_does_not_need_a_wider_window(w, tmp_path, qtbot):
+    w.show()
+    p = tmp_path / f"{'a long name ' * 15}.tif"
+    tifffile.imwrite(p, np.full((400, 600, 3), 9000, np.uint16), photometric="rgb")
+    w.open_image(str(p))
+    qtbot.waitUntil(lambda: w.renderer.idle, timeout=30000)
+    assert w.minimumSizeHint().width() < 1050
+
+
+def test_every_control_has_a_name_for_a_screen_reader(w):
+    kinds = QAbstractButton, QComboBox, QAbstractSpinBox, QSlider, QLineEdit, QAbstractItemView, QProgressBar
+    inside = QAbstractSpinBox, QComboBox, QTabBar, QAbstractItemView, QLineEdit  # parts of another control
+    nameless = [f"{type(x.parent()).__name__} > {type(x).__name__} {x.toolTip()}" for x in w.findChildren(QWidget)
+                if isinstance(x, kinds) and not isinstance(x, QHeaderView) and not isinstance(x.parent(), inside) and not isinstance(x.parent().parent(), QComboBox)
+                and not x.isHidden() and not (x.accessibleName() if isinstance(x, QComboBox) else  # Qt gives its value otherwise
+                                              QAccessible.queryAccessibleInterface(x).text(QAccessible.Text.Name))]
+    assert not nameless
+
+
 def test_right_click_menu(w):
     b = w.browser
     texts = lambda m: {a.text(): a.isEnabled() for a in m.actions() if a.text()}  # noqa: E731
     lw = b.lists["stock"]
-    assert list(texts(b.menu(lw.item(0)))) == ["New", "Import…"]  # a heading
+    assert list(texts(b.menu(lw.item(0)))) == ["Close all groups", "Open all groups", "New", "Import…"]  # a heading
     b.select("stock", "gold-200-style")
     m = b.menu(lw.currentItem())
     t = texts(m)

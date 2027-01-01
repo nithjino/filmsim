@@ -31,6 +31,7 @@ class VariationRow(QWidget):
         lay.addWidget(self.on)
         row.addWidget(QLabel("Seed"))
         self.seed = IntSpinBox()
+        self.seed.setAccessibleName("Variation seed")
         self.seed.setRange(0, MAX_SEED)
         self.seed.setMinimumWidth(110)
         self.seed.setKeyboardTracking(False)

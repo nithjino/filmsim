@@ -430,3 +430,21 @@ def test_saving_waits_for_whatever_is_reading_the_file(tmp_path):
     write_atomic(f, "new")
     t.join()
     assert f.read_text(encoding="utf-8") == "new" and [p.name for p in tmp_path.iterdir()] == ["a.tif.rdv"]
+
+
+def test_a_film_that_does_not_exist_is_a_problem_to_repair(w, photos, qtbot):
+    """Named by a settings file edited by hand."""
+    image, side = photos / "a.tif", photos / "a.tif.rdv"
+    w.open_image(str(image))
+    w.open_image(str(photos / "b.tif"))
+    d = read(side)
+    d["film"]["stock"], d["presets"]["stock"] = "no-such-film", None
+    side.write_text(json.dumps(d), encoding="utf-8")
+    assert w.open_image(str(image))
+    assert any("no-such-film" in i.message for i in w.doc.sres.issues if i.is_error)
+    w.doc.set_session_value(EXPOSURE, 1.0)  # an edit looks for the missing copies
+    assert w.save_sidecar() and read(side)["film"]["stock"] == "no-such-film"
+    w.use_preset("stock", "gold-200-style")
+    assert w.doc.sres.ok and read(photos / "b.tif.rdv")["film"]["stock"] != "gold-200-style"
+    w.doc.set_session_value(("film", "stock"), "nor-this-one")  # by a script: the window offers only what there is
+    assert not w.doc.sres.ok

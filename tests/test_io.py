@@ -46,6 +46,13 @@ def test_missing_and_unsupported(tmp_path):
         load_image(tmp_path / "x.xyz")
 
 
+@pytest.mark.parametrize("name", ["x.tif", "x.png", "x.jpg", "x.raf"])
+def test_a_damaged_file_says_so(tmp_path, name):
+    (tmp_path / name).write_bytes(b"nothing")
+    with pytest.raises(ImageLoadError):
+        load_image(tmp_path / name)
+
+
 def test_save_image_formats(tmp_path):
     import numpy as np
     import pytest

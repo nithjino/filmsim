@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from filmsim import settings
 from filmsim.gui import theme
 from filmsim.gui.main_window import MainWindow
+from filmsim.gui.widgets.curve_editor import make_plot
 
 
 @pytest.fixture
@@ -30,6 +31,14 @@ def asked(monkeypatch):
     yield out
     app.setStyleSheet("")
     app.setPalette(before)
+
+
+@pytest.fixture
+def old_colours(qapp):
+    before = qapp.palette()
+    yield
+    qapp.setStyleSheet("")
+    qapp.setPalette(before)
 
 
 @pytest.fixture
@@ -90,6 +99,26 @@ def test_a_file_that_cannot_be_saved_is_reported(asked, window):
     p.write_text("{oops", encoding="utf-8")
     w.set_theme("dark")
     assert asked == [Qt.ColorScheme.Dark] and "Could not save" in w.statusBar().currentMessage()
+
+
+def test_follow_system_follows_the_system(old_colours):
+    theme.start()
+    hints = QGuiApplication.styleHints()
+    try:
+        for scheme, colours in ((Qt.ColorScheme.Light, theme.LIGHT), (Qt.ColorScheme.Dark, theme.DARK)):
+            hints.colorSchemeChanged.emit(scheme)  # as Qt does when the system changes
+            assert QGuiApplication.palette().window().color().name() == colours["panel"]
+    finally:
+        hints.colorSchemeChanged.disconnect(theme.paint)
+
+
+def test_the_numbers_of_a_curve_follow_the_theme(old_colours, qtbot):
+    theme.paint(Qt.ColorScheme.Dark)
+    plot, _ = make_plot()
+    qtbot.addWidget(plot)
+    plot.show()
+    theme.paint(Qt.ColorScheme.Light)
+    qtbot.waitUntil(lambda: plot.getAxis("bottom").textPen().color().name() == theme.LIGHT["quiet"], timeout=2000)
 
 
 def test_the_window_follows_new_colours(window, qtbot):

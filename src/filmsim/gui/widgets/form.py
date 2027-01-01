@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
@@ -292,10 +293,15 @@ class FieldEditor(QWidget):
         if self.optional and self.annotation is not str:
             self.enable = QCheckBox()
             self.enable.setToolTip("Set a value (unchecked = null)")
+            self.enable.setAccessibleName(f"Set {self.name.text()}")
             self.enable.toggled.connect(self._toggle_enabled)
             lay.addWidget(self.enable)
         self.editor = self._make_editor()
         lay.addWidget(self.editor, 1)
+        said = f"{self.name.text()}, {self.meta.unit}" if self.meta.unit else self.name.text()  # by a screen reader
+        for w in (self.editor, *self.editor.findChildren(QWidget)):
+            if w is self.editor or isinstance(w, (QAbstractSpinBox, QSlider)):
+                w.setAccessibleName(said)
         if self.meta.unit:
             u = QLabel(self.meta.unit)
             u.setMinimumWidth(24)
@@ -306,6 +312,7 @@ class FieldEditor(QWidget):
         self.reset_btn = QToolButton()
         self.reset_btn.setText("↺")
         self.reset_btn.setToolTip("Reset to parent value")
+        self.reset_btn.setAccessibleName(f"Reset {self.name.text()}")
         self.reset_btn.setAutoRaise(True)
         self.reset_btn.clicked.connect(self._reset)
         sp = self.reset_btn.sizePolicy()

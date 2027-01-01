@@ -1,4 +1,4 @@
-"""Choosing tags: a menu that stays open while tags are ticked, and the filter above the film list."""
+"""Choosing tags: a menu that stays open while tags are ticked, and the filter above the film list, which has the processes too."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ class TagFilter(QWidget):
         lay.setContentsMargins(2, 2, 2, 2)
         self.button = QToolButton()
         self.button.setText("Tags")
-        self.button.setToolTip("Show only films with all of the ticked tags")
+        self.button.setToolTip("Show only films with everything that is ticked")
         self.button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menu = TagMenu(self.button)
         self.menu.aboutToShow.connect(self._fill)

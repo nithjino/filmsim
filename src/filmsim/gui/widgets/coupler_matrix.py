@@ -73,6 +73,7 @@ class CouplerMatrix(QWidget):
         info.setStyleSheet(theme.QUIET)
         lay.addWidget(info)
         self.table = QTableWidget()
+        self.table.setAccessibleName("Couplers")
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.cellClicked.connect(self._clicked)
         lay.addWidget(self.table)

@@ -37,6 +37,7 @@ class PopulationTable(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.table = QTableWidget(0, len(HEADERS))
+        self.table.setAccessibleName("Crystal populations")
         self.table.setHorizontalHeaderLabels(HEADERS)
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -98,6 +99,7 @@ class PopulationTable(QWidget):
                 if w is None or getattr(w, "_path", None) != path:
                     m = field_meta(Population, key)
                     w = IntSpinBox() if integer else PreciseSpinBox()
+                    w.setAccessibleName(HEADERS[c])
                     lo = m.hard_min if m.hard_min is not None else 0
                     if m.exclusive_min:
                         lo += (m.step or 0.001) / 100

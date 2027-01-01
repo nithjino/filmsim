@@ -41,6 +41,7 @@ class ExportWindow(QDialog):
         self.label.setWordWrap(True)
         self.doing = QLabel()
         self.bar = QProgressBar()
+        self.bar.setAccessibleName("Export progress")
         self.bar.setRange(0, 1000)
         self.waiting = QLabel()
         self.failed = QLabel()

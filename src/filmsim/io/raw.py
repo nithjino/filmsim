@@ -438,16 +438,18 @@ def _clip_mask(photosites: np.ndarray, flip: int, h: int, w: int) -> np.ndarray:
 
 
 def _open_raster(p: Path) -> Source:
-    ext = p.suffix.lower()
-    if ext in (".tif", ".tiff"):
-        import tifffile
+    try:
+        if p.suffix.lower() in (".tif", ".tiff"):
+            import tifffile
 
-        arr = tifffile.imread(str(p))
-    else:
-        from PIL import Image
+            arr = tifffile.imread(str(p))
+        else:
+            from PIL import Image
 
-        with Image.open(p) as im:
-            arr = np.asarray(im.convert("RGB"))
+            with Image.open(p) as im:
+                arr = np.asarray(im.convert("RGB"))
+    except Exception as e:  # noqa: BLE001 - a damaged file can go wrong in many ways
+        raise ImageLoadError(str(e) or type(e).__name__) from e
     if arr.ndim == 2:
         arr = np.stack([arr] * 3, axis=-1)
     arr = arr[..., :3]

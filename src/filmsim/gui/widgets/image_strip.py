@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QSizePolicy,
     QStackedLayout,
     QWidget,
 )
@@ -168,8 +169,11 @@ class ImageStrip(QWidget):
         self.hint = QLabel("Open an image (Ctrl+O) or a folder (Ctrl+Shift+O), or drop one on the window")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setStyleSheet(theme.QUIET)
+        self.hint.setWordWrap(True)
+        self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)  # one long line would widen the window
         self.stack.addWidget(self.hint)
         self.list = EnterList()
+        self.list.setAccessibleName("Images")
         self.list.setViewMode(QListWidget.ViewMode.IconMode)
         self.list.setFlow(QListWidget.Flow.LeftToRight)
         self.list.setWrapping(False)

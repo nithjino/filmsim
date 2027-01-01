@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -73,10 +73,27 @@ class EditViewBox(pg.ViewBox):
         return float(px[0]), float(px[1])
 
 
+class Plot(pg.PlotWidget):
+    """The numbers and names of the axes have the colour of the other quiet text, in both themes."""
+
+    def __init__(self, view: pg.ViewBox):
+        super().__init__(viewBox=view)
+        self._colour_text()
+
+    def changeEvent(self, ev) -> None:  # noqa: N802
+        super().changeEvent(ev)
+        if ev.type() == QEvent.Type.PaletteChange and self.plotItem is not None:  # not while it is being made
+            self._colour_text()
+
+    def _colour_text(self) -> None:
+        for side in ("left", "bottom"):
+            self.getAxis(side).setTextPen(self.palette().placeholderText().color())
+
+
 def make_plot(height: int = 160, editing: bool = True) -> tuple[pg.PlotWidget, EditViewBox]:
     vb = EditViewBox()
     vb.editing = editing
-    pw = pg.PlotWidget(viewBox=vb)
+    pw = Plot(vb)
     pw.setMinimumHeight(height)
     pw.setMaximumHeight(int(height * 1.6))
     pw.showGrid(x=True, y=True, alpha=0.2)
@@ -131,6 +148,7 @@ class PointsEditor(QWidget):
         row.addWidget(self.reset_btn)
         lay.addLayout(row)
         self.table = QTableWidget(0, 2)
+        self.table.setAccessibleName("Points of the curve")
         self.table.setHorizontalHeaderLabels([x_label, y_label])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)

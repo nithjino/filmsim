@@ -125,7 +125,10 @@ def sync(data: dict, lib: Library) -> None:
         if isinstance(have, dict) and have.get("id") == ref:
             continue
         e = lib.get(ref)
-        presets[kind] = snapshot(lib, ref) if e is not None and e.type == COPY_TYPES[kind] else None
+        there = e is not None and e.type == COPY_TYPES[kind]
+        if not there and presets.get(kind, ...) is None:
+            continue  # looked for already; validation reports it
+        presets[kind] = snapshot(lib, ref) if there else None
         if kind in PARTS:
             sync(data, lib)  # the output decides which paper is used
             return

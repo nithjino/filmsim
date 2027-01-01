@@ -103,6 +103,13 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Work on the known limits** (user, 2026-12-31). What stays open is in `docs/limits.md`.
+  - The groups of the preset lists close with a click on their heading or with the left and right arrow keys, and all at once from the right-click menu. All are open at first, and the program remembers the closed ones.
+    A search or a filter lists every match, also those in closed groups. A closed group says "In use" if what is in use is in it.
+  - The film list's *Tags* menu also has the processes that come with a film (`tags.PROCESSES`). They aren't tags, so they don't appear in the menu that gives a film its tags.
+  - If the development isn't one of the film's own, *Basic* shows a button with the film's own. Crossing film and development stays possible, so nothing changes by itself.
+  - An unreadable photo is tried again when the window becomes the active one.
+  - Every control has a name for screen readers, and a test checks that. A field is called by its label and unit, since Qt calls a list by its value otherwise.
 - **Dark look and three modes** (user, 2026-12-31), the second part of `reports/Interface redesign.md`. The look is the sketch called "The usual".
   - *Photo*: presets, picture, histogram above the adjustments, thumbnails. *Shoot*: the former batch window as a page of the main window. *Stock*: the film's layers in a wide panel, without the preset list.
     Each mode keeps its own arrangement of the panels, and the program starts in Photo. Changing modes changes neither the settings nor where edits go.

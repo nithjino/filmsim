@@ -263,17 +263,18 @@ class Document(QObject):
         found = resolve_session(self.library.view([replace(s, data=data)]), s.id)
         return found.resolved if found.ok else None
 
+    def developments_of(self, stock: Any) -> list[str]:
+        """A film's own, the preferred one first."""
+        ids = inherited(self.library, stock, "developers")
+        return [i for i in ids if isinstance(i, str) and (e := self.library.get(i)) is not None and e.type == "development"] if isinstance(ids, list) else []
+
     def _development_for(self, stock: str) -> str | None:
         """The development to change to for a new stock, None = keep the present one.
 
         It stays if the new stock can have it, and if it was chosen by hand: it isn't one of the previous stock's own.
         """
-        def own(preset_id: Any) -> list[str]:
-            ids = inherited(self.library, preset_id, "developers")
-            return [i for i in ids if isinstance(i, str) and (e := self.library.get(i)) is not None and e.type == "development"] if isinstance(ids, list) else []
-
         film = self.sres.session.data.get("film") or {}
-        now, old, new = film.get("development"), own(film.get("stock")), own(stock)
+        now, old, new = film.get("development"), self.developments_of(film.get("stock")), self.developments_of(stock)
         return new[0] if new and now not in new and (now in old or not old) else None
 
     def _format_for(self, stock: str) -> dict | None:

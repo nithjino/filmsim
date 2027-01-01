@@ -166,6 +166,7 @@ class BatchPage(QWidget):
         lay.addLayout(row)
 
         self.list = QTreeWidget()
+        self.list.setAccessibleName("Photos to export")
         self.list.setHeaderLabels(["Image", "Settings", "Result"])
         self.list.setRootIsDecorated(False)
         self.list.setIconSize(THUMB)
@@ -179,6 +180,7 @@ class BatchPage(QWidget):
         self.apply_box = QGroupBox("1. Give every image a preset")
         col = QVBoxLayout(self.apply_box)
         self.preset = narrow(QComboBox())
+        self.preset.setAccessibleName("Preset")
         col.addWidget(self.preset)
         self.replace_settings = QCheckBox("Also replace adjusted images")
         self.replace_settings.setToolTip("Off = images you have adjusted keep their settings.\nOn = their adjustments are lost")
@@ -193,6 +195,7 @@ class BatchPage(QWidget):
         row = QHBoxLayout()
         self.folder = QLineEdit()
         self.folder.setPlaceholderText("Export folder")
+        self.folder.setAccessibleName("Export folder")
         row.addWidget(self.folder, 1)
         b = QPushButton("Browse…")
         b.clicked.connect(self._ask_target)
@@ -200,6 +203,7 @@ class BatchPage(QWidget):
         v.addLayout(row)
         form = QFormLayout()
         self.format = QComboBox()
+        self.format.setAccessibleName("Format")
         for name, ext in FORMATS:
             self.format.addItem(name, ext)
         self.size, self.grain = size_box(), grain_box()
@@ -228,6 +232,7 @@ class BatchPage(QWidget):
         self.thumb_pool = QThreadPool(self)
         self.thumb_pool.setMaxThreadCount(THREADS)
         self.thumb_token = CancelToken()
+        self._unread = 0  # thumbnails
         self.thumb_signals = StripSignals()
         self.thumb_signals.done.connect(self._thumb)
         self.pool = QThreadPool(self)
@@ -268,7 +273,10 @@ class BatchPage(QWidget):
                 it.setData(0, PATH, p)
                 it.setToolTip(0, str(p))
                 it.setIcon(0, QIcon(self._blank))
+                if self.token is not None:
+                    it.setText(2, "Not in this export")  # it has its list already
                 self.list.addTopLevelItem(it)
+                self._unread += 1
                 self.thumb_pool.start(ThumbJob(p, self.thumb_token, self.thumb_signals))
         self.status.setText(HINT if found else "No RAW files in that folder, add other images with “Add images…”")
         self.refresh()
@@ -282,14 +290,18 @@ class BatchPage(QWidget):
             p.drawPixmap((pic.width() - small.width()) // 2, (pic.height() - small.height()) // 2, small)
             p.end()
             it.setIcon(0, QIcon(pic))
+        self._unread -= 1
+        self._count()
 
     def _count(self) -> None:
-        """How many there are, by state and result."""
+        """How many there are, by state and result, and how many thumbnails are missing."""
         found = [(it.data(0, STATE), it.data(0, RESULT)) for it in map(self.list.topLevelItem, range(self.list.topLevelItemCount()))]
         parts = [f"{len(found)} photo{'' if len(found) == 1 else 's'}"]
         for column, names in ((0, {sidecar.ADJUSTED: "adjusted", sidecar.UNREADABLE: "with unreadable settings"}),
                               (1, {batch.DONE: "done", batch.SKIPPED: "skipped", batch.FAILED: "failed"})):
             parts += [f"{n} {text}" for key, text in names.items() if (n := sum(f[column] == key for f in found))]
+        if self._unread:
+            parts.append(f"reading {self._unread} thumbnail{'' if self._unread == 1 else 's'}")
         self.counts.setText(", ".join(parts) if found else "")
 
     def refresh(self) -> None:
