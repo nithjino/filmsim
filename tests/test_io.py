@@ -80,6 +80,27 @@ def test_save_image_formats(tmp_path):
         save_image(tmp_path / "a.webp", rgb)
 
 
+@pytest.mark.parametrize("level", [0, 1, 6, 9])
+def test_pngs_keep_every_pixel(tmp_path, monkeypatch, level):
+    from filmsim import settings
+    from filmsim.io import export
+    from filmsim.io.colourspace import icc_profile
+
+    monkeypatch.setattr(settings, "export", lambda: settings.Export(png_compression=level))
+    monkeypatch.setattr(export, "PNG_PIECE", 50_000)  # several, the last one short
+    rng = np.random.default_rng(1)
+    y, x = np.mgrid[0:211, 0:307]
+    smooth = np.stack([x % 256, y % 256, (x + y) % 256], -1)
+    for name, px in (("smooth", smooth), ("noise", rng.integers(0, 256, smooth.shape)), ("stripes", smooth // 64 * 64), ("dot", smooth[:1, :1] + 7)):
+        px = px.astype(np.uint8)
+        export.save_image(tmp_path / f"{name}.png", px / np.float32(255))
+        with Image.open(tmp_path / f"{name}.png") as im:
+            assert im.mode == "RGB" and np.array_equal(np.asarray(im), px)
+            assert im.info["icc_profile"] == icc_profile("sRGB")
+        with Image.open(tmp_path / f"{name}.png") as im:
+            im.verify()  # the checksums
+
+
 def _mean(p):
     return linear_to_srgb(load_image(p).data).mean(axis=(0, 1))
 
