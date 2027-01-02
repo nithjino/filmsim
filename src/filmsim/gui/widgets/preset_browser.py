@@ -426,8 +426,21 @@ class PresetBrowser(QWidget):
         self.closed = self.closed | keys if close else self.closed - keys
         self.refresh()
 
+    def refresh_if_changed(self) -> None:
+        """After an edit.  Most are to the open photo, which isn't listed, and filling the lists is most of the work of one."""
+        (used, old), (now_used, now) = self._made_from, self._contents()
+        if used == now_used and len(old) == len(now) and all(a is b for a, b in zip(old, now, strict=True)):
+            self._look.start()
+        else:
+            self.refresh()
+
+    def _contents(self) -> tuple[set[str], list]:
+        """What the lists are made from.  An edit gives a preset new data, it doesn't change the old (``SnapshotCommand``)."""
+        return self.in_use(), [x for e in self.lib.entries.values() if e.image is None for x in (e, e.data, e.saved_text)]
+
     def refresh(self) -> None:
-        used = self.in_use()
+        self._made_from = self._contents()
+        used = self._made_from[0]
         for t, lw in self.lists.items():
             cur = lw.currentItem().data(PID) if lw.currentItem() else None
             top = lw.verticalScrollBar().value()

@@ -47,12 +47,17 @@ def apply_tone(lin: np.ndarray, tone: Tone, exposure_ev: float = 0.0) -> np.ndar
     sides = tone.highlights != 0.0 or tone.shadows != 0.0
     if tone.contrast != 1.0 or tone.gamma != 1.0 or sides:
         ev = 2.0**exposure_ev
-        y = np.maximum((lin @ LUMA) * ev, FLOOR)
-        log_y = np.log(y)
-        log_out = (np.log(MID_GREY) + tone.contrast * (log_y - np.log(MID_GREY))) / tone.gamma
-        if sides:
-            log_out = _sides(log_out, tone.highlights, tone.shadows)
-        lin = (lin * np.exp(log_out - log_y)[..., None]).astype(np.float32)
+        out = np.empty(lin.shape, np.float32)
+
+        def rows(s):
+            log_y = np.log(np.maximum((lin[s] @ LUMA) * ev, FLOOR))
+            log_out = (np.log(MID_GREY) + tone.contrast * (log_y - np.log(MID_GREY))) / tone.gamma
+            if sides:
+                log_out = _sides(log_out, tone.highlights, tone.shadows)
+            out[s] = lin[s] * np.exp(log_out - log_y)[..., None]
+
+        parallel.strips(rows, lin.shape[0], lin.size)
+        lin = out
     if tone.brightness != 1.0:
         lin = lin * np.float32(tone.brightness)
     if tone.saturation != 1.0 or tone.hue % 360.0 != 0.0:

@@ -6,16 +6,17 @@ background.  They don't show the film.
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import rawpy
+from PIL import Image, ImageOps
 from PySide6.QtCore import (
-    QBuffer,
-    QByteArray,
     QObject,
     QPointF,
     QRunnable,
@@ -89,15 +90,16 @@ def thumbnail(path: Path) -> QImage | None:
         with rawpy.imread(str(path)) as raw:
             t = raw.extract_thumb()
             turn = TURNS.get(raw.sizes.flip, 0)
+        px = t.data
+        if t.format == rawpy.ThumbFormat.JPEG:  # LibRaw makes sure that it says which way is up
+            # Not with a QImageReader: reading from memory it waits for Python while it holds a lock that the window's icons need, which froze the program
+            with Image.open(io.BytesIO(px)) as im:
+                im.thumbnail((max(THUMB.width(), THUMB.height()),) * 2)
+                px, turn = np.asarray(ImageOps.exif_transpose(im).convert("RGB")), 0
     except (rawpy.LibRawError, OSError):
         return None
-    if t.format == rawpy.ThumbFormat.JPEG:  # LibRaw makes sure that it says which way is up
-        data = QByteArray(t.data)
-        buf = QBuffer(data)
-        buf.open(QBuffer.OpenModeFlag.ReadOnly)
-        return _read(QImageReader(buf))
-    h, w = t.data.shape[:2]
-    return QImage(t.data.tobytes(), w, h, 3 * w, QImage.Format.Format_RGB888).copy().transformed(QTransform().rotate(turn))
+    h, w = px.shape[:2]
+    return QImage(px.tobytes(), w, h, 3 * w, QImage.Format.Format_RGB888).copy().transformed(QTransform().rotate(turn))
 
 
 def framed(pic: QPixmap, colour: QColor) -> QPixmap:

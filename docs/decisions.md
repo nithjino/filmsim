@@ -72,7 +72,7 @@ the file is the history, by phase. Where they disagree, this section wins.
   The long README had notes on the window to start from: `git show 5042675:README.md`.
 - **Faster previews and exports**: ranked list in `reports/Render and export speed options.md`. Built: the quick gains, faster Monte Carlo grain as a preference, and keeping the developed film, see below.
   Most people edit at 0.5 with the picture fitted to the window (user, 2026-12-24), so rendering only the visible part is not a priority. Colour development is compiled now. No quick draft while
-  a slider moves: not needed since the analytic render is on the card (user, 2026-12-24).
+  a slider moves: not needed since the analytic render is on the card (user, 2026-12-24). Whole renders do follow it, if they are quick (user, 2027-01-01).
 - **Phase 7, UI and UX polish**: the first part is built, see below. More as the user finds it.
 - **B&W films of ISO 400 stay as grainy as they are** (user, 2026-12-24): HP5+ is naturally chunky however well it is exposed and developed.
 - **Infrared, what is left** (skipped for now, user, 2026-12-24)**:** a brush to mark what is
@@ -103,6 +103,22 @@ the file is the history, by phase. Where they disagree, this section wins.
 
 ### Settled or built since
 
+- **Speed and memory, second round** (user, 2027-01-01). 40 MP RAF, M5, seconds before → after. The pictures are the same bit for bit, except that denoise moves a pixel by at most 0.0000005 of the range.
+  - *A RAW is unpacked once* (`RawSource._opened`): opening it read the file for its metadata, and again to decode it. Opening 2.7 → 1.9.
+  - *Denoise, tone and highlight reconstruction* use all threads, and the numbers of a whole picture are no longer held several times over.
+    At full size: denoise 4.7 → 1.0 and 6.7 → 2.6 GB at most, "extend" 4.2 → 1.5 and 9.7 → 3.3 GB, tone 0.46 → 0.16. With denoise on, an exposure edit shows after 0.7 instead of 1.7.
+  - *The reconstruction works on lists of the clipped pixels.* `fill` returns values for those alone, as the rest of the picture stays as it is.
+  - *The preset lists are only filled again when something in them changed* (`refresh_if_changed`). That was 8 of the 12 ms that the window stood still for each step of a slider, now 4.
+    It notices an edit by the new data object an entry gets, so code that changes a listed preset's data in place has to call `refresh` itself.
+  - *The preview keeps only its 8-bit picture* for the clipping overlay, 120 MB less.
+  - *The preview follows a slider while it moves* (user, 2027-01-01), with whole renders, no drafts. A render that is running is finished and shown, then the next one starts from the latest settings.
+    Only if the last preview took less than a second (`LIVE_S`): the last picture can come later by as much. Slower ones still wait until the slider rests for 150 ms.
+    Dragging for 3 s on the M5's card at 0.5 shows 4 pictures with Portra 400 and 11 with Tri-X.
+  - *PNGs are packed on all threads* (user, 2027-01-01; `export._png`, `fast.png_rows`), in pieces of 1 MB that refer to the one before. 40 MP at the usual compression on the M5: in colour 1.6 → 0.5, in B&W 1.1 → 0.75, and the files are a little smaller. The pixels are the same.
+  - *Linux,* Ryzen 7 5800X with 16 threads and a Radeon RX 7700/7800 XT, busy with a video conversion meanwhile: denoise at half size 2.4 → 0.6, "extend" 2.5 → 0.7, tone 0.3 → 0.15, opening 2.9 → 2.8
+    (LibRaw unpacks on all threads there, so unpacking twice cost little), PNG in colour 3.5 → 0.6, in B&W 2.6 → 0.9. With 10 GB of memory free, denoise and "extend" at full size took about 50 s, now 3.
+    A step of a slider holds the window up for 11 ms instead of 23, and dragging shows 4 to 5 pictures a second with Tri-X. While the computer was busier, previews took over a second and only came after the drag.
+  - *Thumbnails are read by Pillow, not by Qt,* see "The program could freeze" in `docs/limits.md`. No Qt class that reads from a buffer made in Python may be used outside the main thread.
 - **Fixes after an audit of the code** (user, 2027-01-01). What was wrong is in `docs/limits.md` under "Solved".
   - The placeholder renderer and its red badge are gone. The checks of the presets already stop everything that it was for: `select_renderer` raises an error if one gets past them.
   - JPEGs and PNGs are converted to sRGB by their colour profile. Pillow can only convert 8 bits per colour, so TIFFs with more are converted by Qt (since 2027-01-01, see "The limits, second round").

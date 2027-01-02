@@ -47,6 +47,7 @@ from .widgets.preview import clip_overlay, to_qimage
 LOG = logging.getLogger(__name__)
 
 DEBOUNCE_MS = 150
+LIVE_S = 1.0  # previews that take less follow a slider while it moves.  The last one then comes later, by up to this long
 UNREADABLE = "This photo can't be read: "
 
 
@@ -170,6 +171,7 @@ class RenderJob(QRunnable):
         self.roots, self.token, self.signals = roots, token, signals
 
     def run(self) -> None:
+        self.began = time.monotonic()
         try:
             parallel.limit_here()
             self.token.check()
@@ -187,6 +189,7 @@ class RenderJob(QRunnable):
             self.token.check()
             out.screen = tuple(None if a is None else to_qimage(a) for a in (out.data, out.before))  # here, so that the window doesn't wait
             out.levels = count_levels(out.screen[0])
+            out.seconds = time.monotonic() - self.began
             self.signals.done.emit(self.gen, out, msg)
         except Cancelled:
             return
@@ -207,8 +210,9 @@ class RenderJob(QRunnable):
         if usual := settings.pace().get(kind):
             self.signals.reading.emit(self.gen, usual * mb)
         found = self.cache.get(self.image_key)
+        self.began = time.monotonic()  # the next edits don't read the file
         if not state:  # else it was read ahead, in part
-            settings.learn_pace({kind: (time.monotonic() - began) / max(mb, 0.1)})
+            settings.learn_pace({kind: (self.began - began) / max(mb, 0.1)})
         return found
 
 
@@ -391,6 +395,8 @@ class RenderController(QObject):
         self.ahead_pool.setMaxThreadCount(1)
         self.ahead_token = CancelToken()
         self._busy = False  # a preview is due or running
+        self._live = False  # the last preview of this image was a quick one
+        self._due = False  # another one follows the one that is running
         self.export_pool = QThreadPool(self)  # separate, so previews keep working
         self.export_pool.setMaxThreadCount(1)
         self.exports: deque[Export] = deque()  # the running one and those waiting
@@ -404,7 +410,7 @@ class RenderController(QObject):
             return
         path = self._path()
         if path != self._wanted:
-            self._wanted, self._shown_film = path, ""
+            self._wanted, self._shown_film, self._live = path, "", False
             self._drop_running()  # its picture must not appear under the new image's name
             self.opening.emit(Path(path).name if path else "")
             self.progress.emit(STEPS["open"], 0.0)
@@ -413,7 +419,8 @@ class RenderController(QObject):
         self._busy = True
         self._stop_reading_ahead()
         self._say_busy()
-        self.timer.start()
+        if not (self._live and self.timer.isActive()):  # a slow preview waits until the slider rests
+            self.timer.start()
 
     @property
     def idle(self) -> bool:
@@ -422,6 +429,7 @@ class RenderController(QObject):
     def _drop_running(self) -> None:
         if self.token is not None:
             self.token.cancel()
+        self.token, self._due = None, False
         self._clock.stop()
         self.gen += 1
 
@@ -507,6 +515,12 @@ class RenderController(QObject):
             self.plain.emit(view)
 
     def _start(self) -> None:
+        if self._live and self.token is not None:
+            if time.monotonic() - self._began < LIVE_S:  # show that one first, or nothing would show while a slider moves
+                self._due = True
+                self.timer.start()  # it may turn out to be a slow one
+                return
+            self._live = False
         self._drop_running()  # nothing that is still running may be shown as the current settings
         sres = self.doc.sres
         errs = [i for i in sres.issues if i.is_error]
@@ -563,12 +577,14 @@ class RenderController(QObject):
     def _done(self, gen: int, out, msg: str) -> None:
         if gen != self.gen:
             return  # stale
+        self.token = None
+        self._live = out is not None and out.seconds < LIVE_S
         self._clock.stop()
         self.renders += 1
         self.shown = self.last_key[0] if self.last_key else None
         if out is not None:
             self._shown_film = self._film
-        if self.timer.isActive():
+        if self._due or self.timer.isActive():
             self._say_busy()  # changed again meanwhile: still updating
         elif out is None:
             self.state.emit("failed", "The photo can't be read" if msg.startswith(UNREADABLE) else "Preview failed, refresh to try again", self._showing())
@@ -577,14 +593,17 @@ class RenderController(QObject):
             note = f", {img.note}" if img is not None and img.note else ""
             self.state.emit("done", f"Preview up to date ({time.monotonic() - self._began:.1f} s){note}", self._recipe)
         self.rendered.emit(out, msg)
-        if not self.timer.isActive():
+        if self._due:
+            self.timer.stop()
+            self._start()
+        elif not self.timer.isActive():
             self._busy = False
             self.read_ahead()
             self.settled.emit()
 
     def stop(self, ms: int = 3000) -> None:
         """The window closes: end what runs, and start nothing more.  The program can't quit before its threads do."""
-        self._stopped = True
+        self._stopped, self._due = True, False
         self.timer.stop()
         self._clock.stop()
         self._stop_reading_ahead()  # not waited for here, or the window would hang: see ``finish``

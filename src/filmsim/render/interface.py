@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -140,3 +141,4 @@ class DisplayImage:
     note: str = ""
     screen: tuple | None = None  # ``data`` and ``before`` as Qt pictures, if already made
     levels: np.ndarray | None = None  # histogram of ``data``: (red, green, blue) × 256
+    seconds: float = math.inf  # what the preview took, without reading the file

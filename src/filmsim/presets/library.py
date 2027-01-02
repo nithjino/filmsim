@@ -31,6 +31,13 @@ from .search_paths import SearchRoot, default_roots
 T = TypeVar("T")
 
 
+def _frozen(data: dict) -> bytes | None:
+    try:
+        return marshal.dumps(data, 2)  # quick, and unlike == it tells 1 from 1.0 and True
+    except ValueError:
+        return None
+
+
 @dataclass(eq=False)
 class PresetEntry:
     id: str
@@ -51,10 +58,7 @@ class PresetEntry:
     @property
     def dirty(self) -> bool:
         """Asked for every preset after each edit, and writing the text is slow: only done again when the data differ."""
-        try:
-            now = marshal.dumps(self.data, 2)  # quick, and unlike == it tells 1 from 1.0 and True
-        except ValueError:
-            now = None
+        now = _frozen(self.data)
         if now is not None and self._checked is not None and self._checked[:2] == (now, self.saved_text):
             return self._checked[2]
         try:
@@ -363,7 +367,10 @@ def entry_from_data(
         saved = jsonio.format_preset(data)
     except ValueError as e:  # NaN or infinity
         return PresetEntry(pid, None, data, path, root, None, [Issue("error", f"invalid number: {e}", "$", (), pid, scope="file")])
-    return PresetEntry(pid, t, data, path, root, None if migrated else saved, issues)
+    e = PresetEntry(pid, t, data, path, root, None if migrated else saved, issues)
+    if (now := _frozen(data)) is not None:
+        e._checked = now, e.saved_text, migrated  # ``dirty`` would write every text again to find this out
+    return e
 
 
 def new_entry(data: dict) -> PresetEntry:

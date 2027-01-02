@@ -17,8 +17,12 @@ from filmsim import fast, parallel
 from filmsim.presets.library import Library
 from filmsim.render import physical, tiles
 from filmsim.render.interface import Cancelled, CancelToken, Rect
+from filmsim.schema.models import Tone
 from filmsim.sim import dye
+from filmsim.sim.denoise import denoise
+from filmsim.sim.highlights import reconstruct
 from filmsim.sim.pipeline import prepare
+from filmsim.sim.tone import apply_tone
 from test_tiles import picture, session
 
 
@@ -91,6 +95,25 @@ def test_cancelling_a_threaded_render(lib, threads):
     rs = session(lib, "portra-400-style", "c41-standard", "scan-neutral")
     with pytest.raises(Cancelled):
         render(lib, rs, cancel=Late())
+
+
+def test_the_steps_before_the_film_are_the_same_on_any_number_of_threads(monkeypatch, threads):
+    y, x = np.mgrid[0:91, 0:120].astype(np.float32)
+    light = 0.3 + 2.0 * np.exp(-((x - 60) ** 2 + (y - 40) ** 2) / 300)
+    noise = np.random.default_rng(1).normal(0, 0.02, (91, 120, 3))
+    img = np.minimum(light[..., None] * np.array([0.8, 1.0, 0.7]) + noise, 1.0).clip(0).astype(np.float32)
+    steps = {
+        "denoise": lambda: denoise(img, 0.7),
+        "tone": lambda: apply_tone(img, Tone(contrast=1.3, gamma=0.9, highlights=2, shadows=-1), 0.5),
+        "inpaint": lambda: reconstruct(img, (1, 1, 1), "inpaint"),
+        "extend": lambda: reconstruct(img, (1, 1, 1), "extend"),
+    }
+    many = {k: f() for k, f in steps.items()}
+    monkeypatch.setattr(parallel, "workers", lambda: 1)
+    monkeypatch.setattr(parallel, "SMALL", 1 << 30)  # in one piece
+    for k, f in steps.items():
+        assert np.array_equal(many[k], f()), k
+        assert not np.array_equal(many[k], img), k
 
 
 def test_fourier_transforms(threads):

@@ -10,6 +10,7 @@ import sys
 import numpy as np
 import pytest
 import tifffile
+from PIL import Image
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QAccessible, QAction, QDropEvent, QImage
 from PySide6.QtWidgets import (
@@ -182,6 +183,27 @@ def test_thumbnail_of_a_broken_file_is_none(tmp_path):
     for n in ("x.raf", "x.jpg"):
         (tmp_path / n).write_bytes(b"not a picture")
         assert image_strip.thumbnail(tmp_path / n) is None
+
+
+def test_thumbnail_from_a_raws_jpeg_is_upright(tmp_path, monkeypatch):
+    import io
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    def raw(jpeg):
+        thumb = SimpleNamespace(format=image_strip.rawpy.ThumbFormat.JPEG, data=jpeg)
+        return nullcontext(SimpleNamespace(extract_thumb=lambda: thumb, sizes=SimpleNamespace(flip=6)))  # the JPEG says it too: not turned twice
+
+    exif, buf, px = Image.Exif(), io.BytesIO(), np.zeros((400, 600, 3), np.uint8)
+    exif[274] = 6  # turn it clockwise
+    px[:, :300, 0] = 255  # red on the left, which becomes the top
+    Image.fromarray(px).save(buf, "JPEG", exif=exif)
+    monkeypatch.setattr(image_strip.rawpy, "imread", lambda _: raw(buf.getvalue()))
+    img = image_strip.thumbnail(tmp_path / "x.raf")
+    assert (img.width(), img.height()) == (100, 150)
+    assert img.pixelColor(50, 20).red() > 240 and img.pixelColor(50, 130).red() < 15
+    monkeypatch.setattr(image_strip.rawpy, "imread", lambda _: raw(b"not a picture"))
+    assert image_strip.thumbnail(tmp_path / "x.raf") is None
 
 
 def field(w, key):
@@ -417,6 +439,22 @@ def test_inherited_values_do_not_look_disabled(w):
     fe = w.dev_panel.form.editors["contrast_scale"]
     assert fe.name.font().italic() and not fe.editor.styleSheet() and fe.editor.isEnabled()
     ev(w, TAB_INPUT)
+
+
+def test_lists_are_only_filled_again_when_something_in_them_changed(w, monkeypatch):
+    filled, real = [], w.browser.refresh
+    monkeypatch.setattr(w.browser, "refresh", lambda: filled.append(1) or real())
+    film = w.doc.sres.session.data["film"]["stock"]
+    w.on_changed()
+    assert not filled
+    w.doc.edit(w.library.get(film), "name", lambda d: d.update(name="Another name"))
+    lw = w.browser.lists["stock"]
+    assert filled and any(lw.item(i).text() == "Another name ●" for i in range(lw.count()))
+    w.doc.undo_stack.undo()
+    assert not any("Another name" in lw.item(i).text() for i in range(lw.count()))
+    other = next(i for i in ("portra-400-style", "tri-x-400-style") if i != film)
+    w.use_preset("stock", other)
+    assert w.browser._used["stock"] == other
 
 
 def test_dirty_follows_the_data():

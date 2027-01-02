@@ -142,6 +142,40 @@ def to_codes(rgb, top, out):
         out[i] = np.uint16((v if v < ONE else ONE) * top + HALF)
 
 
+@njit(cache=True, nogil=True)
+def png_rows(px, start, out):
+    """Rows of ``px`` (rows × bytes, three to a pixel) from ``start`` on, as PNG stores them: each with the filter that leaves the smallest numbers."""
+    n = px.shape[1]
+    here, above, trial = np.zeros(n + 3, np.uint8), np.zeros(n + 3, np.uint8), np.empty(n, np.uint8)  # left of the first pixel is black
+    for y in range(out.shape[0]):
+        here[3:] = px[start + y]
+        if start + y > 0:
+            above[3:] = px[start + y - 1]
+        least = -1
+        for kind in range(5):  # none, left, above, their mean, Paeth's
+            total = 0
+            for i in range(n):
+                a, b, c = np.int32(here[i]), np.int32(above[i + 3]), np.int32(above[i])
+                if kind == 0:
+                    guess = np.int32(0)
+                elif kind == 1:
+                    guess = a
+                elif kind == 2:
+                    guess = b
+                elif kind == 3:
+                    guess = np.int32((a + b) >> 1)
+                else:
+                    pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - c - c)
+                    guess = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                v = np.uint8(np.int32(here[i + 3]) - guess)
+                trial[i] = v
+                total += min(np.int32(v), np.int32(256) - np.int32(v))
+            if least < 0 or total < least:
+                least = total
+                out[y, 0] = kind
+                out[y, 1:] = trial
+
+
 @njit(cache=True, nogil=True, error_model="numpy")
 def to_screen(rgb, out):
     """0..1 (pixels × 3) → 0xffRRGGBB, as Qt's RGB32."""

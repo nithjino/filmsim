@@ -16,6 +16,7 @@ Last updated: 2027-01-01.
   PySide's own files say that they are made for macOS 26, but need nothing newer than macOS 14 as far as can be seen.
 - **Building on Linux distributions other than Ubuntu.** The list of packages in the README was tried on a bare Ubuntu 24.04 with an ARM processor (2027-01-01), and the program's window opened on a virtual screen.
   The workflow on GitHub builds on Ubuntu 22.04 with an Intel or AMD processor and a Python of its own.
+- **The second round of speed gains on Windows** (2027-01-01). It was measured on macOS and Linux.
 
 ## Packages
 
@@ -35,6 +36,7 @@ Last updated: 2027-01-01.
 
 These stay as they are, for the reason given.
 
+- **The preview only follows a moving slider where it takes less than a second** (2027-01-01). Elsewhere it waits until the slider rests, as before. Where it follows, the last picture can come up to a second later than without.
 - **The percentage while a file opens is an estimate.** The file readers can't tell how far they are, so it goes by how long files of that kind and size took before. The first file of a kind shows a moving bar only.
 - **Edits to the development are dropped** when a film brings another one. They belong to the old development. The status bar says so, and it can be undone.
 - **The small previews in the film list** show colour and tone, not grain, which can't be seen at that size. They are made for the films in view only, in about 0.1 to 0.3 s each, and up to 1.5 s for Autochrome. An edit to a photo makes them again.
@@ -61,6 +63,8 @@ These stay as they are, for the reason given.
 
 On 2026-12-31, unless another date is given.
 
+- **The program could freeze when a RAW was opened** (2027-01-01), on any system: about one time in ten in a test on Linux, once in some thirty on macOS. A thumbnail was read by Qt from a buffer made in Python.
+  Qt then waited for Python while it held a lock, and the window waited for that lock while it held Python. Now Pillow reads them. The same test on Linux froze in 2 of 22 runs before, and in none of 90 after.
 - **Found on a Linux computer with GNOME, Wayland and an AMD card** (all 2027-01-01):
   - The file dialogs hid photos whose ending is in capitals, as cameras write them, and on all systems eight kinds of RAW that can be opened.
   - With a dark system the window started light, and then didn't notice a change to light. Qt's GTK theme tells it so. Now Qt's portal theme is used on GNOME, which also brings its current file dialogs.

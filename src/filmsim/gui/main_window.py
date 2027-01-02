@@ -586,7 +586,7 @@ class MainWindow(QMainWindow):
         self.renderer.schedule()  # first: a fault in a panel must not leave an old preview
         self.refresh_current_panel()
         self.problems.set_issues(self.doc.sres.issues)
-        self.browser.refresh()
+        self.browser.refresh_if_changed()
         self._show_saved_state()
         e = self.doc.session_entry
         self.act_close_image.setEnabled(e.image is not None)
