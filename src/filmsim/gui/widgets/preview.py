@@ -82,7 +82,7 @@ class PreviewCanvas(QWidget):
         self.plain: tuple[QImage, QImage | None, float] | None = None  # shown while picking: picture, overlay, share clipped in the sensor
         self.after: QImage | None = None
         self.before: QImage | None = None
-        self._clip_from: tuple | None = None  # (after, its clipped photosites, before, its clipped photosites)
+        self._clip_from: tuple | None = None  # (the clipped photosites of after, before, its clipped photosites)
         self._clip_made: tuple = (None, None, (0.0, 0.0, 0.0))
         self.message = "No image yet"
         self.note = ""
@@ -102,7 +102,7 @@ class PreviewCanvas(QWidget):
     def set_result(self, after: np.ndarray, before: np.ndarray | None, clipped: np.ndarray | None,
                    note: str = "", before_clipped: np.ndarray | None = None, screen: tuple | None = None) -> None:
         self.after, self.before = screen or (to_qimage(after), to_qimage(before) if before is not None else None)
-        self._clip_from = after, clipped, before, before_clipped
+        self._clip_from = clipped, before, before_clipped
         self.note = note
         self.message = ""
         self.setAccessibleDescription(in_words(after))
@@ -124,9 +124,11 @@ class PreviewCanvas(QWidget):
     def _clips(self) -> tuple:
         """The overlays and shares, made the first time they are shown."""
         if self._clip_from is not None:
-            after, clipped, before, before_clipped = self._clip_from
+            clipped, before, before_clipped = self._clip_from
             self._clip_from = None
-            over, shares = clip_overlay(after, clipped)
+            # from what is on the screen, as the picture itself would stay in memory for this alone
+            pixels = np.frombuffer(self.after.constBits(), np.uint8).reshape(self.after.height(), self.after.width(), 4)
+            over, shares = clip_overlay(pixels[..., :3] / np.float32(255.0), clipped)
             self._clip_made = over, clip_overlay(before, before_clipped, film=False)[0] if before is not None else None, shares
         return self._clip_made
 

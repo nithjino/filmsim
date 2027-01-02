@@ -16,6 +16,7 @@ Last updated: 2027-01-01.
   PySide's own files say that they are made for macOS 26, but need nothing newer than macOS 14 as far as can be seen.
 - **Building on Linux distributions other than Ubuntu.** The list of packages in the README was tried on a bare Ubuntu 24.04 with an ARM processor (2027-01-01), and the program's window opened on a virtual screen.
   The workflow on GitHub builds on Ubuntu 22.04 with an Intel or AMD processor and a Python of its own.
+- **The second round of speed gains on Windows** (2027-01-01). It was measured on macOS and Linux.
 
 ## Packages
 

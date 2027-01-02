@@ -232,6 +232,7 @@ class RawSource(Source):
         self._plain: np.ndarray | None = None
         self._camera: np.ndarray | None = None
         self._before: np.ndarray | None = None
+        self._opened = None  # the file between reading its metadata and the first decode, which needn't unpack it again
         self._read(None)
         self.lens_profile = lens_distortion(path)
 
@@ -240,17 +241,22 @@ class RawSource(Source):
         import rawpy
 
         try:
-            with rawpy.imread(str(self.path)) as raw:
-                daylight = _daylight_wb(raw)
-                if kind is None:
-                    self._metadata(raw, daylight)
-                elif kind == "plain":
+            raw, self._opened = self._opened or rawpy.imread(str(self.path)), None
+            daylight = _daylight_wb(raw)
+            if kind is None:
+                self._metadata(raw, daylight)
+                self._opened = raw
+                return
+            with raw:
+                if kind == "plain":
                     # none: the film sees scene light.  LibRaw's camera → sRGB matrix
                     # expects white-balanced input, so use the camera's *daylight*
                     # multipliers: a daylight-lit grey stays neutral, and tungsten
                     # light stays orange, as on daylight film.  Unit multipliers
                     # would leave the camera's native (green) cast in the image.
-                    self._plain = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.sRGB) / 65535.0
+                    plain = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.sRGB)
+                    plain /= np.float32(65535.0)
+                    self._plain = plain
                 else:
                     # Ignore scales by the largest multiplier, so nothing overflows
                     cam = _decode(raw, self.half_size, self.path, user_wb=daylight, output_color=rawpy.ColorSpace.raw,

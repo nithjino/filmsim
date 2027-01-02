@@ -441,6 +441,22 @@ def test_inherited_values_do_not_look_disabled(w):
     ev(w, TAB_INPUT)
 
 
+def test_lists_are_only_filled_again_when_something_in_them_changed(w, monkeypatch):
+    filled, real = [], w.browser.refresh
+    monkeypatch.setattr(w.browser, "refresh", lambda: filled.append(1) or real())
+    film = w.doc.sres.session.data["film"]["stock"]
+    w.on_changed()
+    assert not filled
+    w.doc.edit(w.library.get(film), "name", lambda d: d.update(name="Another name"))
+    lw = w.browser.lists["stock"]
+    assert filled and any(lw.item(i).text() == "Another name ●" for i in range(lw.count()))
+    w.doc.undo_stack.undo()
+    assert not any("Another name" in lw.item(i).text() for i in range(lw.count()))
+    other = next(i for i in ("portra-400-style", "tri-x-400-style") if i != film)
+    w.use_preset("stock", other)
+    assert w.browser._used["stock"] == other
+
+
 def test_dirty_follows_the_data():
     e = Library().get("gold-200-style")
     assert not e.dirty and not e.dirty

@@ -14,17 +14,33 @@ deviation of a Laplacian).
 from __future__ import annotations
 
 import numpy as np
+from numba import njit
+
+from .. import parallel
 
 
+@njit(cache=True, nogil=True)
 def _box(img: np.ndarray, r: int) -> np.ndarray:
     """Mean over a (2r+1)² window, edges handled by reflection."""
-    pad = [(r, r), (r, r)] + [(0, 0)] * (img.ndim - 2)
-    p = np.pad(img, pad, mode="reflect").astype(np.float64)
-    c = p.cumsum(0).cumsum(1)
-    c = np.pad(c, [(1, 0), (1, 0)] + [(0, 0)] * (img.ndim - 2))
-    k = 2 * r + 1
-    s = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
-    return (s / (k * k)).astype(np.float32)
+    h, w = img.shape
+    out = np.empty((h, w), np.float32)
+    line = np.empty(w + 2 * r)  # sums down the columns
+    total = np.empty(w)
+    for y in range(h):
+        line[:] = 0.0
+        for d in range(y - r, y + r + 1):
+            row = img[abs(d) if d < h else 2 * (h - 1) - d]
+            for x in range(w):
+                line[x + r] += row[x]
+        for d in range(r):
+            line[d], line[w + 2 * r - 1 - d] = line[2 * r - d], line[w - 1 + d]
+        total[:] = 0.0
+        for d in range(2 * r + 1):
+            for x in range(w):
+                total[x] += line[x + d]
+        for x in range(w):
+            out[y, x] = total[x] / (2 * r + 1) ** 2
+    return out
 
 
 def noise_sigma(v: np.ndarray) -> float:
@@ -38,12 +54,32 @@ def noise_sigma(v: np.ndarray) -> float:
 def denoise(lin: np.ndarray, strength: float, radius: int = 2) -> np.ndarray:
     if strength <= 0 or min(lin.shape[:2]) < 2 * radius + 2:
         return lin
-    sq = np.sqrt(np.maximum(lin, 0.0)).astype(np.float32)
-    guide = sq.mean(axis=-1)
+    h = lin.shape[0]
+    guide = np.empty(lin.shape[:2], np.float32)
+
+    def look(s):
+        guide[s] = _root(lin[s]).mean(axis=-1)
+
+    parallel.strips(look, h, lin.size)
     sigma = noise_sigma(guide)
     if sigma <= 0:
         return lin
-    eps = (2.0 * sigma) ** 2
+    out = np.empty(lin.shape, np.float32)
+
+    def piece(s):
+        a, b = max(s.start - 2 * radius, 0), s.stop + 2 * radius  # the filter looks 2 radii far
+        filtered = _filter(_root(lin[a:b]), guide[a:b], (2.0 * sigma) ** 2, radius)[s.start - a :][: s.stop - s.start]
+        out[s] = lin[s] * (1.0 - strength) + filtered * strength
+
+    parallel.strips(piece, h, lin.size)
+    return out
+
+
+def _root(lin: np.ndarray) -> np.ndarray:
+    return np.sqrt(np.maximum(lin, 0.0)).astype(np.float32)
+
+
+def _filter(sq: np.ndarray, guide: np.ndarray, eps: float, radius: int) -> np.ndarray:
     mean_i = _box(guide, radius)
     var_i = _box(guide * guide, radius) - mean_i * mean_i
     out = np.empty_like(sq)
@@ -54,5 +90,4 @@ def denoise(lin: np.ndarray, strength: float, radius: int = 2) -> np.ndarray:
         a = cov / (var_i + eps)
         b = mean_p - a * mean_i
         out[..., c] = _box(a, radius) * guide + _box(b, radius)
-    filtered = np.maximum(out, 0.0) ** 2
-    return (lin * (1.0 - strength) + filtered * strength).astype(np.float32)
+    return np.maximum(out, 0.0) ** 2

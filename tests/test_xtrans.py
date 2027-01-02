@@ -276,6 +276,19 @@ def test_libraw_takes_over_for_what_is_not_known(dngs, monkeypatch):
         xtrans.demosaic(np.zeros((60, 60), np.uint16), np.tile([[0, 1], [1, 2]], (3, 3)), np.eye(3))
 
 
+@pytest.mark.parametrize("half", [True, False])
+def test_a_file_is_opened_once_for_its_metadata_and_first_decode(dngs, monkeypatch, half):
+    path, opened, real = dngs["noise", ONE_TILE], [], rawpy.imread
+    monkeypatch.setattr(rawpy, "imread", lambda *a: opened.append(a) or real(*a))
+    s = raw_io.open_source(path, half)
+    plain = s.plain()
+    assert len(opened) == 1
+    camera = s.unfiltered()  # needs the file again
+    assert len(opened) == 2
+    other = raw_io.open_source(path, half)
+    assert np.array_equal(other.unfiltered(), camera) and np.array_equal(other.plain(), plain)
+
+
 def test_a_camera_that_only_its_dng_describes(dngs):
     """Such as a phone's.  Both decodes have to show the same colours, or a white balance would change more than the light."""
     use(True)
