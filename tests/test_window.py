@@ -10,6 +10,7 @@ import sys
 import numpy as np
 import pytest
 import tifffile
+from PIL import Image
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QAccessible, QAction, QDropEvent, QImage
 from PySide6.QtWidgets import (
@@ -182,6 +183,27 @@ def test_thumbnail_of_a_broken_file_is_none(tmp_path):
     for n in ("x.raf", "x.jpg"):
         (tmp_path / n).write_bytes(b"not a picture")
         assert image_strip.thumbnail(tmp_path / n) is None
+
+
+def test_thumbnail_from_a_raws_jpeg_is_upright(tmp_path, monkeypatch):
+    import io
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    def raw(jpeg):
+        thumb = SimpleNamespace(format=image_strip.rawpy.ThumbFormat.JPEG, data=jpeg)
+        return nullcontext(SimpleNamespace(extract_thumb=lambda: thumb, sizes=SimpleNamespace(flip=6)))  # the JPEG says it too: not turned twice
+
+    exif, buf, px = Image.Exif(), io.BytesIO(), np.zeros((400, 600, 3), np.uint8)
+    exif[274] = 6  # turn it clockwise
+    px[:, :300, 0] = 255  # red on the left, which becomes the top
+    Image.fromarray(px).save(buf, "JPEG", exif=exif)
+    monkeypatch.setattr(image_strip.rawpy, "imread", lambda _: raw(buf.getvalue()))
+    img = image_strip.thumbnail(tmp_path / "x.raf")
+    assert (img.width(), img.height()) == (100, 150)
+    assert img.pixelColor(50, 20).red() > 240 and img.pixelColor(50, 130).red() < 15
+    monkeypatch.setattr(image_strip.rawpy, "imread", lambda _: raw(b"not a picture"))
+    assert image_strip.thumbnail(tmp_path / "x.raf") is None
 
 
 def field(w, key):

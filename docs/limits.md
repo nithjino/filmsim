@@ -61,6 +61,8 @@ These stay as they are, for the reason given.
 
 On 2026-12-31, unless another date is given.
 
+- **The program could freeze when a RAW was opened** (2027-01-01), on any system: about one time in ten in a test on Linux, once in some thirty on macOS. A thumbnail was read by Qt from a buffer made in Python.
+  Qt then waited for Python while it held a lock, and the window waited for that lock while it held Python. Now Pillow reads them. The same test on Linux froze in 2 of 22 runs before, and in none of 90 after.
 - **Found on a Linux computer with GNOME, Wayland and an AMD card** (all 2027-01-01):
   - The file dialogs hid photos whose ending is in capitals, as cameras write them, and on all systems eight kinds of RAW that can be opened.
   - With a dark system the window started light, and then didn't notice a change to light. Qt's GTK theme tells it so. Now Qt's portal theme is used on GNOME, which also brings its current file dialogs.
