@@ -1135,6 +1135,48 @@ def test_caption_names_the_film_shown_and_the_one_coming(win, qtbot):
     assert len(steps) == n
 
 
+@pytest.mark.parametrize("quick", [True, False])
+def test_quick_previews_follow_a_slider(win, qtbot, monkeypatch, quick):
+    from filmsim.gui import render_controller
+
+    monkeypatch.setattr(render_controller, "LIVE_S", 60.0 if quick else 0.0)
+    r, asked, job = win.renderer, [], render_controller.RenderJob
+    monkeypatch.setattr(render_controller, "RenderJob", lambda gen, rs, *a: asked.append(rs.session.input.exposure_offset_ev) or job(gen, rs, *a))
+    win.doc.set_session_value(("input", "exposure_offset_ev"), 0.5)
+    qtbot.waitUntil(lambda: r.renders > 0 and r.idle, timeout=60000)
+    before, v, end = r.renders, 0.5, time.monotonic() + 30
+    asked.clear()
+    while v < 2.5 or (quick and r.renders < before + 2 and time.monotonic() < end):  # never still for long enough to count as a rest
+        v = round(v + 0.01, 2) if v < 4.0 else 0.5
+        win.doc.set_session_value(("input", "exposure_offset_ev"), v)
+        qtbot.wait(5)
+    assert (r.renders >= before + 2) == quick and bool(asked) == quick
+    qtbot.waitUntil(lambda: r.idle, timeout=60000)
+    assert asked[-1] == v and r.renders - before == len(asked)  # the last one shows where the slider stopped, and none was made in vain
+
+
+def test_closing_during_a_drag_starts_no_render(win, qtbot):
+    r = win.renderer
+    qtbot.waitUntil(lambda: r.renders > 0 and r.idle, timeout=60000)
+    r._live = True
+    for seed in (5, 6):  # the second comes while the first is made
+        win.doc.set_session_value(("render", "seed"), seed, "Seed", merge=False)
+        r.timer.stop()
+        r._start()
+    assert r._due
+    gen = r.gen
+    r._began -= 60  # it takes too long: not waited for
+    r._start()
+    assert r.gen == gen + 1 and not r._due and not r._live
+    r._live = True
+    r._start()
+    assert r._due and r.timer.isActive()
+    gen = r.gen
+    win.close()
+    qtbot.wait(300)
+    assert r.gen == gen and r.pool.activeThreadCount() == 0
+
+
 def test_a_fault_in_a_panel_does_not_stop_the_preview(win, monkeypatch):
     win.renderer.timer.stop()
     monkeypatch.setattr(win, "refresh_current_panel", lambda: 1 / 0)

@@ -35,6 +35,7 @@ Last updated: 2027-01-01.
 
 These stay as they are, for the reason given.
 
+- **The preview only follows a moving slider where it takes less than a second** (2027-01-01). Elsewhere it waits until the slider rests, as before. Where it follows, the last picture can come up to a second later than without.
 - **The percentage while a file opens is an estimate.** The file readers can't tell how far they are, so it goes by how long files of that kind and size took before. The first file of a kind shows a moving bar only.
 - **Edits to the development are dropped** when a film brings another one. They belong to the old development. The status bar says so, and it can be undone.
 - **The small previews in the film list** show colour and tone, not grain, which can't be seen at that size. They are made for the films in view only, in about 0.1 to 0.3 s each, and up to 1.5 s for Autochrome. An edit to a photo makes them again.
